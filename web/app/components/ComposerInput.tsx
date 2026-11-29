@@ -36,8 +36,17 @@ function AndroidInput({ onFiles, value, onChange, isDisabled, placeholder, ...pr
     useLayoutEffect(() => {
         // 브라우저가 입력한 DOM을 다시 쓰지 않아 조합 상태, 선택 영역과 실행 취소를 보존한다.
         if (domValue.current === value) return;
-        input.current!.textContent = value;
+        const element = input.current!;
+        element.textContent = value;
         domValue.current = value;
+        // textContent를 바꾸면 커서가 맨 앞으로 간다. textarea처럼 바뀐 글의 끝에 둔다(명령 자동완성 등).
+        if (document.activeElement !== element) return;
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        range.collapse(false);
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
     }, [value]);
 
     return <div {...props} {...stylex.props(composerStyles.inputControl, composerStyles.androidInput)}

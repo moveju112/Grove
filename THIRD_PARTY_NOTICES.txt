@@ -218,7 +218,6 @@ cargo	tinyvec	1.13.3	Zlib OR Apache-2.0 OR MIT
 cargo	tokio	1.54.1	MIT
 cargo	tokio-macros	2.7.2	MIT
 cargo	tokio-rustls	0.26.6	MIT OR Apache-2.0
-cargo	tokio-stream	0.1.19	MIT
 cargo	tokio-tungstenite	0.29.0	MIT
 cargo	tokio-util	0.7.20	MIT
 cargo	tower	0.5.3	MIT

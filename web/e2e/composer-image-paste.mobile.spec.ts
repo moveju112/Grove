@@ -102,3 +102,24 @@ test("키보드 이벤트 없이 첨부 메뉴에서 실제 브라우저 클립�
     await page.getByRole("button", { name: "파일 선택", exact: true }).tap();
     expect(await chooserEvent).toBeTruthy();
 });
+
+test("Android 입력에서 명령 자동완성을 고르면 커서가 명령 뒤에 남는다", async ({ page }) => {
+    const { a } = await ensureProjects();
+    const title = "Android 명령 자동완성";
+    const session = await apiCall<{ id: string }>("POST", `/projects/${a.id}/sessions`, { title });
+    await apiCall("POST", "/recent/touch", { kind: "session", project_id: a.id, resource_id: session.id });
+    await login(page);
+    const sidebar = page.getByRole("button", { name: "사이드바", exact: true });
+    if (await sidebar.getAttribute("aria-expanded") !== "true") await sidebar.click();
+    await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: title, exact: true }).first().click();
+    const view = sessionView(page, session.id);
+    await composerOption(view, "보내기 방식", "save");
+    const input = view.getByRole("textbox", { name: "메시지 입력", exact: true });
+    await input.tap();
+    await input.fill("/eff");
+    await view.getByTestId("slash-list").getByText("/effort", { exact: false }).first().tap();
+    await expect.poll(() => input.innerText()).toBe("/effort ");
+    await expect(input).toBeFocused();
+    await input.pressSequentially("high");
+    await expect.poll(() => input.innerText()).toBe("/effort high");
+});
