@@ -20,7 +20,6 @@ type Usage = {
     reserve_tokens: number;
     available_tokens: number | null;
     auto_clear_minutes?: number;
-    cleared?: { upto_seq: number } | null;
 };
 
 /// 대화 context 사용량(실측/추정 구분)과 수동 압축.
@@ -76,8 +75,7 @@ export function ContextMeter({ sessionId, profileId, activeTurnId, busy, onError
                 {" · "}출력·다음 입력 여유 {u.reserve_tokens.toLocaleString()} tokens
             </GroveText>
             {short && <GroveText type="supporting" color="warning" data-testid="context-short">여유 부족(압축 권장)</GroveText>}
-            {u.cleared && <GroveText type="supporting" color="secondary" data-testid="context-cleared">이전 context 제외됨(화면 이력 유지)</GroveText>}
-            {!!u.auto_clear_minutes && <GroveText type="supporting" color="secondary">idle {u.auto_clear_minutes}분 뒤 다음 요청에서 초기화</GroveText>}
+            {!!u.auto_clear_minutes && <GroveText type="supporting" color="secondary">idle {u.auto_clear_minutes}분 뒤 다음 요청에서 이전 대화 요약</GroveText>}
             <ServerActionButton type="button" variant="secondary" density="compact" disabled={!profileId || busy || working} onClick={() => void compact()}>
                 {working ? "압축 중…" : "압축"}
             </ServerActionButton>

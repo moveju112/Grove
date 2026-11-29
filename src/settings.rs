@@ -112,9 +112,9 @@ pub fn registry() -> Vec<SettingDef> {
         SettingDef {
             key: "context.auto_clear_minutes",
             menu: "workflow",
-            label: "idle 뒤 모델 context 초기화(분)",
-            description: "새 사용자 요청 접수 시 마지막 대화·요청 종료 뒤 이 시간 이상 idle이면 이전 context를 요약 없이 제외합니다. 화면 이력·파일은 지우지 않습니다. 0이면 시간 제한 없이 유지(기본). 프로필별 값이 우선하며 실행·승인·추가 메시지 대기 중에는 초기화하지 않습니다.",
-            keywords: "auto clear idle context 자동 초기화 유휴",
+            label: "idle 뒤 이전 대화 요약(분)",
+            description: "새 사용자 요청 접수 시 마지막 대화·요청 종료 뒤 이 시간 이상 idle이면 첫 모델 호출 전에 이전 대화를 요약으로 바꿉니다. 요약하지 못하면 이전 대화를 그대로 전달하며, 요약 없이 제외하지 않습니다. 화면 이력·파일은 지우지 않습니다. 0이면 시간 제한 없이 유지(기본). 프로필별 값이 우선하며 실행·승인·추가 메시지 대기 중에는 요약하지 않습니다.",
+            keywords: "auto clear idle context summary compact 자동 초기화 유휴 요약 압축",
             kind: "int",
             options: &[],
             min: Some(0),

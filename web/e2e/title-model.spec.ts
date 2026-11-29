@@ -149,6 +149,8 @@ for (const width of [390, 1280]) {
             await openSettings(page);
             for (const [key,label,model,effort] of [
                 ["session.title_profile","제목 생성 모델","fixture-light","low"],
+                // 한도 소진 시 대체 모델도 작업 모델과 별도로 추론 강도를 저장한다.
+                ["session.title_fallback","제목 생성 한도 소진 시 모델","fixture-codex","high"],
                 ["memory.profile","메모리 정리 모델","gpt-5.6"],
                 ["context.summary_profile","압축 요약 모델","fixture-codex","xhigh"],
                 ["agents.profile.worker","Worker 모델","gpt-6.1"],
@@ -168,7 +170,7 @@ for (const width of [390, 1280]) {
                 }
                 // Fast는 속도 목록을 제공한 모델에서만 보이고, 추론 강도와 함께 저장된다.
                 const fast = row.getByRole("switch", { name: `${label} Fast`, exact: true });
-                const withFast = key === "context.summary_profile";
+                const withFast = model === "fixture-codex";
                 const selected = withFast ? {profile_id:profile.id,model,effort,service_tier:"priority"} : {profile_id:profile.id,model,...(effort ? {effort} : {})};
                 if (withFast) {
                     await expect(fast).not.toBeChecked();

@@ -865,7 +865,7 @@ pub async fn messages(
                 "SELECT timeline_revision, last_message_seq FROM sessions WHERE id = ?1",
                 [&id], |r| Ok((r.get(0)?, r.get(1)?)),
             ).optional()?.ok_or_else(|| ApiError::not_found("세션이 없습니다"))?;
-            let rewind_boundary_seq = crate::context::latest_compaction(c, &id, None)?.map(|cp| cp.upto_seq);
+            let rewind_boundary_seq = crate::context::latest_boundary(c, &id, None)?.map(|cp| cp.upto_seq);
             let cols = "id, session_id, seq, role, content, turn_id, created_at";
             let filter = if q.view.is_some() { CONVERSATION_FILTER } else { "" };
             let mut limit = limit;
@@ -1028,7 +1028,7 @@ pub async fn rewind(
                 return Err(ApiError::conflict("mid_turn", "턴 중간의 추가 메시지로는 되감기할 수 없습니다. 그 턴의 첫 사용자 메시지를 선택하세요"));
             }
         }
-        if let Some(cp) = crate::context::latest_compaction(tx, &id, None)?
+        if let Some(cp) = crate::context::latest_boundary(tx, &id, None)?
             && seq <= cp.upto_seq
         {
             return Err(ApiError::conflict("compacted_range", "압축된 구간은 되감기할 수 없습니다. 압축 경계 이후의 사용자 메시지를 선택하세요")

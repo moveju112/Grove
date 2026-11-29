@@ -521,7 +521,7 @@ fn validate_options(protocol: &str, o: &Value) -> ApiResult<()> {
             }
             "auto_clear_minutes" => {
                 if !v.as_u64().is_some_and(|n| n <= 525_600) {
-                    return Err(ApiError::invalid("auto_clear_minutes는 0~525600 정수여야 합니다(0=자동 초기화 없음)"));
+                    return Err(ApiError::invalid("auto_clear_minutes는 0~525600 정수여야 합니다(0=idle 요약 없음)"));
                 }
             }
             "capabilities" => {}

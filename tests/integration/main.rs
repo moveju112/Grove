@@ -25,7 +25,7 @@ mod cli_redirects;
 mod compaction_details;
 mod compaction_faults;
 mod context;
-mod context_clear;
+mod context_idle;
 mod continuations;
 mod daemon_setup;
 mod db_lock;

@@ -842,7 +842,7 @@ const MessageView = memo(function MessageView({ m }: { m: Message }) {
     if (m.role === "note" && (m.content as { type?: string }).type === "context_clear") {
         const r = m.content as { idle_minutes: number };
         return <GroveText as="div" display="block" type="supporting" color="secondary" role="status" data-testid="msg-context-clear">
-            idle {r.idle_minutes}분 이상 뒤 모델 context를 초기화했어요. 이전 대화는 요약 없이 모델 입력에서 제외했으며 화면 이력·파일은 남아 있어요.
+            idle {r.idle_minutes}분 이상 뒤 이전 대화 없이 이어졌던 지점이며, 지금은 이전 대화도 모델 입력에 포함해요.
         </GroveText>;
     }
     if (m.role === "note" && (m.content as { type?: string }).type === "compaction") {

@@ -576,6 +576,8 @@ struct StepInput {
     profile_id: String,
     /// 이 턴의 첫 모델 호출인지(자동 압축 판단용)
     first_step: bool,
+    /// 접수 시 idle 정책 시간이 지난 턴. 첫 호출 전에 사용률과 무관하게 요약을 시도한다.
+    idle: bool,
     /// 이 호출 전에 확정된 모델 단계 수. 중단 증거는 이 단계에서만 쓴다(REC-005).
     step: i64,
     profile: crate::provider::Profile,
@@ -713,6 +715,7 @@ fn load_step(c: &Connection, turn_id: &str, epoch: &str, data: &std::path::Path)
         input_seq: s.last_message_seq,
         profile_id: profile_id.clone(),
         first_step: t.step == 0,
+        idle: def["context_idle"].is_object(),
         step: t.step,
         profile: rp,
         service_tier: def["service_tier"].as_str().map(str::to_owned),
@@ -830,7 +833,7 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
         // 첫 모델 호출 전 자동 압축(CTX-004). 압축하면 이력이 바뀌므로 다시 불러온다.
         if input.first_step && !auto_compact_checked {
             auto_compact_checked = true;
-            crate::context::maybe_auto_compact(app, &input.session_id, &input.profile_id, &mut cancel_rx).await;
+            crate::context::maybe_auto_compact(app, &input.session_id, &input.profile_id, input.idle, &mut cancel_rx).await;
             continue;
         }
         match wait_for_owned_work(app, turn_id, input.input_seq, &mut cancel_rx, input.deadline).await {
@@ -1757,9 +1760,10 @@ pub(crate) fn enqueue_with_attachments(
     crate::fair::admit(tx, owner)?;
     let message_source = source.filter(|s| s["kind"] != "followup");
     if message_source.is_none()
-        && let Some(cleared) = crate::context::maybe_auto_clear(tx, now, session_id, &profile)?
+        && let Some(minutes) = crate::context::idle_elapsed(tx, now, session_id, &profile)?
     {
-        def["context_clear"] = cleared;
+        // 이력은 접수 시 건드리지 않는다. 첫 모델 호출 전의 요약이 적용될 때만 모델 입력이 바뀐다.
+        def["context_idle"] = json!({ "idle_minutes": minutes });
     }
     let tid = crate::util::new_id();
     // 출처 보존(AGENT-010): 사람이 아니라 부모 에이전트·예약이 보낸 지시면 source를 남긴다.

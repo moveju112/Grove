@@ -75,7 +75,7 @@ async fn native_context_uses_reported_window_survives_restart_and_excludes_old_p
     assert!(unspecified["measured_input_tokens"].is_null(), "프로필 없는 조회도 native 과금 누적값을 제외한다");
     let now = s.server.as_ref().unwrap().app.now();
     s.server.as_ref().unwrap().app.db.call(move |c| {
-        grove::sessions::append_message(c, &now, &sid, "note", &json!({"type":"context_clear","upto_seq":6}), None, None)?;
+        grove::sessions::append_message(c, &now, &sid, "note", &json!({"type":"compaction","upto_seq":6,"summary":"boundary fixture"}), None, None)?;
         Ok(())
     }).await.unwrap();
     let usage = s.get(&path).await.1;

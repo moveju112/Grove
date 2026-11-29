@@ -1,4 +1,4 @@
-//! 컨텍스트 사용량·압축·idle 초기화(CTX-001~011).
+//! 컨텍스트 사용량·압축·idle 요약(CTX-001~011).
 //!
 //! - 사용량: 모델 프로필의 `context_window` 대비 마지막 모델 응답의 실측 input token(measured)과
 //!   현재 이력의 문자 수 기반 추정(estimated)을 따로 보여 준다.
@@ -6,7 +6,8 @@
 //!   시스템 지침은 매 턴 새로 만들어 압축과 무관하게 유지된다.
 //! - 원자성: 요약이 성공했을 때만 압축 note를 한 transaction으로 기록한다. 실패·취소는 아무것도 바꾸지 않는다(실패는 note로 알린다).
 //! - 자동 압축: 턴의 첫 모델 호출 전에 `context.auto_compact_percent`를 넘으면 먼저 압축한다(0이면 끔).
-//! - idle 초기화: 새 사용자 턴 접수 시 선택 정책에 따라 이전 모델 입력만 제외한다. 화면 이력·파일은 유지한다.
+//! - idle 요약: 새 사용자 턴 접수 시 idle이 정책 시간을 넘었으면 첫 모델 호출 전에 사용률과 무관하게 압축한다.
+//!   요약을 적용하지 못하면 이전 대화를 그대로 전달한다. 요약 없이 모델 입력에서 제외하는 경로는 없다.
 
 use crate::App;
 use crate::auth::Principal;
@@ -33,23 +34,15 @@ pub struct ContextBoundary {
     pub record_seq: i64,
 }
 
-/// `upto` 이하에서 가장 최근 압축(없으면 None).
-pub fn latest_compaction(c: &Connection, session_id: &str, upto: Option<i64>) -> ApiResult<Option<ContextBoundary>> {
-    find_boundary(c, session_id, upto, false)
-}
-
-/// 요약 또는 context 초기화 중 가장 최근 경계. 화면 이력·분기 원문은 삭제하지 않는다.
+/// `upto` 이하에서 가장 최근 압축(없으면 None). 화면 이력·분기 원문은 삭제하지 않는다.
+/// 모델 입력의 경계는 요약뿐이다. 이전 버전이 남긴 `context_clear` 기록은 경계로 쓰지 않는다.
 pub fn latest_boundary(c: &Connection, session_id: &str, upto: Option<i64>) -> ApiResult<Option<ContextBoundary>> {
-    find_boundary(c, session_id, upto, true)
-}
-
-fn find_boundary(c: &Connection, session_id: &str, upto: Option<i64>, include_clear: bool) -> ApiResult<Option<ContextBoundary>> {
     let row: Option<(String, i64)> = c
         .query_row(
             "SELECT content, seq FROM message_history WHERE session_id = ?1 AND rewound_at IS NULL AND role = 'note' \
-             AND json_extract(content, '$.type') IN ('compaction', CASE WHEN ?3 THEN 'context_clear' ELSE 'compaction' END) AND seq <= ?2 \
+             AND json_extract(content, '$.type') = 'compaction' AND seq <= ?2 \
              ORDER BY seq DESC LIMIT 1",
-            params![session_id, upto.unwrap_or(i64::MAX), include_clear],
+            params![session_id, upto.unwrap_or(i64::MAX)],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .optional()?;
@@ -68,8 +61,9 @@ pub fn auto_clear_minutes(c: &Connection, session_id: &str, profile: Option<&cra
     Ok(crate::settings::effective(c, "context.auto_clear_minutes", Some(&s.project_id), Some(session_id))?.as_u64().unwrap_or(0))
 }
 
-/// 새 사용자 턴의 접수 transaction에서만 초기화한다. 실패한 접수·중복 키는 이 경계도 적용하지 않는다.
-pub fn maybe_auto_clear(c: &Connection, now: &str, session_id: &str, profile: &crate::models::ModelProfile) -> ApiResult<Option<Value>> {
+/// 새 사용자 턴의 접수 시점에 idle 정책 시간이 지났으면 그 정책(분)을 돌려준다. 아무것도 기록하지 않는다.
+/// 지난 턴은 첫 모델 호출 전에 `maybe_auto_compact`가 요약을 시도한다.
+pub fn idle_elapsed(c: &Connection, now: &str, session_id: &str, profile: &crate::models::ModelProfile) -> ApiResult<Option<u64>> {
     let minutes = auto_clear_minutes(c, session_id, Some(profile))?;
     if minutes == 0 { return Ok(None); }
     let s = crate::sessions::get(c, session_id)?;
@@ -77,10 +71,6 @@ pub fn maybe_auto_clear(c: &Connection, now: &str, session_id: &str, profile: &c
         || crate::agents::running_for_parent(c, session_id)? > 0
         || c.query_row("SELECT COUNT(*) FROM followups WHERE session_id = ?1", [session_id], |r| r.get::<_, i64>(0))? > 0
     { return Ok(None); }
-    let last_seq: Option<i64> = c.query_row(
-        "SELECT MAX(seq) FROM messages WHERE session_id = ?1 AND rewound_at IS NULL", [session_id], |r| r.get(0),
-    )?;
-    let Some(last_seq) = last_seq else { return Ok(None) };
     // import의 UTC offset·소수 초 표기도 같은 시각으로 비교한다.
     let last: Option<String> = c.query_row(
         "SELECT stamp FROM (SELECT created_at AS stamp FROM messages WHERE session_id = ?1 AND rewound_at IS NULL \
@@ -89,12 +79,7 @@ pub fn maybe_auto_clear(c: &Connection, now: &str, session_id: &str, profile: &c
     ).optional()?;
     let last = last.and_then(|t| crate::util::parse_time(&t));
     let Some(idle_seconds) = crate::util::parse_time(now).zip(last).map(|(now, last)| (now - last).whole_seconds()) else { return Ok(None) };
-    if idle_seconds < (minutes * 60) as i64 { return Ok(None); }
-    let content = json!({"type":"context_clear","auto":true,"upto_seq":last_seq,"idle_minutes":minutes,"profile_id":profile.id});
-    crate::sessions::append_message(c, now, session_id, "note", &content, None, None)?;
-    // CLI의 native resume에는 제외한 이력이 남아 있으므로 새 native 대화로 시작한다.
-    c.execute("DELETE FROM cli_sessions WHERE session_id = ?1", [session_id])?;
-    Ok(Some(content))
+    Ok((idle_seconds >= (minutes * 60) as i64).then_some(minutes))
 }
 
 pub fn summary_block(summary: &str) -> String {
@@ -139,7 +124,7 @@ pub fn usage(c: &Connection, session_id: &str, profile_id: Option<&str>) -> ApiR
     let profile = profile_id.map(|id| crate::models::get_profile(c, id)).transpose()?;
     let cli = profile.as_ref().is_some_and(|p| provider::cli::is_cli(&p.protocol));
     let boundary = latest_boundary(c, session_id, None)?;
-    // CLI의 누적 과금 토큰으로 문맥 점유량을 계산하지 않는다. 다른 프로필·초기화 전 값도 계승하지 않는다.
+    // CLI의 누적 과금 토큰으로 문맥 점유량을 계산하지 않는다. 다른 프로필·압축 전 값도 계승하지 않는다.
     let native = if cli {
         let row: Option<(String, Option<String>)> = c.query_row(
             "SELECT m.content, t.profile_id FROM message_history m LEFT JOIN turns t ON t.id=m.turn_id \
@@ -176,14 +161,13 @@ pub fn usage(c: &Connection, session_id: &str, profile_id: Option<&str>) -> ApiR
     };
     let basis = native.as_ref().and_then(|u| u.tokens).unwrap_or(basis);
     let percent = limit.filter(|l| *l > 0).map(|l| ((basis as f64 / l as f64) * 1000.0).round() / 10.0);
-    let compaction = boundary.as_ref().filter(|b| b.summary.is_some()).map(|cp| json!({ "upto_seq": cp.upto_seq }));
-    let cleared = boundary.as_ref().filter(|b| b.summary.is_none()).map(|cp| json!({ "upto_seq": cp.upto_seq }));
+    let compaction = boundary.as_ref().map(|cp| json!({ "upto_seq": cp.upto_seq }));
     let idle_minutes = auto_clear_minutes(c, session_id, profile.as_ref())?;
     Ok(json!({
         "context_window": limit, "estimated_tokens": estimated,
         "measured_input_tokens": measured.map(|m| m.0), "measured_at_seq": measured.map(|m| m.1),
         "basis": if native.as_ref().is_some_and(|u| u.tokens.is_some()) { "native" } else if measured.is_some() { "measured" } else { "estimated" },
-        "percent": percent, "compaction": compaction, "cleared": cleared, "auto_clear_minutes": idle_minutes,
+        "percent": percent, "compaction": compaction, "auto_clear_minutes": idle_minutes,
         // percent·여유 계산에 쓴 값(실측이면 실측 입력 + 이후 메시지 추정)
         "tokens": basis,
         "reserve_tokens": reserve,
@@ -402,21 +386,24 @@ async fn compact_inner(app: &App, session_id: &str, profile_id: &str, auto: bool
 }
 
 /// 턴 시작 시 자동 압축. 실패는 턴을 막지 않고 note로 남긴다.
-pub async fn maybe_auto_compact(app: &App, session_id: &str, profile_id: &str, cancel: &mut watch::Receiver<bool>) {
+/// `idle`: 접수 시 idle 정책 시간이 지난 턴이다. 사용률 기준과 무관하게 요약을 시도하고, 적용하지 못하면 이력을 그대로 둔다.
+pub async fn maybe_auto_compact(app: &App, session_id: &str, profile_id: &str, idle: bool, cancel: &mut watch::Receiver<bool>) {
     let (sid, pid) = (session_id.to_string(), profile_id.to_string());
     let now = app.now();
     let need = app
         .db
         .call(move |c| {
             let s = crate::sessions::get(c, &sid)?;
-            let th = crate::settings::effective(c, "context.auto_compact_percent", Some(&s.project_id), Some(&sid))?.as_f64().unwrap_or(0.0);
-            if th <= 0.0 {
-                return Ok((false, false));
-            }
-            let u = usage(c, &sid, Some(&pid))?;
-            // 비율 기준을 넘었거나, 비율은 낮아도 출력·다음 입력 여유가 모자라면 압축한다.
-            if !(u["percent"].as_f64().is_some_and(|p| p >= th) || u["available_tokens"].as_i64().is_some_and(|a| a < 0)) {
-                return Ok((false, false));
+            if !idle {
+                let th = crate::settings::effective(c, "context.auto_compact_percent", Some(&s.project_id), Some(&sid))?.as_f64().unwrap_or(0.0);
+                if th <= 0.0 {
+                    return Ok((false, false));
+                }
+                let u = usage(c, &sid, Some(&pid))?;
+                // 비율 기준을 넘었거나, 비율은 낮아도 출력·다음 입력 여유가 모자라면 압축한다.
+                if !(u["percent"].as_f64().is_some_and(|p| p >= th) || u["available_tokens"].as_i64().is_some_and(|a| a < 0)) {
+                    return Ok((false, false));
+                }
             }
             // 마지막 압축 이후 연속 실패가 한도에 닿으면 매 턴 같은 실패를 되풀이하지 않는다(CMP-007).
             let since = latest_boundary(c, &sid, None)?.map(|b| b.record_seq).unwrap_or(0);

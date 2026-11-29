@@ -1,13 +1,22 @@
-//! idle 초기화는 모델 입력 경계일 뿐 화면 이력 삭제나 요약 성공이 아니다.
+//! idle 요약: idle 뒤에도 이전 대화를 요약 또는 원문으로 이어 가며, 요약 없이 모델 입력에서 빼지 않는다.
 use crate::common;
 
 use common::{TestServer, fixture::{self, Fixture}};
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 
+const SUMMARY: &str = "You compress a conversation";
+
 async fn setting(s: &TestServer, pid: &str, revision: i64, minutes: u64) {
     let (status, value) = s.send(Method::PUT, &format!("/api/v1/settings/project/{pid}/context.auto_clear_minutes"),
         json!({"expected_revision":revision,"value":minutes})).await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+}
+
+/// 시험 대화는 아주 짧으므로 자동 압축의 최소 대상 기준을 끈다.
+async fn summarize_short_history(s: &TestServer, pid: &str) {
+    let (status, value) = s.send(Method::PUT, &format!("/api/v1/settings/project/{pid}/context.compact_min_tokens"),
+        json!({"expected_revision":0,"value":0})).await;
     assert_eq!(status, StatusCode::OK, "{value}");
 }
 
@@ -38,17 +47,22 @@ async fn run(s: &TestServer, f: &Fixture, sid: &str, profile: &str, text: &str) 
     s.wait_status(accepted["turn"]["id"].as_str().unwrap(), "completed").await
 }
 
-async fn notes(s: &TestServer, sid: &str) -> Vec<Value> {
+async fn notes(s: &TestServer, sid: &str, kind: &str) -> Vec<Value> {
     let (_, history) = s.get(&format!("/api/v1/sessions/{sid}/messages")).await;
-    history["items"].as_array().unwrap().iter().filter(|m| m["content"]["type"] == "context_clear").cloned().collect()
+    history["items"].as_array().unwrap().iter().filter(|m| m["content"]["type"] == kind).cloned().collect()
+}
+
+fn bindings(s: &TestServer, sid: &str) -> i64 {
+    let db = rusqlite::Connection::open(s.data_dir().join("grove.db")).unwrap();
+    db.query_row("SELECT COUNT(*) FROM cli_sessions WHERE session_id=?1", [sid], |r| r.get(0)).unwrap()
 }
 
 #[tokio::test]
-async fn idle_clear_is_atomic_idempotent_and_persistent_but_history_and_files_remain() {
+async fn idle_summary_carries_the_old_conversation_once_and_keeps_history_and_files() {
     let mut s = TestServer::start().await;
     let f = Fixture::start().await;
     let profile = s.fixture_profile(&f.base).await;
-    let project = s.create_project("context-clear").await;
+    let project = s.create_project("context-idle").await;
     let pid = project["id"].as_str().unwrap();
     let sid = s.create_session(pid).await["id"].as_str().unwrap().to_string();
     seed(&s, &sid, &profile).await;
@@ -58,48 +72,90 @@ async fn idle_clear_is_atomic_idempotent_and_persistent_but_history_and_files_re
     let (_, usage) = s.get(&format!("/api/v1/sessions/{sid}/context?profile_id={profile}")).await;
     assert_eq!(usage["auto_clear_minutes"], 0);
     assert_eq!(usage["measured_input_tokens"], 90000);
-    assert!(notes(&s, &sid).await.is_empty());
     setting(&s, pid, 0, 30).await;
-    let db = rusqlite::Connection::open(s.data_dir().join("grove.db")).unwrap();
-    db.execute_batch("CREATE TRIGGER fail_clear_acceptance BEFORE INSERT ON turns BEGIN SELECT RAISE(ABORT, 'fixture acceptance failure'); END;").unwrap();
+    summarize_short_history(&s, pid).await;
+    f.push_for(SUMMARY, fixture::text("IDLE_SUMMARY_FIXTURE"));
+    f.push(fixture::text("new answer"));
     let body = json!({"text":"new request","profile_id":profile});
     let path = format!("/api/v1/sessions/{sid}/turns");
-    assert_eq!(s.post(&path, body.clone()).await.0, StatusCode::INTERNAL_SERVER_ERROR);
-    assert!(notes(&s, &sid).await.is_empty(), "접수 실패는 context 경계도 되돌린다");
-    assert_eq!(db.query_row("SELECT COUNT(*) FROM cli_sessions WHERE session_id=?1",[&sid],|r|r.get::<_,i64>(0)).unwrap(), 1);
-    db.execute_batch("DROP TRIGGER fail_clear_acceptance").unwrap();
-    f.push(fixture::text("new answer"));
-    let first = s.raw(Method::POST, &path, Some(body.clone()), Some("clear-replay"), None).await;
+    let first = s.raw(Method::POST, &path, Some(body.clone()), Some("idle-replay"), None).await;
     assert_eq!(first.status(), StatusCode::ACCEPTED);
     let accepted: Value = first.json().await.unwrap();
     let tid = accepted["turn"]["id"].as_str().unwrap();
     let turn = s.wait_status(tid, "completed").await;
-    assert_eq!(turn["definition"]["context_clear"]["idle_minutes"], 30);
-    let sent = f.requests()[0]["messages"].clone();
-    assert!(!sent.to_string().contains("OLD_HISTORY_FIXTURE") && !sent.to_string().contains("OLD_TOOL_FIXTURE"));
-    assert!(sent.to_string().contains("new request"));
-    assert!(sent.as_array().unwrap().iter().all(|m| m["role"] != "tool"));
-    assert_eq!(notes(&s, &sid).await.len(), 1);
-    assert_eq!(db.query_row("SELECT COUNT(*) FROM cli_sessions WHERE session_id=?1",[&sid],|r|r.get::<_,i64>(0)).unwrap(), 0);
+    assert_eq!(turn["definition"]["context_idle"]["idle_minutes"], 30);
+    let requests = f.requests();
+    assert_eq!(requests.len(), 2, "요약 한 번과 요청 한 번");
+    let summarized = requests[0].to_string();
+    assert!(summarized.contains(SUMMARY) && summarized.contains("OLD_HISTORY_FIXTURE") && summarized.contains("OLD_TOOL_FIXTURE"));
+    let sent = requests[1]["messages"].to_string();
+    assert!(sent.contains("IDLE_SUMMARY_FIXTURE") && sent.contains("new request"), "{sent}");
+    assert!(!sent.contains("OLD_HISTORY_FIXTURE") && !sent.contains("OLD_TOOL_FIXTURE"));
+    let summaries = notes(&s, &sid, "compaction").await;
+    assert_eq!(summaries.len(), 1);
+    assert_eq!(summaries[0]["content"]["auto"], true);
+    assert!(notes(&s, &sid, "context_clear").await.is_empty(), "요약 없는 경계는 만들지 않는다");
+    assert_eq!(bindings(&s, &sid), 0, "요약을 적용한 뒤에는 요약을 받은 새 native 대화로 시작한다");
     let (_, history) = s.get(&format!("/api/v1/sessions/{sid}/messages")).await;
     assert!(history.to_string().contains("OLD_HISTORY_FIXTURE") && history.to_string().contains("OLD_TOOL_FIXTURE"));
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "user file fixture");
-    drop(db);
     s.restart().await;
-    let replay = s.raw(Method::POST, &path, Some(body), Some("clear-replay"), None).await;
+    let replay = s.raw(Method::POST, &path, Some(body), Some("idle-replay"), None).await;
     assert_eq!(replay.status(), StatusCode::ACCEPTED);
     assert_eq!(replay.json::<Value>().await.unwrap()["turn"]["id"], tid);
-    assert_eq!(notes(&s, &sid).await.len(), 1);
+    assert_eq!(notes(&s, &sid, "compaction").await.len(), 1);
     let (_, preview) = s.get(&format!("/api/v1/sessions/{sid}/model-input")).await;
-    assert!(!preview.to_string().contains("OLD_HISTORY_FIXTURE"));
+    assert!(preview.to_string().contains("IDLE_SUMMARY_FIXTURE") && !preview.to_string().contains("OLD_HISTORY_FIXTURE"));
     run(&s, &f, &sid, &profile, "continue immediately").await;
-    assert_eq!(notes(&s, &sid).await.len(), 1, "각 턴이 아니라 실제 idle 경계에서만 초기화한다");
-    assert_eq!(f.requests().len(), 2, "초기화는 요약 모델 호출이나 중복 실행을 만들지 않는다");
-    assert!(f.requests()[1]["messages"].to_string().contains("new request"));
+    assert_eq!(notes(&s, &sid, "compaction").await.len(), 1, "각 턴이 아니라 실제 idle 뒤에만 요약한다");
+    assert_eq!(f.requests().len(), 3);
+    let next = f.requests()[2]["messages"].to_string();
+    assert!(next.contains("IDLE_SUMMARY_FIXTURE") && next.contains("new request"));
 }
 
 #[tokio::test]
-async fn profile_overrides_can_disable_or_enable_clear_without_changing_other_profiles() {
+async fn idle_without_an_applied_summary_sends_the_whole_conversation_and_keeps_the_native_binding() {
+    let s = TestServer::start().await;
+    let f = Fixture::start().await;
+    let profile = s.fixture_profile(&f.base).await;
+    let project = s.create_project("context-idle-kept").await;
+    let pid = project["id"].as_str().unwrap();
+    setting(&s, pid, 0, 1).await;
+    // 최소 대상 기준보다 짧은 대화는 요약 모델을 부르지 않는다.
+    let sid = s.create_session(pid).await["id"].as_str().unwrap().to_string();
+    seed(&s, &sid, &profile).await;
+    let turn = run(&s, &f, &sid, &profile, "short history").await;
+    assert_eq!(turn["definition"]["context_idle"]["idle_minutes"], 1);
+    assert_eq!(f.requests().len(), 1);
+    let sent = f.requests()[0]["messages"].to_string();
+    assert!(sent.contains("OLD_HISTORY_FIXTURE") && sent.contains("OLD_TOOL_FIXTURE") && sent.contains("short history"));
+    assert!(notes(&s, &sid, "compaction").await.is_empty() && notes(&s, &sid, "compaction_failed").await.is_empty());
+    assert_eq!(bindings(&s, &sid), 1);
+    summarize_short_history(&s, pid).await;
+    // 빈 요약과 요약 모델 오류: 실패를 남기고 원문 그대로 진행한다.
+    for (case, summary) in [("empty summary", Some(fixture::text(""))), ("summary error", None)] {
+        let sid = s.create_session(pid).await["id"].as_str().unwrap().to_string();
+        seed(&s, &sid, &profile).await;
+        if let Some(step) = summary { f.push_for(SUMMARY, step); }
+        let before = f.requests().len();
+        run(&s, &f, &sid, &profile, case).await;
+        let requests = f.requests();
+        // 공급자 오류는 재시도하므로 요약 시도 횟수는 고정하지 않는다.
+        let (turn_request, attempts) = requests[before..].split_last().unwrap();
+        assert!(!attempts.is_empty() && attempts.iter().all(|r| r.to_string().contains(SUMMARY)), "{case}: 요약을 시도한 뒤 요청한다");
+        let sent = turn_request["messages"].to_string();
+        assert!(sent.contains("OLD_HISTORY_FIXTURE") && sent.contains("OLD_TOOL_FIXTURE") && sent.contains(case), "{case}: {sent}");
+        assert!(notes(&s, &sid, "compaction").await.is_empty(), "{case}");
+        assert_eq!(notes(&s, &sid, "compaction_failed").await.len(), 1, "{case}");
+        assert!(notes(&s, &sid, "context_clear").await.is_empty(), "{case}");
+        assert_eq!(bindings(&s, &sid), 1, "{case}: 이력이 그대로면 native 대화도 그대로 재개한다");
+        let (_, preview) = s.get(&format!("/api/v1/sessions/{sid}/model-input")).await;
+        assert!(preview.to_string().contains("OLD_HISTORY_FIXTURE"), "{case}");
+    }
+}
+
+#[tokio::test]
+async fn profile_overrides_can_disable_or_enable_idle_summary_without_changing_other_profiles() {
     let s = TestServer::start().await;
     let f = Fixture::start().await;
     let inherited = s.fixture_profile(&f.base).await;
@@ -108,24 +164,27 @@ async fn profile_overrides_can_disable_or_enable_clear_without_changing_other_pr
     })).await;
     let disabled = disabled["id"].as_str().unwrap();
     let (_, enabled) = s.post("/api/v1/model-profiles", json!({
-        "name":"clear","protocol":"openai","base_url":f.base,"model":"clear","options":{"auto_clear_minutes":1}
+        "name":"summarize","protocol":"openai","base_url":f.base,"model":"summarize","options":{"auto_clear_minutes":1}
     })).await;
     let enabled = enabled["id"].as_str().unwrap();
-    let p = s.create_project("clear-overrides").await;
+    let p = s.create_project("idle-overrides").await;
     let pid = p["id"].as_str().unwrap();
     setting(&s, pid, 0, 1).await;
-    for (profile, should_clear) in [(&*inherited, true), (disabled, false)] {
+    summarize_short_history(&s, pid).await;
+    for (profile, should_summarize) in [(&*inherited, true), (disabled, false)] {
         let sid = s.create_session(pid).await["id"].as_str().unwrap().to_string();
         seed(&s, &sid, profile).await;
+        if should_summarize { f.push_for(SUMMARY, fixture::text("SUMMARY")); }
         run(&s, &f, &sid, profile, "current").await;
-        assert_eq!(!notes(&s, &sid).await.is_empty(), should_clear);
-        assert_eq!(f.requests().last().unwrap()["messages"].to_string().contains("OLD_HISTORY_FIXTURE"), !should_clear);
+        assert_eq!(!notes(&s, &sid, "compaction").await.is_empty(), should_summarize);
+        assert_eq!(f.requests().last().unwrap()["messages"].to_string().contains("OLD_HISTORY_FIXTURE"), !should_summarize);
     }
     setting(&s, pid, 1, 0).await;
     let sid = s.create_session(pid).await["id"].as_str().unwrap().to_string();
     seed(&s, &sid, enabled).await;
+    f.push_for(SUMMARY, fixture::text("SUMMARY"));
     run(&s, &f, &sid, enabled, "current").await;
-    assert_eq!(notes(&s, &sid).await.len(), 1);
+    assert_eq!(notes(&s, &sid, "compaction").await.len(), 1);
     for invalid in [json!(-1), json!(0.5), json!("1"), json!(null), json!(525601)] {
         let (status, _) = s.send(Method::PUT, &format!("/api/v1/model-profiles/{enabled}"),
             json!({"expected_revision":1,"options":{"auto_clear_minutes":invalid}})).await;
@@ -138,7 +197,7 @@ async fn idle_uses_request_finish_and_skips_active_turns_background_tasks_and_pe
     let s = TestServer::start().await;
     let f = Fixture::start().await;
     let profile = s.fixture_profile(&f.base).await;
-    let project = s.create_project("clear-active").await;
+    let project = s.create_project("idle-active").await;
     let pid = project["id"].as_str().unwrap();
     setting(&s, pid, 0, 1).await;
     let sid = s.create_session(pid).await["id"].as_str().unwrap().to_string();
@@ -152,11 +211,8 @@ async fn idle_uses_request_finish_and_skips_active_turns_background_tasks_and_pe
         let app = app.clone();
         async move {
             app.db.call(move |c| {
-                let tx = c.transaction()?;
-                let profile = grove::models::get_profile(&tx, &profile)?;
-                let result = grove::context::maybe_auto_clear(&tx, &now, &sid, &profile)?;
-                tx.commit()?;
-                Ok(result)
+                let profile = grove::models::get_profile(c, &profile)?;
+                grove::context::idle_elapsed(c, &now, &sid, &profile)
             }).await.unwrap()
         }
     };
@@ -186,11 +242,11 @@ async fn idle_uses_request_finish_and_skips_active_turns_background_tasks_and_pe
 }
 
 #[tokio::test]
-async fn clear_stops_fork_inheritance_and_old_summaries_but_later_compaction_uses_new_context() {
+async fn clear_records_from_older_versions_no_longer_hide_history_or_stop_fork_inheritance() {
     let s = TestServer::start().await;
     let f = Fixture::start().await;
     let profile = s.fixture_profile(&f.base).await;
-    let p = s.create_project("clear-fork").await;
+    let p = s.create_project("old-clear").await;
     let pid = p["id"].as_str().unwrap();
     let parent = s.create_session(pid).await["id"].as_str().unwrap().to_string();
     seed(&s, &parent, &profile).await;
@@ -198,40 +254,33 @@ async fn clear_stops_fork_inheritance_and_old_summaries_but_later_compaction_use
     let (status, child) = s.post(&format!("/api/v1/sessions/{parent}/fork"),
         json!({"from_seq":parent_state["last_message_seq"],"inherit_context":true})).await;
     assert_eq!(status, StatusCode::CREATED, "{child}");
-    let child = child["id"].as_str().unwrap();
-    seed(&s, child, &profile).await;
-    // 이미 있는 요약도 초기화 경계보다 앞이면 모델 context로 되살리지 않는다.
+    let child = child["id"].as_str().unwrap().to_string();
     let app = &s.server.as_ref().unwrap().app;
-    let child_owned = child.to_string();
-    app.db.call(move |c| {
-        grove::sessions::append_message(c, "2020-01-01T00:00:00Z", &child_owned, "note",
-            &json!({"type":"compaction","upto_seq":1,"summary":"OLD_SUMMARY_FIXTURE"}), None, None)?;
-        Ok(())
-    }).await.unwrap();
-    setting(&s, pid, 0, 1).await;
-    run(&s, &f, child, &profile, "new child question").await;
-    let sent = f.requests()[0]["messages"].to_string();
-    assert!(!sent.contains("OLD_SUMMARY_FIXTURE") && !sent.contains("OLD_HISTORY_FIXTURE"));
-    setting(&s, pid, 1, 0).await;
-    run(&s, &f, child, &profile, "new second question").await;
-    f.push(fixture::text("NEW_SUMMARY_FIXTURE"));
-    let (status, compacted) = s.post(&format!("/api/v1/sessions/{child}/compact"),json!({"profile_id":profile})).await;
-    assert_eq!(status,StatusCode::CREATED,"{compacted}");
-    let sent = f.requests().last().unwrap()["messages"].to_string();
-    assert!(sent.contains("new child question") && !sent.contains("OLD_SUMMARY_FIXTURE") && !sent.contains("OLD_HISTORY_FIXTURE"));
-    let (_, preview) = s.get(&format!("/api/v1/sessions/{child}/model-input")).await;
-    assert!(preview.to_string().contains("NEW_SUMMARY_FIXTURE"));
-    assert!(!preview.to_string().contains("OLD_SUMMARY_FIXTURE"));
-    let (_, parent_preview) = s.get(&format!("/api/v1/sessions/{parent}/model-input")).await;
-    assert!(parent_preview.to_string().contains("OLD_HISTORY_FIXTURE"), "자식 초기화는 원본 context를 바꾸지 않는다");
+    for (session, upto) in [(parent.clone(), 3), (child.clone(), 0)] {
+        app.db.call(move |c| {
+            grove::sessions::append_message(c, "2020-01-01T00:00:00Z", &session, "note",
+                &json!({"type":"context_clear","auto":true,"upto_seq":upto,"idle_minutes":180}), None, None)?;
+            Ok(())
+        }).await.unwrap();
+    }
+    let (_, usage) = s.get(&format!("/api/v1/sessions/{parent}/context?profile_id={profile}")).await;
+    assert_eq!(usage["measured_input_tokens"], 90000, "이전 기록은 사용량 기준도 끊지 않는다");
+    assert!(usage["compaction"].is_null() && usage.get("cleared").is_none());
+    for session in [&parent, &child] {
+        run(&s, &f, session, &profile, "after old clear").await;
+        let sent = f.requests().last().unwrap()["messages"].to_string();
+        assert!(sent.contains("OLD_HISTORY_FIXTURE") && sent.contains("OLD_TOOL_FIXTURE") && sent.contains("after old clear"), "{sent}");
+        let (_, preview) = s.get(&format!("/api/v1/sessions/{session}/model-input")).await;
+        assert!(preview.to_string().contains("OLD_HISTORY_FIXTURE"));
+    }
 }
 
 #[tokio::test]
-async fn the_exact_idle_boundary_resets_measured_usage_and_session_override_can_disable_it() {
+async fn the_exact_idle_boundary_changes_nothing_at_acceptance_and_session_override_can_disable_it() {
     let s = TestServer::start().await;
     let f = Fixture::start().await;
     let profile = s.fixture_profile(&f.base).await;
-    let project = s.create_project("clear-boundary").await;
+    let project = s.create_project("idle-boundary").await;
     let pid = project["id"].as_str().unwrap();
     setting(&s, pid, 0, 1).await;
     let sid = s.create_session(pid).await["id"].as_str().unwrap().to_string();
@@ -239,16 +288,14 @@ async fn the_exact_idle_boundary_resets_measured_usage_and_session_override_can_
     let app = &s.server.as_ref().unwrap().app;
     let (session, model) = (sid.clone(), profile.clone());
     app.db.call(move |c| {
-        let tx = c.transaction()?;
-        let profile = grove::models::get_profile(&tx, &model)?;
-        assert!(grove::context::maybe_auto_clear(&tx, "2020-01-01T00:00:59Z", &session, &profile)?.is_none());
-        assert!(grove::context::maybe_auto_clear(&tx, "2020-01-01T00:01:00Z", &session, &profile)?.is_some());
-        let usage = grove::context::usage(&tx, &session, Some(&model))?;
-        assert_eq!(usage["estimated_tokens"], 0);
-        assert_eq!(usage["basis"], "estimated");
-        assert!(usage["measured_input_tokens"].is_null() && usage["compaction"].is_null());
-        assert_eq!(usage["cleared"]["upto_seq"], 3);
-        tx.commit()?;
+        let profile = grove::models::get_profile(c, &model)?;
+        assert!(grove::context::idle_elapsed(c, "2020-01-01T00:00:59Z", &session, &profile)?.is_none());
+        assert_eq!(grove::context::idle_elapsed(c, "2020-01-01T00:01:00Z", &session, &profile)?, Some(1));
+        let usage = grove::context::usage(c, &session, Some(&model))?;
+        assert_eq!(usage["measured_input_tokens"], 90000);
+        assert!(usage["compaction"].is_null());
+        assert_eq!(c.query_row("SELECT COUNT(*) FROM messages WHERE session_id=?1", [&session], |r| r.get::<_, i64>(0))?, 3);
+        assert_eq!(c.query_row("SELECT COUNT(*) FROM cli_sessions WHERE session_id=?1", [&session], |r| r.get::<_, i64>(0))?, 1);
         Ok(())
     }).await.unwrap();
     let (status, _) = s.send(Method::PUT, &format!("/api/v1/settings/session/{sid}/context.auto_clear_minutes"),
@@ -258,7 +305,7 @@ async fn the_exact_idle_boundary_resets_measured_usage_and_session_override_can_
     app.db.call(move |c| {
         let profile = grove::models::get_profile(c, &model)?;
         assert_eq!(grove::context::auto_clear_minutes(c, &session, Some(&profile))?, 0);
-        assert!(grove::context::maybe_auto_clear(c, "2021-01-01T00:00:00Z", &session, &profile)?.is_none());
+        assert!(grove::context::idle_elapsed(c, "2021-01-01T00:00:00Z", &session, &profile)?.is_none());
         Ok(())
     }).await.unwrap();
 }
@@ -279,8 +326,8 @@ async fn idle_comparison_uses_instants_instead_of_lexical_timestamp_order() {
             grove::sessions::append_message(&tx,timestamp,&sid,"note",&json!({"type":"fixture"}),None,None)?;
         }
         let profile = grove::models::get_profile(&tx,&profile)?;
-        assert!(grove::context::maybe_auto_clear(&tx,"2020-01-01T00:01:00Z",&sid,&profile)?.is_none());
-        assert!(grove::context::maybe_auto_clear(&tx,"2020-01-01T00:01:30Z",&sid,&profile)?.is_some());
+        assert!(grove::context::idle_elapsed(&tx,"2020-01-01T00:01:00Z",&sid,&profile)?.is_none());
+        assert!(grove::context::idle_elapsed(&tx,"2020-01-01T00:01:30Z",&sid,&profile)?.is_some());
         tx.commit()?;
         Ok(())
     }).await.unwrap();

@@ -202,16 +202,15 @@ function FallbackChoice({ d, item, linkedKey, onLinkReady, reload }: {
     const row = useRef<HTMLDivElement>(null);
     const reason = useServerBlockReason();
     const state = useSettingAutosave({ d, it: item, t: {}, scope: "server", reload });
+    const save = (value: unknown) => { state.change(value); state.commit(); };
     const choose = (value: unknown) => {
-        if (profileChoiceValue(value) === profileChoiceValue(state.value)) return;
-        state.change(value);
-        state.commit();
+        if (profileChoiceValue(value) !== profileChoiceValue(state.value)) save(value);
     };
     useLayoutEffect(() => {
         if (linkedKey === d.key) onLinkReady(linkedKey, row.current);
     }, [linkedKey, d.key, onLinkReady]);
     return <Stack ref={row} gap={1} xstyle={styles.fallback} data-setting-key={d.key} data-testid={`setting-${d.key}`} data-settings-target="서버 전체">
-        <ProfileChoice d={d} value={state.value} caption="한도 소진 시" workflow edit={choose}
+        <ProfileChoice d={d} value={state.value} caption="한도 소진 시" workflow edit={choose} onEffortChange={save}
             disabled={!!reason || isPending(state.phase) || state.phase === "conflict"} />
         <AutosaveStatus state={state} applies={APPLIES[d.applies]} />
     </Stack>;

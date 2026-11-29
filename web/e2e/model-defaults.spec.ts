@@ -187,7 +187,7 @@ test("기본/요약 모델은 이름·전송 대상으로 고르고 revision 충
         for (const [key, query, value] of [
             ["context.auto_compact_percent", "자동 압축 기준", "50"],
             ["context.input_reserve_tokens", "입력 여유분", "500"],
-            ["context.auto_clear_minutes", "idle 뒤 모델 context", "10"],
+            ["context.auto_clear_minutes", "idle 뒤 이전 대화", "10"],
         ]) {
             await search.fill(query!);
             const control = page.getByTestId(`setting-${key}`);

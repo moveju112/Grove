@@ -1320,6 +1320,14 @@ pub const MIGRATIONS: &[&str] = &[
     ALTER TABLE sessions ADD COLUMN title_seq INTEGER;
     ALTER TABLE sessions ADD COLUMN title_timeline INTEGER;
     "#,
+    // idle 초기화 뒤에 만들어진 native CLI 세션은 초기화 이후 대화만 안다. 재개하지 않고 다음 요청에서 Grove 이력으로 새로 시작한다.
+    // context_clear 기록은 저장 압축 하한(256 byte)보다 작아 항상 text다.
+    r#"
+    DELETE FROM cli_sessions WHERE session_id IN (
+        SELECT session_id FROM messages WHERE role='note' AND typeof(content)='text'
+          AND CASE WHEN json_valid(content) THEN json_extract(content,'$.type') END='context_clear'
+    );
+    "#,
 ];
 
 #[cfg(test)]
@@ -1429,6 +1437,30 @@ mod tests {
         assert_eq!(mode("removed"), "single", "제거된 worktree만 있으면 single");
         assert_eq!(mode("linked"), "project", "worktree에 연결된 대화(보관 포함)가 있으면 project");
         assert!(c.execute("UPDATE projects SET workspace_mode = 'multi' WHERE id = 'plain'", []).is_err(), "허용되지 않은 값은 거부");
+    }
+
+    #[test]
+    fn idle_clear_migration_drops_only_native_sessions_of_conversations_that_were_cleared() {
+        let c = rusqlite::Connection::open_in_memory().unwrap();
+        let index = super::MIGRATIONS.iter().position(|sql| sql.contains("'context_clear'")).unwrap();
+        for migration in &super::MIGRATIONS[..index] { c.execute_batch(migration).unwrap(); }
+        c.execute_batch(
+            "INSERT INTO projects(id,name,root_path,created_at,updated_at) VALUES('p','fixture','/fixture','2026-01-01','2026-01-01');
+             INSERT INTO sessions(id,project_id,title,created_at,updated_at) VALUES('cleared','p','fixture','2026-01-01','2026-01-01'),('kept','p','fixture','2026-01-01','2026-01-01');
+             INSERT INTO messages(id,session_id,seq,role,content,created_at) VALUES
+                ('m1','cleared',1,'user','{\"text\":\"old\"}','2026-01-01'),
+                ('m2','cleared',2,'note','{\"type\":\"context_clear\",\"auto\":true,\"upto_seq\":1,\"idle_minutes\":180}','2026-01-01'),
+                ('m3','kept',1,'user','{\"text\":\"context_clear\"}','2026-01-01'),
+                ('m4','kept',2,'note','{\"type\":\"compaction\",\"upto_seq\":1,\"summary\":\"s\"}','2026-01-01'),
+                ('m5','kept',3,'note','{\"type\":\"fixture\"}','2026-01-01');
+             UPDATE messages SET content=X'00FF' WHERE id='m5';
+             INSERT INTO cli_sessions(session_id,profile_id,native_id,updated_at) VALUES('cleared','a','truncated','t'),('cleared','b','truncated','t'),('kept','a','whole','t');"
+        ).unwrap();
+        c.execute_batch(super::MIGRATIONS[index]).unwrap();
+        let left: Vec<String> = c.prepare("SELECT session_id FROM cli_sessions").unwrap()
+            .query_map([], |r| r.get(0)).unwrap().collect::<Result<_, _>>().unwrap();
+        assert_eq!(left, ["kept"], "저장 압축된 기록·다른 종류의 기록은 건너뛰고 초기화된 대화만 새로 시작한다");
+        assert_eq!(c.query_row("SELECT COUNT(*) FROM messages", [], |r| r.get::<_, i64>(0)).unwrap(), 5, "화면 이력은 그대로다");
     }
 
     #[test]

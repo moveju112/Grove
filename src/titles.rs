@@ -1,7 +1,7 @@
 //! 대화 제목(SESSION-002): 직접 입력은 세션 PATCH, 여기서는 모델 생성.
 //!
 //! - 자동 생성은 `session.auto_title`이 켜졌을 때(기본 꺼짐: 몰래 비용을 쓰지 않음). 임시 제목이면 완료 턴마다,
-//!   생성된 제목은 완료 턴 `REFRESH_TURNS`번마다 다시 맞춘다. 되감기·압축·context 초기화 뒤에는 바로 다시 맞춘다.
+//!   생성된 제목은 완료 턴 `REFRESH_TURNS`번마다 다시 맞춘다. 되감기·압축 뒤에는 바로 다시 맞춘다.
 //! - 수동 생성은 사용자가 요청할 때만.
 //! - 실패·빈 응답·형식 오류면 기존 제목(첫 줄)을 유지한다(fallback). 생성 중 사용자가 제목을 바꿨으면 덮어쓰지 않는다.
 //!   모델이 제목 대신 대화를 이어 쓴 출력도 형식 오류다. 첫 줄을 잘라 제목으로 쓰지 않는다.
@@ -177,7 +177,7 @@ pub async fn after_turn(app: &App, turn_id: &str) {
     }
 }
 
-/// 자동 생성 시점. 아직 생성한 적이 없거나(임시·이전 버전 제목) 마지막 생성 뒤 되감기·압축·context 초기화가 있었으면 바로,
+/// 자동 생성 시점. 아직 생성한 적이 없거나(임시·이전 버전 제목) 마지막 생성 뒤 되감기·압축이 있었으면 바로,
 /// 아니면 마지막 생성 뒤 완료된 요청이 `REFRESH_TURNS`개 쌓였을 때 다시 맞춘다. 되감은 요청은 세지 않는다.
 fn refresh_due(c: &Connection, session_id: &str) -> ApiResult<bool> {
     let (origin, seq, timeline, current): (String, Option<i64>, Option<i64>, i64) = c.query_row(
@@ -187,7 +187,7 @@ fn refresh_due(c: &Connection, session_id: &str) -> ApiResult<bool> {
     let Some(seq) = seq.filter(|_| origin == "generated" && timeline == Some(current)) else { return Ok(true) };
     Ok(c.query_row(
         "SELECT EXISTS(SELECT 1 FROM message_history WHERE session_id=?1 AND seq>?2 AND rewound_at IS NULL AND role='note' \
-           AND json_extract(content,'$.type') IN ('compaction','context_clear')) \
+           AND json_extract(content,'$.type')='compaction') \
          OR (SELECT COUNT(*) FROM turns t JOIN message_history u ON u.id=t.request_message_id \
            WHERE t.session_id=?1 AND t.status='completed' AND u.seq>?2 AND u.rewound_at IS NULL)>=?3",
         params![session_id, seq, REFRESH_TURNS], |r| r.get(0),
