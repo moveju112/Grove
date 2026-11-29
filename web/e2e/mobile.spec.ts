@@ -53,8 +53,8 @@ test("모바일 터미널 보조 키로 Ctrl+C와 화살표를 보낼 수 있다
     await apiCall("POST", `/terminals/${t.id}/kill`);
 });
 
-// UI-019: 터치 키보드에서는 Enter 보내기 설정이어도 Enter가 줄바꿈이고, 보내기 버튼으로 보낸다.
-test("모바일 입력창은 Enter가 줄바꿈이고 보내기 버튼으로 보낸다", async ({ page }) => {
+// UI-019: 터치 화면 키보드에서는 Enter 보내기 설정이어도 Enter가 줄바꿈이고, 보내기 버튼으로 보낸다. 연결한 물리 키보드의 Enter는 보낸다.
+test("모바일 입력창은 화면 키보드 Enter가 줄바꿈이고 보내기 버튼과 물리 키보드 Enter로 보낸다", async ({ page }) => {
     const { a } = await ensureProjects();
     const s = await apiCall<{ id: string }>("POST", `/projects/${a.id}/sessions`, { title: "폰 입력 대화" });
     await apiCall("POST", "/recent/touch", { kind: "session", project_id: a.id, resource_id: s.id });
@@ -68,12 +68,25 @@ test("모바일 입력창은 Enter가 줄바꿈이고 보내기 버튼으로 보
     const box = view.getByLabel("메시지 입력");
     await expect(box).toHaveAttribute("enterkeyhint", "enter");
     await box.pressSequentially("한 줄");
-    await box.press("Enter");
+    // 화면 키보드의 Enter: Chromium은 scancode가 없는 키의 code를 비워 보낸다.
+    const cdp = await page.context().newCDPSession(page);
+    for (const type of ["keyDown", "keyUp"] as const) {
+        await cdp.send("Input.dispatchKeyEvent", { type, key: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" && { text: "\r" }) });
+    }
     await box.pressSequentially("두 줄");
     await expect(box).toHaveValue("한 줄\n두 줄");
     await expect(view.getByTestId("msg-user")).toHaveCount(0);
     await view.getByRole("button", { name: "보내기", exact: true }).click();
     await expect(view.getByTestId("msg-user")).toHaveCount(1);
+    await box.pressSequentially("물리 키보드");
+    await box.press("Shift+Enter");
+    await box.pressSequentially("둘째 줄");
+    await expect(box).toHaveValue("물리 키보드\n둘째 줄");
+    // 키보드 앱이 단어를 조합하는 중에도 물리 키보드의 Enter는 그대로 온다.
+    await box.dispatchEvent("compositionstart");
+    await box.press("Enter");
+    await expect(view.getByTestId("msg-user")).toHaveCount(2);
+    await expect(box).toHaveValue("");
     await page.evaluate(() => localStorage.removeItem("grove.device.prefs"));
 });
 

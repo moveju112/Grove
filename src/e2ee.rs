@@ -340,12 +340,13 @@ async fn terminal(app: &App, host: &str, ws: &mut WebSocket, rx: &mut Cipher, tx
     let uri: axum::http::Uri = op.path.parse()?;
     let path = uri.path();
     if !path.starts_with("/api/v1/terminal-ws/") { return Err(invalid()); }
-    use tokio_tungstenite::{connect_async, tungstenite::{client::IntoClientRequest, Message as TMessage}};
+    use tokio_tungstenite::{connect_async_with_config, tungstenite::{client::IntoClientRequest, Message as TMessage}};
     let ip = if app.cfg.listen.is_ipv6() { "[::1]" } else { "127.0.0.1" };
     let mut req = format!("ws://{ip}:{}{}", app.cfg.listen.port(), op.path).into_client_request()?;
     req.headers_mut().insert("host", HeaderValue::from_str(host)?);
     req.headers_mut().insert("x-grove-e2ee-bridge", HeaderValue::from_str(&app.e2ee.bridge_secret)?);
-    let (mut inner, _) = tokio::time::timeout(HANDSHAKE, connect_async(req)).await??;
+    // 키 입력 한 글자짜리 frame이 Nagle 지연에 묶이지 않게 한다.
+    let (mut inner, _) = tokio::time::timeout(HANDSHAKE, connect_async_with_config(req, None, true)).await??;
     send(ws, tx, &[0]).await?;
     loop {
         tokio::select! {

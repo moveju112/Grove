@@ -43,6 +43,8 @@ export class TerminalInput {
     }
 
     reset() {
+        // 키마다 불리므로 켜진 보조키가 없으면 화면을 다시 그리게 하지 않는다.
+        if (!this.modifiers.ctrl && !this.modifiers.alt) return;
         this.modifiers = { ...NO_MODIFIERS };
         this.changed(this.modifiers);
     }

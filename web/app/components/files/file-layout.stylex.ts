@@ -10,5 +10,10 @@ export const fileLayout = stylex.create({
         minHeight: 0,
     },
     fill: { flexGrow: 1, minHeight: 0 },
+    // 좁은 화면에서 남은 높이에 맞춰 줄어들면 사진이 잘리므로 사진 크기를 그대로 유지한다.
+    imageButton: {
+        alignSelf: "flex-start", flexShrink: 0, maxWidth: "100%", height: "auto", paddingBlock: 0, paddingInline: 0,
+        borderWidth: 0, boxShadow: "none", backgroundColor: "transparent", overflow: "hidden", cursor: "zoom-in",
+    },
     tree: { backgroundColor: "var(--bg)", borderRadius: "var(--radius-container)" },
 });

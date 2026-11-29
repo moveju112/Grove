@@ -24,10 +24,12 @@ export const attachmentStyles = stylex.create({
         color: "var(--muted)",
     },
     counter: { marginInlineEnd: "auto", fontVariantNumeric: "tabular-nums" },
-    stage: { position: "relative", alignSelf: "center", maxWidth: "100%", minWidth: 144, minHeight: 64 },
-    galleryImage: { display: "block", borderRadius: 8, maxHeight: "min(70dvh, max(96px, calc(100dvh - 180px)))" },
+    viewer: { flexGrow: 1, minHeight: 0 },
+    // 확대·이동은 imageZoom이 처리하므로 브라우저의 스크롤·핀치 확대를 이 영역에서 끈다.
+    stage: { position: "relative", flexGrow: 1, flexBasis: 0, minWidth: 0, minHeight: 64, overflow: "hidden", touchAction: "none", userSelect: "none", outlineStyle: "none" },
+    zoomImage: { display: "block", minWidth: 0, minHeight: 0, maxWidth: "100%", maxHeight: "100%", objectFit: "contain", cursor: "zoom-in" },
     arrow: {
-        position: "absolute", top: "50%", transform: "translateY(-50%)", height: 44, minHeight: 44,
+        position: "absolute", zIndex: 1, top: "50%", transform: "translateY(-50%)", height: 44, minHeight: 44,
         borderRadius: "50%", color: "white", backgroundColor: { default: "rgba(20, 23, 27, .78)", ":hover": "rgba(20, 23, 27, .92)" },
     },
     left: { left: 8 },

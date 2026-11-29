@@ -86,8 +86,14 @@ for (const mode of ["desktop", "mobile-light", "mobile-dark"] as const) {
                     await dialog.getByRole("button", { name: "다음 사진" }).click();
                     await expectPhoto(1);
                     await page.screenshot({ path: info.outputPath(`photo-gallery-${mode}.png`) });
+                    // 확대한 채 다른 사진으로 넘기면 맞춤 크기로 돌아온다.
+                    const photoWidth = async (index: number) => (await dialog.getByRole("img", { name: names[index], exact: true }).boundingBox())!.width;
+                    const fitWidth = await photoWidth(1);
+                    await page.keyboard.press("+");
+                    await expect.poll(() => photoWidth(1)).toBeCloseTo(fitWidth * 1.5, 0);
                     await strip.getByRole("button").nth(2).click();
                     await expectPhoto(2);
+                    expect(await photoWidth(2)).toBeCloseTo(fitWidth, 0);
                     const download = page.waitForEvent("download");
                     await dialog.getByRole("button", { name: "원문 다운로드" }).click();
                     expect((await download).suggestedFilename()).toBe(names[2]);

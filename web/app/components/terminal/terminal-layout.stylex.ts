@@ -10,4 +10,5 @@ export const terminalLayout = stylex.create({
         borderRadius: "var(--radius-element)",
     },
     keys: { display: { default: "flex", "@media (pointer: fine)": "none" } },
+    unused: { visibility: "hidden" },
 });

@@ -70,6 +70,59 @@ for (const mode of ["desktop", "mobile-light", "mobile-dark"] as const) {
             expect(box.x).toBeGreaterThanOrEqual(0);
             expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
             await page.screenshot({ path: info.outputPath(`markdown-preview-${mode}.png`) });
+            // 미리보기는 화면 전체를 쓰고 사진을 그 안에 맞춘다.
+            const screen = page.viewportSize()!;
+            expect(await preview.boundingBox()).toEqual({ x: 0, y: 0, ...screen });
+            expect(box.y).toBeGreaterThanOrEqual(0);
+            expect(box.y + box.height).toBeLessThanOrEqual(screen.height);
+            const photo = preview.getByRole("img");
+            const photoBox = async () => (await photo.boundingBox())!;
+            const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+            // 확대 버튼 없이 키보드·휠·클릭·터치로 확대하고 0으로 되돌린다.
+            await page.keyboard.press("+");
+            await expect.poll(async () => (await photoBox()).width).toBeCloseTo(box.width * 1.5, 0);
+            await page.keyboard.press("0");
+            await expect.poll(photoBox).toEqual(box);
+            if (mode === "desktop") {
+                await page.mouse.move(center.x, center.y);
+                await page.mouse.wheel(0, -300);
+                await expect.poll(async () => (await photoBox()).width).toBeGreaterThan(box.width * 1.5);
+                const zoomed = await photoBox();
+                // 끌어서 옮기다가 대화상자 가장자리에서 놓아도 닫히지 않고, 끌기는 클릭 확대로 처리하지 않는다.
+                await page.mouse.down();
+                await page.mouse.move(center.x, center.y - 60, { steps: 4 });
+                await page.mouse.move(center.x, 2, { steps: 4 });
+                await page.mouse.up();
+                await expect(preview).toBeVisible();
+                const moved = await photoBox();
+                expect(moved.width).toBeCloseTo(zoomed.width, 0);
+                expect(moved.y).toBeLessThan(zoomed.y - 50);
+                expect(moved.y + moved.height).toBeGreaterThanOrEqual(screen.height - 80);
+                await page.mouse.click(center.x, center.y);
+                await expect.poll(photoBox).toEqual(box);
+                await page.mouse.click(center.x, center.y);
+                await expect.poll(async () => (await photoBox()).width).toBeCloseTo(box.width * 2, 0);
+                // 사진을 누른 뒤에도 키보드 조작이 이어진다.
+                await page.keyboard.press("-");
+                await expect.poll(async () => (await photoBox()).width).toBeCloseTo(box.width * 2 / 1.5, 0);
+            } else {
+                await page.touchscreen.tap(center.x, center.y);
+                expect(await photoBox()).toEqual(box);
+                await page.touchscreen.tap(center.x, center.y);
+                await expect.poll(async () => (await photoBox()).width).toBeGreaterThan(box.width * 1.5);
+                await page.keyboard.press("0");
+                await expect.poll(photoBox).toEqual(box);
+                const cdp = await page.context().newCDPSession(page);
+                try {
+                    const fingers = (gap: number) => [{ x: center.x - gap, y: center.y, id: 0 }, { x: center.x + gap, y: center.y, id: 1 }];
+                    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: fingers(30) });
+                    for (const gap of [45, 60, 75, 90]) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: fingers(gap) });
+                    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+                } finally { await cdp.detach(); }
+                await expect.poll(async () => (await photoBox()).width).toBeCloseTo(box.width * 3, 0);
+                await page.screenshot({ path: info.outputPath(`markdown-preview-zoomed-${mode}.png`) });
+            }
+            // 확대한 상태에서도 Escape 한 번으로 닫힌다.
             await page.keyboard.press("Escape");
             await expect(preview).toHaveCount(0);
             await expect(trigger).toBeFocused();

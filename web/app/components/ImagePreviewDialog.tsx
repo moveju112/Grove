@@ -3,11 +3,11 @@ import { Stack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import * as stylex from "@stylexjs/stylex";
 import { Button } from "../design/Button";
-import { contentStyles } from "../design/content.stylex";
 import type { Attachment } from "../state/sendRecovery";
 import { attachmentStyles as styles } from "./attachments.stylex";
 import { CreationDialog } from "./create/CreationDialog";
 import { Icon } from "./icons";
+import { useImageZoom } from "./imageZoom";
 
 export type PreviewSource = { url: string | null; original?: boolean; error: string | null; retry?: () => void };
 type Gallery = { images: Attachment[]; sources: Record<string, PreviewSource>; index: number; select: (id: string) => void };
@@ -16,6 +16,9 @@ export function ImagePreviewDialog({ name, source, onClose, onDownload, gallery 
     name: string; source?: PreviewSource; onClose: () => void; onDownload?: () => void; gallery?: Gallery;
 }) {
     const activeThumb = useRef<HTMLButtonElement>(null);
+    const stage = useRef<HTMLDivElement>(null);
+    const image = useRef<HTMLImageElement>(null);
+    const zoom = useImageZoom(stage, image, gallery?.images[gallery.index]?.id ?? name);
     useEffect(() => {
         activeThumb.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }, [gallery?.index]);
@@ -24,9 +27,18 @@ export function ImagePreviewDialog({ name, source, onClose, onDownload, gallery 
         const { images, index, select } = gallery;
         select(images[(index + delta + images.length) % images.length]!.id);
     };
-    return <CreationDialog label={`${name} 미리보기`} width="min(56em, 100%)" onClose={onClose}>
-        <Stack gap={2} onKeyDown={(event) => {
-            if (!gallery || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    return <CreationDialog label={`${name} 미리보기`} fullscreen fill onClose={onClose}>
+        <Stack gap={2} xstyle={styles.viewer} onKeyDown={(event) => {
+            if (event.altKey || event.ctrlKey || event.metaKey) return;
+            // 확대 버튼을 두지 않으므로 키보드에는 +·-·0을 제공한다.
+            const factor = event.key === "+" || event.key === "=" ? 1.5 : event.key === "-" ? 1 / 1.5 : 0;
+            if (factor || event.key === "0") {
+                event.preventDefault();
+                if (factor) zoom.step(factor);
+                else zoom.reset();
+                return;
+            }
+            if (!gallery || event.shiftKey) return;
             if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
             event.preventDefault();
             event.stopPropagation();
@@ -37,9 +49,10 @@ export function ImagePreviewDialog({ name, source, onClose, onDownload, gallery 
                 {onDownload && <Button type="button" variant="secondary" density="compact" onClick={onDownload}>원문 다운로드</Button>}
                 <Button type="button" appearance="icon" aria-label="미리보기 닫기" onClick={onClose}><Icon name="close" /></Button>
             </Stack>
-            <Stack align="center" justify="center" xstyle={gallery && styles.stage}>
+            {/* 사진을 누른 뒤에도 키보드 조작이 이 대화상자 안에 남도록 영역이 초점을 받는다. */}
+            <Stack ref={stage} tabIndex={-1} align="center" justify="center" xstyle={styles.stage}>
                 {source?.url && !source.error
-                    ? <img {...stylex.props(contentStyles.previewImage, gallery && styles.galleryImage)} src={source.url} alt={name} />
+                    ? <img ref={image} {...stylex.props(styles.zoomImage)} src={source.url} alt={name} draggable={false} onLoad={zoom.refresh} />
                     : source?.error ? <><Text color="error" role="alert">{source.error}</Text>
                         {source.retry && <Button type="button" onClick={source.retry}>다시 불러오기</Button>}</>
                         : <Text role="status">이미지를 불러오는 중…</Text>}

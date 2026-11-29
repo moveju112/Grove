@@ -16,6 +16,7 @@ import { usePaneVisible } from "../state/paneVisibility";
 import { sha256Hex } from "../state/sha256";
 import { LoadingBar } from "./LoadingScreen";
 import { ArtifactPreview } from "./ArtifactPreview";
+import { ImagePreviewDialog } from "./ImagePreviewDialog";
 import { isArtifact } from "../state/artifactPreview";
 import { ExternalEditor } from "./files/ExternalEditor";
 import { ServerActionButton } from "./pwa/ServerActionButton";
@@ -424,6 +425,7 @@ function FileEditor({ copyId, projectId, path, onSaved, line, disabled, onLock }
     // <img>·새 탭은 인증 헤더를 못 보내므로 5분짜리 파일 티켓을 받아 쓴다.
     const [ticket, setTicket] = useState<string | null>(null);
     const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+    const [enlarged, setEnlarged] = useState(false);
     const downloadUrl = useRef<string | null>(null);
     useEffect(() => () => { if (downloadUrl.current) URL.revokeObjectURL(downloadUrl.current); }, []);
     const encrypted = !!connection();
@@ -510,7 +512,14 @@ function FileEditor({ copyId, projectId, path, onSaved, line, disabled, onLock }
                     : raw && <Link type="supporting" href={`${raw}?download=true`} download>내려받기</Link>}
             </Stack></GroveHeading>
             {c.preview === "image" || (c.preview === "svg" && c.text === null) ? (
-                raw ? <img {...stylex.props(contentStyles.previewImage)} src={raw} alt={real} /> : <GroveText as="p" display="block" type="inherit" color="secondary">불러오는 중…</GroveText>
+                raw ? <>
+                    <GroveButton type="button" variant="secondary" xstyle={fileLayout.imageButton} aria-label={`${real} 미리보기`} aria-haspopup="dialog"
+                        onClick={() => setEnlarged(true)}>
+                        <img {...stylex.props(contentStyles.previewImage)} src={raw} alt={real} />
+                    </GroveButton>
+                    {/* 이미 받은 주소를 그대로 넘겨 티켓이나 원문을 다시 요청하지 않는다. */}
+                    {enlarged && <ImagePreviewDialog name={real} source={{ url: raw, error: null }} onClose={() => setEnlarged(false)} />}
+                </> : <GroveText as="p" display="block" type="inherit" color="secondary">불러오는 중…</GroveText>
             ) : c.preview === "pdf" ? (
                 raw && <Link type="inherit" href={raw} target="_blank" rel="noopener noreferrer">PDF를 새 탭에서 열기</Link>
             ) : c.text === null ? (

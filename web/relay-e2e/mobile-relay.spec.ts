@@ -98,6 +98,50 @@ test("32MiB 첨부를 암호화 중계로 업로드하고 저장한 원문을 �
     await expectNoConnectionNoise(page);
 });
 
+test("터미널은 입력을 왕복하고 다른 탭에 다녀와도 같은 연결과 화면을 이어 쓴다", async ({ page }, info) => {
+    const p = await project("relay-terminal");
+    const name = "relay 터미널";
+    const terminal = await api<{ id: string }>("POST", `/projects/${p.id}/terminals`, { name });
+    const sockets = countRelaySockets(page);
+    try {
+        await enter(page);
+        await openProject(page, p.name);
+        const right = page.getByTestId("mobile-drawer-right");
+        const terminals = right.getByRole("region", { name: "터미널", exact: true });
+        await page.getByRole("button", { name: "열린 세션", exact: true }).tap();
+        await terminals.getByRole("button", { name, exact: true }).tap();
+        const view = page.getByTestId("terminal-view").filter({ visible: true });
+        await expect(view).toHaveAttribute("data-conn", "open");
+        const output = view.locator(".xterm-rows");
+        const run = async (command: string) => {
+            await view.locator(".xterm").tap();
+            await page.keyboard.type(command);
+            await page.keyboard.press("Enter");
+        };
+        await run("echo relay-$((40+2))");
+        await expect(output).toContainText("relay-42");
+        await page.screenshot({ path: info.outputPath("relay-terminal-390.png") });
+        const opened = sockets.length;
+        // 다중화 연결과 터미널 연결.
+        expect(opened, sockets.join("\n")).toBeGreaterThanOrEqual(2);
+
+        await page.getByRole("button", { name: "열린 세션", exact: true }).tap();
+        await right.getByRole("region", { name: "새 대화 탭", exact: true }).getByRole("button", { name: "새 대화", exact: true }).tap();
+        await expect(page.getByTestId("project-view").filter({ visible: true })).toBeVisible();
+        await page.getByRole("button", { name: "열린 세션", exact: true }).tap();
+        await terminals.getByTestId("mobile-open-tab").getByRole("button", { name, exact: true }).tap();
+        await expect(view).toHaveAttribute("data-conn", "open");
+        // 돌아왔을 때 이전 화면이 그대로 있고 새 연결을 맺지 않는다.
+        await expect(output).toContainText("relay-42");
+        await run("echo back-$((40+2))");
+        await expect(output).toContainText("back-42");
+        expect(sockets.length, sockets.join("\n")).toBe(opened);
+        await expectNoConnectionNoise(page);
+    } finally {
+        await api("POST", `/terminals/${terminal.id}/kill`);
+    }
+});
+
 test("백그라운드 중 소켓이 정리돼도 복귀 후 오류 없이 다시 연결한다", async ({ page }) => {
     const p = await project("relay-resume");
     const sockets = countRelaySockets(page);

@@ -7,6 +7,7 @@ import { Select } from "../design/Select";
 import { Switch } from "@astryxdesign/core/Switch";
 import { composerStyles } from "./composer.stylex";
 import { ComposerInput } from "./ComposerInput";
+import { hardwareEnter } from "./composerKeys";
 import { CommandPaletteList, CommandPaletteItem } from "@astryxdesign/core/CommandPalette";
 import { Stack } from "@astryxdesign/core/Stack";
 import { Text as GroveText } from "@astryxdesign/core/Text";
@@ -180,8 +181,9 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
         try { localStorage.setItem(OPT_KEY, JSON.stringify({ ...loadOpts(), ...patch })); }
         catch { setMsg("이 기기의 모델 선택을 저장하지 못했어요."); }
     };
-    // 모바일(터치) 키보드에는 Shift가 불편하므로 Enter는 항상 줄바꿈이고, 보내기 버튼으로 보낸다.
-    const enterSends = prefs.enterToSend && !(typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches);
+    // 터치 화면 키보드에는 Shift가 불편하므로 그 Enter는 항상 줄바꿈이고, 보내기 버튼으로 보낸다. 연결한 물리 키보드의 Enter는 onKey가 따로 확인한다.
+    const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+    const enterSends = prefs.enterToSend && !touch;
     // 결과를 알 수 없는 전송(네트워크 끊김·서버 오류)의 key. 같은 내용·옵션으로 다시 보낼 때만 재사용한다(UI-028).
     const recovering = !pending?.missing && pending?.raw === text && pending.sig === sendOptionsSignature(opts, attachments.ids) ? pending : null;
     const runningFollow = running && eff.mode === "model" && !recovering ? follow : undefined;
@@ -430,8 +432,11 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
     // 한글 IME: 조합 중 Enter와, 조합을 끝내는 Enter(Safari는 isComposing=false·keyCode 229로 보낸다)는 보내지 않는다.
     const composing = useRef(false);
     const onKey = (e: React.KeyboardEvent) => {
+        // 터치 기기에 연결한 물리 키보드의 Enter는 키보드 앱이 단어를 조합하는 중에도 IME를 거치지 않고 온다(Android Chrome: keyCode 13·isComposing).
+        const hardware = touch && e.key === "Enter" && hardwareEnter(e, navigator.userAgent, navigator.maxTouchPoints);
+        const ime = !hardware && (e.nativeEvent.isComposing || composing.current);
         // 명령 목록이 열려 있으면 방향키로 고르고 Tab·Enter로 채운다(실행은 한 번 더 보내기).
-        if (sugg.length > 0 && !e.nativeEvent.isComposing && !composing.current) {
+        if (sugg.length > 0 && !ime) {
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                 e.preventDefault();
                 setSel((i) => (i + (e.key === "ArrowDown" ? 1 : sugg.length - 1)) % sugg.length);
@@ -447,9 +452,11 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
                 return;
             }
         }
-        if (e.key !== "Enter" || e.nativeEvent.isComposing || composing.current || e.keyCode === 229) return;
-        if (e.ctrlKey || e.metaKey || (enterSends && !e.shiftKey)) {
+        if (e.key !== "Enter" || ime || e.keyCode === 229) return;
+        if (e.ctrlKey || e.metaKey || (prefs.enterToSend && !e.shiftKey && (!touch || hardware))) {
             e.preventDefault();
+            // 조합 중에 입력창을 비우면 브라우저가 compositionend 없이 조합을 끝낸다.
+            if (hardware) composing.current = false;
             void send();
         }
     };

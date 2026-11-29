@@ -521,13 +521,25 @@ export async function transportFetch(path: string, init: RequestInit = {}): Prom
 
 export type TerminalSocket = Pick<WebSocket, "readyState" | "binaryType" | "onopen" | "onmessage" | "onclose" | "send" | "close">;
 
-export function terminalSocket(path: string): TerminalSocket {
+/// 터미널 연결을 준비한다. 암호화 연결은 티켓을 기다리는 동안 handshake를 먼저 끝내 두고, open이 받은 티켓 경로로 잇는다.
+/// 티켓을 받지 못했으면 cancel로 준비한 연결을 닫는다.
+export function prepareTerminalSocket(): { open(path: string): TerminalSocket; cancel(): void } {
     const config = connection();
     if (!config) {
         if (location.hostname === "grove.choondoggy.com") throw new Error("암호화 연결이 필요합니다.");
-        return new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}${path}`);
+        return {
+            open: (path) => new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}${path}`),
+            cancel() {},
+        };
     }
     const channel = new Channel(config.endpoint);
+    const started = channel.start(config.key);
+    // 실패는 open이 같은 promise를 기다리며 처리한다.
+    started.catch(() => {});
+    return { open: (path) => encryptedTerminalSocket(channel, started, path), cancel: () => channel.close() };
+}
+
+function encryptedTerminalSocket(channel: Channel, started: Promise<void>, path: string): TerminalSocket {
     let closed = false;
     const socket = {
         readyState: 0, binaryType: "arraybuffer",
@@ -546,7 +558,7 @@ export function terminalSocket(path: string): TerminalSocket {
     } as TerminalSocket & { readyState: number };
     void (async () => {
         try {
-            await channel.start(config.key);
+            await started;
             if (closed) return;
             await channel.send(text.encode(JSON.stringify({ kind: "ws", path })));
             const ready = await channel.receive();

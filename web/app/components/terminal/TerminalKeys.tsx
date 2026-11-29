@@ -31,11 +31,14 @@ export function TerminalKeys({ modifiers, blockedReason, onToggle, onReset, onKe
                             : label === "←" ? "왼쪽 화살표" : label === "→" ? "오른쪽 화살표" : label}
                         onClick={() => onKey(seq)}>{label}</GroveButton>
                 ))}
-                {active && <GroveButton appearance="choice" onClick={onReset}>보조키 해제</GroveButton>}
             </Stack>
-            <GroveText type="supporting" color="secondary" role="status">
-                {active ? `${[modifiers.ctrl && "Ctrl", modifiers.alt && "Alt"].filter(Boolean).join("+")} · 다음 키 한 번에 적용` : "보조키는 다음 키 한 번에 적용"}
-            </GroveText>
+            <Stack direction="horizontal" align="center" justify="between" gap={2}>
+                <GroveText type="supporting" color="secondary" role="status">
+                    {active ? `${[modifiers.ctrl && "Ctrl", modifiers.alt && "Alt"].filter(Boolean).join("+")} · 다음 키 한 번에 적용` : "보조키는 다음 키 한 번에 적용"}
+                </GroveText>
+                {/* 자리를 항상 차지해, 보조키를 켜고 끌 때 줄이 늘어 터미널 크기가 바뀌지 않게 한다. */}
+                <GroveButton appearance="choice" density="touch" xstyle={!active && terminalLayout.unused} onClick={onReset}>보조키 해제</GroveButton>
+            </Stack>
         </Stack>
     );
 }

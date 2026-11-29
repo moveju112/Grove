@@ -361,12 +361,21 @@ test("설정 검색은 항목과 적용 범위를 보여 주고 기본 에이전
     expect((await apiCall<{ body: string }>("GET", "/definitions/agent/reviewer")).body).toBe(original);
 });
 
-test("파일 화면에서 열고 고쳐 저장하며, 외부 변경은 충돌로 알리고 내 편집을 지키며, 이미지는 티켓으로 미리 본다", async ({ page }) => {
+test("파일 화면에서 열고 고쳐 저장하며, 외부 변경은 충돌로 알리고 내 편집을 지키며, 이미지는 티켓으로 미리 본다", async ({ page }, info) => {
     const { a } = await ensureProjects();
     const proj = await apiCall<{ root_path: string }>("GET", `/projects/${a.id}`);
     writeFileSync(join(proj.root_path, "note.md"), "처음\n");
     // 1x1 PNG
     writeFileSync(join(proj.root_path, "dot.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"));
+    // 실제 크기 사진(600×1000)
+    writeFileSync(join(proj.root_path, "tall.png"), Buffer.from(await page.evaluate(() => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 600; canvas.height = 1000;
+        const ctx = canvas.getContext("2d")!;
+        ctx.fillStyle = "#4181a8"; ctx.fillRect(0, 0, 600, 1000);
+        ctx.fillStyle = "white"; ctx.fillRect(40, 440, 520, 100);
+        return canvas.toDataURL("image/png").split(",")[1]!;
+    }), "base64"));
     await login(page);
     await page.getByTestId("projects").getByRole("button", { name: a.name, exact: true }).click();
     const projectScreen = page.getByTestId("navigation-context").getByRole("button", { name: /프로젝트 화면으로$/ });
@@ -395,6 +404,23 @@ test("파일 화면에서 열고 고쳐 저장하며, 외부 변경은 충돌로
     const img = files.getByRole("img");
     await expect(img).toHaveAttribute("src", /\/api\/v1\/file-tickets\//);
     await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(1);
+    // 사진을 누르면 같은 주소로 전체 화면 미리보기를 연다.
+    const src = await img.getAttribute("src");
+    await files.getByRole("button", { name: "dot.png 미리보기", exact: true }).click();
+    const preview = page.getByRole("dialog", { name: "dot.png 미리보기", exact: true });
+    await expect(preview.getByRole("img")).toHaveAttribute("src", src!);
+    await expect.poll(() => preview.getByRole("img").evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(1);
+    await page.keyboard.press("Escape");
+    await expect(preview).toHaveCount(0);
+    // 실제 크기의 사진은 누르는 영역으로 감싸도 화면 높이의 70% 안에 원래 비율로 그려지고, 누르는 영역은 사진과 같은 크기다.
+    await files.getByRole("button", { name: "tall.png", exact: true }).click();
+    const tall = files.getByRole("img", { name: "tall.png", exact: true });
+    await expect.poll(() => tall.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(600);
+    const tallBox = (await tall.boundingBox())!;
+    expect(tallBox.height).toBeCloseTo(page.viewportSize()!.height * 0.7, 0);
+    expect(tallBox.width / tallBox.height).toBeCloseTo(0.6, 2);
+    expect(await files.getByRole("button", { name: "tall.png 미리보기", exact: true }).boundingBox()).toEqual(tallBox);
+    await page.screenshot({ path: info.outputPath("files-image.png") });
 });
 
 test("백그라운드 작업은 시작·취소할 수 있지만 결과는 작업 목록에서만 확인한다", async ({ page }) => {

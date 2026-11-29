@@ -18,10 +18,10 @@ async function openTerminal(page: Page) {
     const terminal = await apiCall<{ id: string }>("POST", `/projects/${a.id}/terminals`, { name });
     await login(page);
     await test.step("배치 복원 완료 뒤 프로젝트 열기", async () => {
-        // 프로젝트 목록이 준비된 뒤 탐색한다. 전역 추가 메뉴는 배치 준비 여부와 무관하다.
-        await expect(page.getByTestId("projects")).toBeAttached();
+        // 좁은 화면의 프로젝트 목록은 사이드바를 연 뒤에 생긴다. 목록이 준비된 뒤 탐색한다.
         const sidebar = page.getByRole("button", { name: "사이드바", exact: true });
         if (await sidebar.getAttribute("aria-expanded") !== "true") await sidebar.click();
+        await expect(page.getByTestId("projects")).toBeAttached();
         await page.getByTestId("project-row").getByRole("button", { name: a.name, exact: true }).click();
     });
     const list = page.getByTestId("terminal-list");
