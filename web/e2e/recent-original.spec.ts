@@ -6,7 +6,7 @@ import { projectLayoutKey } from "../app/state/projectLayout";
 import { workspaceTabs, workspaceTabsKey } from "../app/state/workspaceTabs";
 
 // RECENT-001: 원본 최근 탭의 시간 범위·숨김 후 재표시·분할 묶음·경과 시간 흐름을 유지한다.
-test("시간 범위 밖 항목은 기본 4시간에서 빠지고 넓은 범위·고정에서는 보이며 선택을 기억한다", async ({ page }) => {
+test("시간 범위 밖 항목은 기본 4시간에서 빠지고 고정해도 범위를 따르며 선택을 기억한다", async ({ page }) => {
     const { a } = await ensureProjects();
     await ensureProfile();
     const old = await apiCall<{ id: string; title: string }>("POST", `/projects/${a.id}/sessions`, { title: `range-old-${randomUUID()}` });
@@ -36,12 +36,10 @@ test("시간 범위 밖 항목은 기본 4시간에서 빠지고 넓은 범위·
     await page.reload();
     await expect(recent.getByRole("group", { name: "시간 범위" }).getByRole("button", { name: "최근 12시간 범위" })).toHaveAttribute("aria-pressed", "true");
     await expect(row).toHaveCount(1);
-    // 고정 항목은 범위와 무관하게 보인다.
+    // 고정 항목도 범위 밖이면 보이지 않는다.
     const pinned = (await apiCall<{ items: { id: string; revision: number; resource_id: string }[] }>("GET", "/recent?filter=all&limit=200")).items.find((item) => item.resource_id === old.id)!;
-    const updated = await apiCall<{ revision: number }>("PATCH", `/recent/${pinned.id}`, { expected_revision: pinned.revision, pinned: true });
+    await apiCall<{ revision: number }>("PATCH", `/recent/${pinned.id}`, { expected_revision: pinned.revision, pinned: true });
     await ranges.getByRole("button", { name: "최근 30분 범위" }).click();
-    await expect(row).toHaveCount(1);
-    await apiCall("PATCH", `/recent/${pinned.id}`, { expected_revision: updated.revision, pinned: false });
     await expect(row).toHaveCount(0);
     await ranges.getByRole("button", { name: "최근 12시간 범위" }).click();
     await expect(row).toHaveCount(1);

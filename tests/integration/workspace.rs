@@ -237,11 +237,11 @@ async fn recent_follows_last_activity_window_and_revives_hidden() {
     assert_eq!(list["items"][0]["last_activity_at"], list["items"][0]["last_user_message_at"], "새 메시지가 마지막 활동이 된다");
     assert_ne!(list["items"][0]["last_activity_at"], answered_at);
 
-    // 시간 범위: 미래 시각 이후 활동은 없으므로 고정 항목만 남는다. 잘못된 시각은 거절한다.
+    // 시간 범위: 고정 항목도 범위 밖이면 빠진다. 잘못된 시각은 거절한다.
     let ib = list["items"].as_array().unwrap().iter().find(|i| i["resource_id"] == b.as_str()).unwrap().clone();
     s.send(Method::PATCH, &format!("/api/v1/recent/{}", ib["id"].as_str().unwrap()), json!({ "expected_revision": ib["revision"], "pinned": true })).await;
     let (_, list) = s.get("/api/v1/recent?since=2999-01-01T00:00:00Z").await;
-    assert_eq!(order(&list), [b.clone()]);
+    assert!(order(&list).is_empty(), "{list}");
     let (_, list) = s.get("/api/v1/recent?since=2000-01-01T00:00:00Z").await;
     assert_eq!(order(&list), [b.clone(), a.clone()], "고정 먼저");
     let (st, _) = s.get("/api/v1/recent?since=yesterday").await;
@@ -600,8 +600,9 @@ async fn recent_filters_before_paging_in_pinned_activity_and_id_order() {
             ("a", "2026-01-01T00:00:00Z", false, false),
             ("b", "2026-01-01T09:00:00+09:00", false, false),
             ("c", "2026-01-02T00:00:00Z", false, false),
-            ("d", "2025-01-01T00:00:00Z", true, false),
+            ("d", "2026-01-01T12:00:00Z", true, false),
             ("e", "2026-01-03T00:00:00Z", true, true),
+            ("f", "2025-01-01T00:00:00Z", true, false),
         ] {
             c.execute("INSERT INTO recent_items (id, kind, project_id, resource_id, title, last_access_at, pinned, hidden) \
                 VALUES (?1, 'file', ?2, 'src/match-' || ?1, '파일', ?3, ?4, ?5)", rusqlite::params![id, project, at, pinned, hidden])?;

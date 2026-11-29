@@ -316,8 +316,8 @@ pub async fn list(State(app): State<App>, _p: Principal, Query(q): Query<RecentQ
                     continue;
                 }
                 let activity = parse_time(&i.last_activity_at);
-                if since.is_some_and(|since| !i.pinned
-                    && !matches!(i.status.as_str(), "queued" | "running" | "awaiting_approval" | "awaiting_input")
+                // 고정 항목도 시간 범위를 따른다. 진행 중인 세션만 범위와 무관하게 보인다.
+                if since.is_some_and(|since| !matches!(i.status.as_str(), "queued" | "running" | "awaiting_approval" | "awaiting_input")
                     && activity.is_none_or(|at| at < since)) {
                     continue;
                 }
