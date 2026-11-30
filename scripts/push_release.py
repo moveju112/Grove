@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""승인된 main 푸시: 다음 패치 버전 → GitHub Release → 같은 패키지로 로컬 서버·CLI·Pages 반영.
+"""승인된 main 푸시: 다음 패치 버전(소스에 직접 올린 다음 minor·major 버전) → GitHub Release → 같은 패키지로 로컬 서버·CLI·Pages 반영.
 
 --skip-local은 GitHub Release 게시까지만 하고 로컬 서버·CLI·Pages는 그대로 둔다(로컬 updater가 게시본을 받는다)."""
 import argparse
@@ -33,11 +33,21 @@ def run(*args, **kwargs):
     subprocess.run(args, cwd=kwargs.pop("cwd", ROOT), check=True, **kwargs)
 
 
-def next_patch(version):
+def semver(version):
     if not re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", version):
         raise ValueError(f"정식 릴리즈 버전이 필요합니다: {version}")
-    major, minor, patch = version.split(".")
-    return f"{major}.{minor}.{int(patch) + 1}"
+    return tuple(int(part) for part in version.split("."))
+
+
+def next_patch(version):
+    major, minor, patch = semver(version)
+    return f"{major}.{minor}.{patch + 1}"
+
+
+def successors(version):
+    """최신 릴리즈 바로 다음으로 허용하는 버전. 기본은 patch이고 minor·major는 소스에 직접 올린 경우만 쓴다."""
+    major, minor, patch = semver(version)
+    return (f"{major}.{minor}.{patch + 1}", f"{major}.{minor + 1}.0", f"{major + 1}.0.0")
 
 
 def version_files(root, old, new):
@@ -236,7 +246,7 @@ def sync_assets(tag, pkg, version, release):
         raise ValueError("업로드된 릴리즈 파일 검증 실패")
     if remote["draft"]:
         current = json.loads(gh("releases/latest"))["tag_name"]
-        if "v" + next_patch(current.removeprefix("v")) != tag:
+        if tag.removeprefix("v") not in successors(current.removeprefix("v")):
             raise ValueError(f"최신 릴리즈가 {current}이므로 {tag}를 latest로 게시할 수 없습니다")
         run("gh", "release", "edit", tag, "--repo", REPO, "--draft=false", "--latest")
 
@@ -253,13 +263,16 @@ def publish(plan_only=False, skip_local=False):
     head = output("git", "rev-parse", "HEAD")
     published = json.loads(gh(f"commits/{latest}"))["sha"]
     source_version = tomllib.loads(output("git", "show", "HEAD:Cargo.toml"))["package"]["version"]
+    if head != published and source_version in successors(old):
+        next_version = source_version
     version = old if head == published else next_version
     if source_version not in (old, version):
         raise ValueError(f"최신 릴리즈 {latest}와 현재 소스 버전 {source_version}을 확인하세요")
     local = "로컬 미반영" if skip_local else "로컬 반영"
     if plan_only:
         if head == published and output("git", "status", "--porcelain", "--untracked-files=no"):
-            print(f"개발 변경 커밋 후 v{next_version} · 푸시·릴리즈·{local}")
+            pending = tomllib.loads((ROOT / "Cargo.toml").read_text())["package"]["version"]
+            print(f"개발 변경 커밋 후 v{pending if pending in successors(old) else next_version} · 푸시·릴리즈·{local}")
         else:
             print(f"{head[:12]} · v{version} · {'기존 릴리즈 ' + local if head == published else '푸시·릴리즈·' + local}")
         return

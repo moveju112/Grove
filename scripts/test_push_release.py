@@ -106,6 +106,7 @@ class ReleasePush(unittest.TestCase):
 
     def test_version_step_only_changes_the_product_versions(self):
         self.assertEqual(push.next_patch("0.1.9"), "0.1.10")
+        self.assertEqual(push.successors("0.1.27"), ("0.1.28", "0.2.0", "1.0.0"))
         for v in ("latest", "v0.1.0", "0.1.0-beta.1"):
             with self.assertRaises(ValueError):
                 push.next_patch(v)
@@ -166,7 +167,10 @@ class ReleasePush(unittest.TestCase):
                 ("0.1.0", "new", "0.1.0", "v0.1.1"),
                 ("0.1.0", "new", "0.1.1", "v0.1.1"),
                 ("0.1.1", "tagged", "0.1.1", "v0.1.1"),
-                ("0.1.1", "next", "0.1.1", "v0.1.2")):
+                ("0.1.1", "next", "0.1.1", "v0.1.2"),
+                ("0.1.27", "new", "1.0.0", "v1.0.0"),
+                ("0.1.27", "new", "0.2.0", "v0.2.0"),
+                ("1.0.0", "tagged", "1.0.0", "v1.0.0")):
             def output(*args):
                 return {("branch", "--show-current"): "main",
                         ("remote", "get-url", "--push", "origin"): f"https://github.com/{push.REPO}.git",
@@ -179,6 +183,18 @@ class ReleasePush(unittest.TestCase):
                     redirect_stdout(message):
                 push.publish(plan_only=True)
             self.assertIn(f" · {expected} · ", message.getvalue())
+
+    def test_source_version_may_only_skip_to_the_next_minor_or_major(self):
+        for source in ("1.0.1", "2.0.0", "0.3.0", "0.1.26"):
+            def output(*args):
+                return {("branch", "--show-current"): "main",
+                        ("remote", "get-url", "--push", "origin"): f"https://github.com/{push.REPO}.git",
+                        ("rev-parse", "HEAD"): "new",
+                        ("show", "HEAD:Cargo.toml"): f'[package]\nversion = "{source}"'}[args[1:]]
+            with self.subTest(source=source), patch.object(push, "output", side_effect=output), \
+                    patch.object(push, "gh", side_effect=[json.dumps({"tag_name": "v0.1.27"}), '{"sha":"tagged"}']), \
+                    self.assertRaises(ValueError):
+                push.publish(plan_only=True)
 
     def test_skip_local_publishes_without_touching_local_install(self):
         from contextlib import nullcontext, redirect_stdout
