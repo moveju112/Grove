@@ -4,11 +4,11 @@ Grove는 내 개발 머신에서 실행하는 AI 코딩 작업공간입니다. �
 
 ## 릴리즈 파일로 시작하기
 
-[GitHub Releases](https://github.com/moveju112/Grove/releases/latest)에서 Linux x64용 패키지를 받으세요. 같은 릴리즈의 `SHA256SUMS`를 함께 받으면 다운로드한 폴더에서 `sha256sum --ignore-missing -c SHA256SUMS`로 파일을 확인할 수 있습니다.
+[GitHub Releases](https://github.com/moveju112/Grove/releases/latest)에서 Linux x64·ARM64용 패키지를 받으세요. 같은 릴리즈의 `SHA256SUMS`를 함께 받으면 다운로드한 폴더에서 `sha256sum --ignore-missing -c SHA256SUMS`로 파일을 확인할 수 있습니다.
 
 | 파일 | 설치와 실행 |
 | --- | --- |
-| `grove-<버전>-linux-x64.tar.gz` | 압축을 푼 폴더에서 `./grove pairing set-password`를 실행한 뒤 `./grove serve`로 시작합니다. |
+| `grove-<버전>-linux-x64.tar.gz`, `grove-<버전>-linux-arm64.tar.gz` | 압축을 푼 폴더에서 `./grove pairing set-password`를 실행한 뒤 `./grove serve`로 시작합니다. |
 | `grove_<버전>-1_amd64.deb` | Debian·Ubuntu에서 다운로드한 파일을 `sudo apt install ./파일명.deb`로 설치한 뒤 `/usr/bin/grove pairing set-password`와 `/usr/bin/grove serve`를 차례로 실행합니다. |
 
 Claude Code의 구독 한도를 다른 로컬 앱에서 읽으려면 [사용량 파일 경로와 형식](docs/claude-usage.md)을 참고하세요.

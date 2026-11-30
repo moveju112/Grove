@@ -70,9 +70,33 @@ def version_files(root, old, new):
     return changed
 
 
+ARM64 = "linux-arm64"
+
+
+def artifact_names(version):
+    # 서명 manifest의 platform 키별 GitHub 자산. 첫 항목(x64 압축본)이 로컬 반영과 서명 실행 파일의 원본이다.
+    return {deploy.TARGET: f"grove-{version}-linux-x64.tar.gz", "debian-amd64": f"grove_{version}-1_amd64.deb",
+            ARM64: f"grove-{version}-{ARM64}.tar.gz"}
+
+
 def file_names(version):
-    return (f"grove-{version}-linux-x64.tar.gz", f"grove_{version}-1_amd64.deb",
-            "manifest.json", "sbom.cdx.json", "SHA256SUMS", "release.json")
+    return (*artifact_names(version).values(), "manifest.json", "sbom.cdx.json", "SHA256SUMS", "release.json")
+
+
+def verify_cross_archive(archive, version, manifest):
+    """x64 호스트에서 실행할 수 없는 ARM64 압축본이 같은 소스·웹으로 만든 aarch64 실행 파일인지 확인한다."""
+    top = f"grove-{version}-{ARM64}"
+    with tarfile.open(archive) as tar:
+        inner = json.loads(tar.extractfile(f"{top}/manifest.json").read())
+        header = tar.extractfile(f"{top}/grove").read(20)
+    if inner["target"] != ARM64 or any(inner[k] != manifest[k] for k in ("version", "protocol", "schema", "source_hash")):
+        raise ValueError(f"{Path(archive).name}: x64 패키지와 버전·소스가 다릅니다")
+    # ELF64 little-endian이고 e_machine이 EM_AARCH64(183)여야 한다.
+    if header[:6] != b"\x7fELF\x02\x01" or int.from_bytes(header[18:20], "little") != 183:
+        raise ValueError(f"{Path(archive).name}: aarch64 실행 파일이 아닙니다")
+    web = lambda m: {f["path"]: f["sha256"] for f in m["files"] if f["path"].startswith("web/")}
+    if web(inner) != web(manifest):
+        raise ValueError(f"{Path(archive).name}: x64 패키지와 웹 파일이 다릅니다")
 
 
 def gh(*args):
@@ -187,13 +211,19 @@ def prepare_package(commit, version, parent):
             (dest / checked).write_text(commit)
             return dest
         run(sys.executable, "scripts/build.py", "package", "--targets", deploy.TARGET, "--deb", cwd=source, env=env, pass_fds=(lock_fd,))
+        # ARM64는 압축본만 cross 빌드한다(.deb는 native 빌드 전용). 실행 대신 verify_cross_archive로 구조를 확인한다.
+        run(sys.executable, "scripts/build.py", "package", "--targets", ARM64, cwd=source, env=env, pass_fds=(lock_fd,))
         pkg = source / "dist/release" / f"grove-{version}-{deploy.TARGET}"
         receipt = json.loads((pkg / "receipt.json").read_text())
         manifest = json.loads((pkg / "manifest.json").read_text())
         if not all(v["executed"] and v["web_status"] == 200 for v in (receipt["verify"], receipt["deb"]["verify"])):
             raise ValueError("두 패키지의 실행 검증이 필요합니다")
+        names = artifact_names(version)
+        shutil.copy2(source / "dist/release" / f"grove-{version}-{ARM64}" / names[ARM64], pkg / names[ARM64])
+        with (pkg / "SHA256SUMS").open("a") as sums:
+            sums.write(f"{build.sha256(pkg / names[ARM64])}  {names[ARM64]}\n")
         assets = {}
-        for platform, filename in zip((deploy.TARGET, "debian-amd64"), file_names(version)[:2]):
+        for platform, filename in names.items():
             asset = pkg / filename
             assets[platform] = {"url": f"https://github.com/{REPO}/releases/download/v{version}/{filename}",
                                 "size": asset.stat().st_size, "sha256": build.sha256(asset)}
@@ -212,9 +242,10 @@ def prepare_package(commit, version, parent):
 def verify_package(pkg, version, verifier):
     signed = json.loads(output(verifier, "release", "verify", pkg / "release.json"))
     names = file_names(version)
+    artifacts = artifact_names(version)
     if signed["version"] != version or signed["channel"] != "stable":
         raise ValueError("서명 manifest의 버전·채널 불일치")
-    for platform, name in zip((deploy.TARGET, "debian-amd64"), names[:2]):
+    for platform, name in artifacts.items():
         expected = signed["artifacts"][platform]
         if (expected["url"] != f"https://github.com/{REPO}/releases/download/v{version}/{name}"
                 or expected["sha256"] != build.sha256(pkg / name) or expected["size"] != (pkg / name).stat().st_size):
@@ -224,7 +255,8 @@ def verify_package(pkg, version, verifier):
         inner = tar.extractfile(f"grove-{version}-{deploy.TARGET}/manifest.json").read()
     if inner != (pkg / "manifest.json").read_bytes():
         raise ValueError("패키지 내부 manifest 불일치")
-    expected_sums = {f"{build.sha256(pkg / n)}  {n}" for n in names[:4]}
+    verify_cross_archive(pkg / artifacts[ARM64], version, json.loads((pkg / "manifest.json").read_text()))
+    expected_sums = {f"{build.sha256(pkg / n)}  {n}" for n in (*artifacts.values(), "manifest.json", "sbom.cdx.json")}
     if set((pkg / "SHA256SUMS").read_text().splitlines()) != expected_sums:
         raise ValueError("릴리즈 SHA256SUMS 불일치")
     return signed
@@ -306,7 +338,7 @@ def publish(plan_only=False, skip_local=False):
             env={**os.environ, "GROVE_RELEASE_PUSH_INTERNAL": "1"})
         if release is None:
             run("gh", "release", "create", tag, "--repo", REPO, "--verify-tag", "--draft", "--title", f"Grove {tag}",
-                "--notes", f"Linux x64 압축본과 Debian·Ubuntu amd64 패키지. [설치 안내](https://github.com/{REPO}/blob/{tag}/README.md)")
+                "--notes", f"Linux x64·ARM64 압축본과 Debian·Ubuntu amd64 패키지. [설치 안내](https://github.com/{REPO}/blob/{tag}/README.md)")
             release = release_for(tag)
     with package_verifier(pkg, version) as verifier:
         signed = verify_package(pkg, version, verifier)

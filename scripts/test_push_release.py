@@ -222,6 +222,29 @@ class ReleasePush(unittest.TestCase):
                 if skip_local:
                     caller.assert_not_called()
 
+    def test_cross_archive_must_be_aarch64_from_the_same_source_and_web(self):
+        x64 = {"version": "0.1.1", "protocol": 1, "schema": 2, "source_hash": "s", "target": "linux-x64",
+               "files": [{"path": "grove", "sha256": "a"}, {"path": "web/index.html", "sha256": "w"}]}
+        aarch64 = b"\x7fELF\x02\x01" + bytes(12) + (183).to_bytes(2, "little")
+        x86_64 = b"\x7fELF\x02\x01" + bytes(12) + (62).to_bytes(2, "little")
+        cases = [(aarch64, {}, True), (x86_64, {}, False), (aarch64, {"source_hash": "other"}, False),
+                 (aarch64, {"target": "linux-x64"}, False),
+                 (aarch64, {"files": [{"path": "web/index.html", "sha256": "changed"}]}, False)]
+        for binary, change, ok in cases:
+            with tempfile.TemporaryDirectory() as temp, self.subTest(change=change, machine=binary[18]):
+                archive = Path(temp, "grove-0.1.1-linux-arm64.tar.gz")
+                inner = dict(x64, target="linux-arm64", files=[{"path": "grove", "sha256": "b"}, x64["files"][1]]) | change
+                with tarfile.open(archive, "w:gz") as tar:
+                    for name, data in (("manifest.json", json.dumps(inner).encode()), ("grove", binary)):
+                        member = tarfile.TarInfo(f"grove-0.1.1-linux-arm64/{name}")
+                        member.size = len(data)
+                        tar.addfile(member, io.BytesIO(data))
+                if ok:
+                    push.verify_cross_archive(archive, "0.1.1", x64)
+                else:
+                    with self.assertRaises(ValueError):
+                        push.verify_cross_archive(archive, "0.1.1", x64)
+
     def test_upload_retry_never_overwrites_a_different_asset(self):
         with tempfile.TemporaryDirectory() as temp:
             pkg = Path(temp)
