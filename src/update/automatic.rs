@@ -61,7 +61,10 @@ impl Attempt {
             version.split(['-', '+']).next().unwrap_or(version).split('.')
         }
         let levels = if matches!(self.preferences.auto_apply, AutoApplyScope::Patch) { 2 } else { 1 };
-        Ok(cmp_version(&release.version, current).is_gt() && core(&release.version).take(levels).eq(core(current).take(levels))
+        // 0.x 설치본은 범위와 관계없이 1.x 정식 전환을 받는다. 1.x부터는 major를 넘지 않는다.
+        let graduation = core(current).next() == Some("0") && core(&release.version).next() == Some("1");
+        Ok(cmp_version(&release.version, current).is_gt()
+            && (graduation || core(&release.version).take(levels).eq(core(current).take(levels)))
             && release.artifacts.contains_key(platform()))
     }
 }
@@ -136,8 +139,12 @@ mod tests {
             "issued_at": "", "artifacts": { platform(): { "url": "fixture", "sha256": "0".repeat(64), "size": 1 } }
         })).unwrap();
         assert!(attempt.eligible("1.2.0", &release).unwrap());
-        assert!(!attempt.eligible("0.9.0", &release).unwrap());
+        assert!(attempt.eligible("0.9.0", &release).unwrap());
+        release.version = "2.0.0".into();
+        assert!(!attempt.eligible("1.2.0", &release).unwrap());
+        release.version = "1.3.0".into();
         attempt.preferences.auto_apply = AutoApplyScope::Patch;
+        assert!(attempt.eligible("0.1.28", &release).unwrap());
         assert!(!attempt.eligible("1.2.0", &release).unwrap());
         release.version = "1.2.4".into();
         assert!(attempt.eligible("1.2.3", &release).unwrap());

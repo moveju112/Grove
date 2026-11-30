@@ -819,7 +819,7 @@ dependencies = [
 
 [[package]]
 name = "grove"
-version = "1.0.0"
+version = "0.1.28"
 dependencies = [
  "aes-gcm",
  "axum",
