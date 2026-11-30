@@ -49,6 +49,43 @@ export function configureConnection(value: Connection) {
     localStorage.setItem(CONNECTION_KEY, JSON.stringify(validateConnection(value)));
 }
 
+// 설치본 데몬은 공용 릴레이의 신원 키 해시 방에 붙는다(src/relay.rs PUBLIC_RELAY와 같아야 한다).
+// 예전에 각자 배포한 릴레이 주소로 저장된 연결도 데몬이 업데이트되면 이 방으로 넘어간다.
+export const PUBLIC_RELAY = "wss://relay.choondoggy.com";
+const ROUTE_KEY = "grove.e2ee.route.v1";
+
+export async function publicRelayEndpoint(key: string): Promise<string> {
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", unbase64(key)));
+    return `${PUBLIC_RELAY}/api/e2ee/${[...digest].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/// 실제로 접속할 주소 순서. 저장된 주소는 자격·알림 범위의 식별자라 바꾸지 않고, 접속만 공용 릴레이로 우회한다.
+/// 같은 기기의 시험 스택 주소는 우회하지 않는다. 공용 릴레이에서 성공한 연결은 다음부터 먼저 시도한다.
+async function routes(config: Connection): Promise<string[]> {
+    const fallback = await publicRelayEndpoint(config.key);
+    const host = new URL(config.endpoint).hostname;
+    if (fallback === config.endpoint || ["127.0.0.1", "localhost", "[::1]"].includes(host)) return [config.endpoint];
+    return localStorage.getItem(ROUTE_KEY) === scopeOf(config) ? [fallback, config.endpoint] : [config.endpoint, fallback];
+}
+
+/// 서버 공개키 pin으로 상대를 확인하므로 어느 경로로 닿아도 같은 서버만 handshake를 통과한다.
+async function startChannel(config: Connection, version: 1 | 2): Promise<Channel> {
+    let failure: unknown = new TypeError("암호화 연결에 실패했습니다.");
+    for (const endpoint of await routes(config)) {
+        const channel = new Channel(endpoint);
+        try {
+            await channel.start(config.key, version);
+        } catch (error) {
+            failure = error;
+            continue;
+        }
+        if (endpoint !== config.endpoint) localStorage.setItem(ROUTE_KEY, scopeOf(config));
+        else if (localStorage.getItem(ROUTE_KEY) === scopeOf(config)) localStorage.removeItem(ROUTE_KEY);
+        return channel;
+    }
+    throw failure;
+}
+
 export function connectionLink(value: Connection, code?: string): string {
     const valid = validateConnection(value);
     const params = new URLSearchParams({ connect: valid.endpoint, key: valid.key });
@@ -258,9 +295,7 @@ export class Mux {
     }
 
     static async open(config: Connection): Promise<Mux> {
-        const channel = new Channel(config.endpoint);
-        await channel.start(config.key, 2);
-        return new Mux(channel);
+        return new Mux(await startChannel(config, 2));
     }
 
     private async run() {
@@ -532,42 +567,42 @@ export function prepareTerminalSocket(): { open(path: string): TerminalSocket; c
             cancel() {},
         };
     }
-    const channel = new Channel(config.endpoint);
-    const started = channel.start(config.key);
+    const started = startChannel(config, 1);
     // 실패는 open이 같은 promise를 기다리며 처리한다.
     started.catch(() => {});
-    return { open: (path) => encryptedTerminalSocket(channel, started, path), cancel: () => channel.close() };
+    return { open: (path) => encryptedTerminalSocket(started, path), cancel: () => void started.then((channel) => channel.close(), () => {}) };
 }
 
-function encryptedTerminalSocket(channel: Channel, started: Promise<void>, path: string): TerminalSocket {
+function encryptedTerminalSocket(started: Promise<Channel>, path: string): TerminalSocket {
     let closed = false;
+    let channel: Channel | null = null;
     const socket = {
         readyState: 0, binaryType: "arraybuffer",
         onopen: null, onmessage: null, onclose: null,
         send(data: string | ArrayBufferLike | Blob | ArrayBufferView) {
-            if (socket.readyState !== 1 || typeof data !== "string") throw new Error("터미널 연결이 준비되지 않았습니다.");
+            if (socket.readyState !== 1 || !channel || typeof data !== "string") throw new Error("터미널 연결이 준비되지 않았습니다.");
             void channel.send(concat(new Uint8Array([1]), text.encode(data))).catch(() => socket.close());
         },
         close() {
             if (closed) return;
             closed = true;
             socket.readyState = 3;
-            channel.close();
+            void started.then((opened) => opened.close(), () => {});
             socket.onclose?.call(socket as unknown as WebSocket, new CloseEvent("close"));
         },
     } as TerminalSocket & { readyState: number };
     void (async () => {
         try {
-            await started;
+            const opened = channel = await started;
             if (closed) return;
-            await channel.send(text.encode(JSON.stringify({ kind: "ws", path })));
-            const ready = await channel.receive();
+            await opened.send(text.encode(JSON.stringify({ kind: "ws", path })));
+            const ready = await opened.receive();
             if (ready.length !== 1 || ready[0] !== 0) throw new Error("터미널 연결 거절");
             if (closed) return;
             socket.readyState = 1;
             socket.onopen?.call(socket as unknown as WebSocket, new Event("open"));
             while (!closed) {
-                const bytes = await channel.receive();
+                const bytes = await opened.receive();
                 if (bytes[0] !== 1 && bytes[0] !== 2) throw new Error("터미널 응답 형식 오류");
                 const data = bytes[0] === 1 ? decode.decode(bytes.slice(1)) : bytes.slice(1).buffer;
                 socket.onmessage?.call(socket as unknown as WebSocket, new MessageEvent("message", { data }));

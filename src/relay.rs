@@ -10,11 +10,12 @@ use sha2::{Digest, Sha256};
 
 pub struct Settings {
     base: String,
-    /// 이전 단일 방 릴레이의 공용 비밀. 아직 갱신하지 않은 릴레이에도 붙도록 설정돼 있으면 함께 보낸다.
-    token: Option<String>,
     room: String,
     identity: SigningKey,
 }
+
+/// 설치본 데몬이 함께 쓰는 공용 릴레이(`relay/wrangler.jsonc`의 custom domain). 웹의 `PUBLIC_RELAY`와 같아야 한다.
+pub const PUBLIC_RELAY: &str = "wss://relay.choondoggy.com";
 
 /// `relay/worker.mjs`의 서명 대상과 같아야 한다. E2EE handshake 서명과 접두어로 구분한다.
 const SIGNATURE_LABEL: &str = "grove-relay-v1";
@@ -22,33 +23,29 @@ const SIGNATURE_LABEL: &str = "grove-relay-v1";
 fn hex(bytes: &[u8]) -> String { bytes.iter().map(|b| format!("{b:02x}")).collect() }
 
 impl Settings {
-    pub fn load(dir: &std::path::Path, identity: &SigningKey) -> Result<Option<Arc<Self>>, std::io::Error> {
-        // 파일이 없는 설치는 로컬 모드다. 잘못된 설정은 조용히 무시하지 않는다.
-        let bytes = match std::fs::read(dir.join("relay.json")) {
-            Ok(bytes) => bytes,
+    /// `managed`는 설치본(`update::managed_install`)인지다. 설치본은 relay.json이 없어도 공용 릴레이에 붙고,
+    /// 시험·개발 서버는 파일이 없으면 로컬 모드다. 예전 설치가 남긴 자체 릴레이 주소와 token은 쓰지 않고
+    /// 공용 릴레이로 옮긴다. 같은 기기의 로컬 시험 스택 주소만 그대로 쓴다.
+    pub fn load(dir: &std::path::Path, identity: &SigningKey, managed: bool) -> Result<Option<Arc<Self>>, std::io::Error> {
+        let base = match std::fs::read(dir.join("relay.json")) {
+            Ok(bytes) => {
+                #[derive(serde::Deserialize)]
+                #[serde(deny_unknown_fields)]
+                #[allow(dead_code)]
+                struct Input { url: String, #[serde(default)] token: Option<serde::de::IgnoredAny> }
+                let input: Input = serde_json::from_slice(&bytes).map_err(|_| std::io::Error::other("relay.json 형식 오류"))?;
+                Self::test_stack_url(&input.url).unwrap_or_else(|| PUBLIC_RELAY.into())
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && managed => PUBLIC_RELAY.into(),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(e),
         };
-        #[derive(serde::Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct Input { url: String, token: Option<String> }
-        let input: Input = serde_json::from_slice(&bytes).map_err(|_| std::io::Error::other("relay.json 형식 오류"))?;
-        let base = Self::validate_url(&input.url).ok_or_else(|| std::io::Error::other("릴레이 URL은 경로 없는 wss:// 주소여야 합니다(로컬 시험 스택만 ws://127.0.0.1 허용)"))?;
-        if input.token.as_ref().is_some_and(|t| t.len() != 64 || !t.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))) {
-            return Err(std::io::Error::other("릴레이 인증 비밀은 32-byte hex여야 합니다"));
-        }
-        #[cfg(unix)] {
-            use std::os::unix::fs::PermissionsExt;
-            if std::fs::metadata(dir.join("relay.json"))?.permissions().mode() & 0o077 != 0 {
-                return Err(std::io::Error::other("relay.json 권한은 0600이어야 합니다"));
-            }
-        }
-        Ok(Some(Arc::new(Self::new(base, input.token, identity.clone()))))
+        Ok(Some(Arc::new(Self::new(base, identity.clone()))))
     }
 
-    fn new(base: String, token: Option<String>, identity: SigningKey) -> Self {
+    fn new(base: String, identity: SigningKey) -> Self {
         let room = hex(&Sha256::digest(identity.verifying_key().as_bytes()));
-        Self { base, token, room, identity }
+        Self { base, room, identity }
     }
 
     /// 경로·시각·일회 nonce에 대한 신원 키 서명. 릴레이는 공개키 해시가 방 ID와 같은지와 서명을 확인한다.
@@ -59,12 +56,11 @@ impl Settings {
             hex(&self.identity.sign(message.as_bytes()).to_bytes()))
     }
 
-    fn validate_url(value: &str) -> Option<String> {
+    /// 같은 기기의 로컬 시험 스택(scripts/relay_stack.py) 주소만 받는다. 그 밖의 주소는 공용 릴레이로 대체된다.
+    fn test_stack_url(value: &str) -> Option<String> {
         let url = reqwest::Url::parse(value).ok()?;
-        // 평문 ws://는 같은 기기의 로컬 시험 스택(scripts/relay_stack.py)에만 허용한다.
         let loopback = matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
-        let secure = url.scheme() == "wss" || (url.scheme() == "ws" && loopback);
-        if !secure || url.host_str().is_none() || !url.username().is_empty()
+        if !loopback || !matches!(url.scheme(), "ws" | "wss") || !url.username().is_empty()
             || url.password().is_some() || url.query().is_some() || url.fragment().is_some() || url.path() != "/" {
             return None;
         }
@@ -134,9 +130,6 @@ async fn connect(settings: &Settings, path: &str) -> Result<tokio_tungstenite::W
     let mut request = format!("{}{path}", settings.base).into_client_request()?;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs();
     request.headers_mut().insert("Grove-Relay-Auth", settings.signature(&path, now).parse()?);
-    if let Some(token) = &settings.token {
-        request.headers_mut().insert("Authorization", format!("Bearer {token}").parse()?);
-    }
     let config = WebSocketConfig::default().max_message_size(Some(crate::e2ee::MAX_FRAME))
         .max_frame_size(Some(crate::e2ee::MAX_FRAME));
     Ok(tokio::time::timeout(Duration::from_secs(10), connect_async_with_config(request, Some(config), true)).await??.0)
@@ -332,7 +325,7 @@ mod tests {
         let server = crate::server::start(cfg, Arc::new(crate::util::SystemClock)).await.unwrap();
         // 이전 단일 방 secret 없이 띄운다. 데몬 연결은 신원 키 서명으로만 열린다.
         let (mut fixture, base) = relay_fixture().await;
-        let settings = Arc::new(Settings::new(base.clone(), None, server.app.e2ee.signing_key_for_test()));
+        let settings = Arc::new(Settings::new(base.clone(), server.app.e2ee.signing_key_for_test()));
         let room = settings.room.clone();
         // heartbeat·close 없이 남은 이전 제어 연결. lease(70초)가 아직 남아 있다.
         let mut stale = connect(&settings, "control").await.unwrap();
@@ -370,40 +363,37 @@ mod tests {
     }
 
     #[test]
-    fn rejects_unsafe_relay_addresses() {
-        for url in ["ws://example.com", "ws://10.0.0.1:8787", "wss://user:secret@example.com", "wss://example.com/path", "wss://example.com?token=x", "wss://example.com#x"] {
-            assert!(Settings::validate_url(url).is_none());
+    fn only_loopback_test_stack_addresses_are_kept() {
+        for url in ["ws://example.com", "wss://relay.example.com", "ws://10.0.0.1:8787", "ws://user:secret@127.0.0.1:1", "ws://127.0.0.1:1/path", "ws://127.0.0.1:1?token=x", "ws://127.0.0.1:1#x"] {
+            assert!(Settings::test_stack_url(url).is_none(), "{url}");
         }
-        assert_eq!(Settings::validate_url("wss://relay.example.com").unwrap(), "wss://relay.example.com");
-        assert_eq!(Settings::validate_url("ws://127.0.0.1:8787").unwrap(), "ws://127.0.0.1:8787");
+        assert_eq!(Settings::test_stack_url("ws://127.0.0.1:8787").unwrap(), "ws://127.0.0.1:8787");
     }
     #[test]
-    fn absent_is_local_but_invalid_config_is_fatal() {
+    fn installs_use_the_public_relay_and_old_relays_move_to_it() {
         let dir = tempfile::tempdir().unwrap();
         let identity = SigningKey::from_bytes(&[1; 32]);
-        assert!(Settings::load(dir.path(), &identity).unwrap().is_none());
-        let write = |body: &str| {
-            std::fs::write(dir.path().join("relay.json"), body).unwrap();
-            #[cfg(unix)] {
-                use std::os::unix::fs::PermissionsExt;
-                std::fs::set_permissions(dir.path().join("relay.json"), std::fs::Permissions::from_mode(0o600)).unwrap();
-            }
-        };
+        let base = |managed| Settings::load(dir.path(), &identity, managed).unwrap().map(|s| s.base.clone());
+        // 시험·개발 서버는 파일이 없으면 로컬 모드, 설치본은 새 설치든 업데이트든 공용 릴레이다.
+        assert_eq!(base(false), None);
+        assert_eq!(base(true).as_deref(), Some(PUBLIC_RELAY));
+        let write = |body: &str| std::fs::write(dir.path().join("relay.json"), body).unwrap();
         write("{}");
-        assert!(Settings::load(dir.path(), &identity).is_err());
-        write(r#"{"url":"wss://relay.example.com","token":"short"}"#);
-        assert!(Settings::load(dir.path(), &identity).is_err());
-        // 공용 릴레이는 주소만 있으면 된다. 이전 설치의 token은 그대로 읽어 갱신 전 릴레이에도 보낸다.
-        write(r#"{"url":"wss://relay.example.com"}"#);
-        assert!(Settings::load(dir.path(), &identity).unwrap().unwrap().token.is_none());
-        write(&format!(r#"{{"url":"wss://relay.example.com","token":"{}"}}"#, "a".repeat(64)));
-        assert_eq!(Settings::load(dir.path(), &identity).unwrap().unwrap().token.as_deref(), Some("a".repeat(64).as_str()));
+        assert!(Settings::load(dir.path(), &identity, true).is_err());
+        // 예전에 각자 배포한 릴레이 주소와 token(형식이 틀려도)은 무시하고 공용 릴레이로 옮긴다.
+        for body in [r#"{"url":"wss://grove-relay.example.workers.dev","token":"short"}"#.to_string(),
+            format!(r#"{{"url":"wss://relay.example.com","token":"{}"}}"#, "a".repeat(64))] {
+            write(&body);
+            assert_eq!(base(false).as_deref(), Some(PUBLIC_RELAY));
+        }
+        write(r#"{"url":"ws://127.0.0.1:8787"}"#);
+        assert_eq!(base(true).as_deref(), Some("ws://127.0.0.1:8787"));
     }
 
     #[test]
     fn signature_binds_room_key_path_and_time() {
         use ed25519_dalek::{Signature, VerifyingKey};
-        let settings = Settings::new("wss://relay.example.com".into(), None, SigningKey::from_bytes(&[2; 32]));
+        let settings = Settings::new("wss://relay.example.com".into(), SigningKey::from_bytes(&[2; 32]));
         let path = format!("/relay/{}/control", settings.room);
         let value = settings.signature(&path, 1_800_000_000);
         let parts: Vec<&str> = value.split('.').collect();
@@ -436,7 +426,7 @@ mod tests {
         let identity = server.app.e2ee.identity_for_test();
         // 이전 단일 방 secret 없이 띄운다. 데몬 연결은 신원 키 서명으로만 열린다.
         let (mut fixture, base) = relay_fixture().await;
-        let settings = Arc::new(Settings::new(base.clone(), None, server.app.e2ee.signing_key_for_test()));
+        let settings = Arc::new(Settings::new(base.clone(), server.app.e2ee.signing_key_for_test()));
         let room = settings.room.clone();
         // 실제 제어 연결의 완료를 기다리고 임의 sleep·접속 재시도는 쓰지 않는다.
         let mut control = connect(&settings, "control").await.unwrap();
@@ -490,7 +480,7 @@ mod tests {
         let identity = server.app.e2ee.identity_for_test();
         // 이전 단일 방 secret 없이 띄운다. 데몬 연결은 신원 키 서명으로만 열린다.
         let (mut fixture, base) = relay_fixture().await;
-        let settings = Arc::new(Settings::new(base.clone(), None, server.app.e2ee.signing_key_for_test()));
+        let settings = Arc::new(Settings::new(base.clone(), server.app.e2ee.signing_key_for_test()));
         let room = settings.room.clone();
         // 실서비스와 같은 제어 연결 처리(session)로 요청마다 bridge를 연다.
         let (_stop, stop_rx) = watch::channel(false);

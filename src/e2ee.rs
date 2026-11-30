@@ -43,7 +43,8 @@ pub struct Transport {
 }
 
 impl Transport {
-    pub fn load(dir: &Path) -> Result<Self, std::io::Error> {
+    /// `managed`: 설치본이면 relay.json 없이도 공용 릴레이에 붙는다(`relay::Settings::load`).
+    pub fn load(dir: &Path, managed: bool) -> Result<Self, std::io::Error> {
         let path = dir.join("e2ee-identity.key");
         // 손상된 키는 자동 교체하지 않는다. 기존 pin이 조용히 바뀌지 않게 한다.
         let bytes = match std::fs::read(&path) {
@@ -67,7 +68,7 @@ impl Transport {
         };
         let bytes: [u8; 32] = bytes.try_into().map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, "E2EE identity key length"))?;
         let identity = SigningKey::from_bytes(&bytes);
-        let relay = crate::relay::Settings::load(dir, &identity)?;
+        let relay = crate::relay::Settings::load(dir, &identity, managed)?;
         Ok(Self { identity, relay, slots: Arc::new(Semaphore::new(128)), request_slots: Arc::new(Semaphore::new(128)), upload_slots: Arc::new(Semaphore::new(4)), bridge_secret: crate::util::random_secret(32) })
     }
 
@@ -382,10 +383,10 @@ mod tests {
     #[test]
     fn identity_is_stable_and_corruption_is_fatal() {
         let dir = tempfile::tempdir().unwrap();
-        let key = Transport::load(dir.path()).unwrap().public_key();
-        assert_eq!(Transport::load(dir.path()).unwrap().public_key(), key);
+        let key = Transport::load(dir.path(), false).unwrap().public_key();
+        assert_eq!(Transport::load(dir.path(), false).unwrap().public_key(), key);
         std::fs::write(dir.path().join("e2ee-identity.key"), b"broken").unwrap();
-        assert!(Transport::load(dir.path()).is_err());
+        assert!(Transport::load(dir.path(), false).is_err());
     }
     #[test]
     fn rejects_tampering_replay_and_wrong_direction() {

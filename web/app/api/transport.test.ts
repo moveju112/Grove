@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Cipher, Mux, base64, connectionLink, parseConnectionLink, transportFetch, validateConnection } from "./transport";
+import { Cipher, Mux, base64, connectionLink, parseConnectionLink, publicRelayEndpoint, transportFetch, validateConnection } from "./transport";
 
 afterEach(() => vi.unstubAllGlobals());
 const key = base64(new Uint8Array(32).fill(7));
@@ -95,6 +95,37 @@ describe("E2EE connection", () => {
         }
         vi.stubGlobal("WebSocket", BlockedSocket);
         await expect(Mux.open({ endpoint: "ws://127.0.0.1/api/e2ee", key })).rejects.toThrow("암호화 연결");
+    });
+    it("falls back from an old self-hosted relay to the public relay room and remembers the route", async () => {
+        const attempts: string[] = [];
+        class BlockedSocket extends EventTarget {
+            onerror: (() => void) | null = null;
+            constructor(url: string) {
+                super();
+                attempts.push(url);
+                queueMicrotask(() => { this.onerror?.(); this.dispatchEvent(new Event("error")); });
+            }
+            close() {}
+        }
+        const store = new Map<string, string>();
+        vi.stubGlobal("WebSocket", BlockedSocket);
+        vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) });
+        const old = { endpoint: "wss://grove-relay.someone.workers.dev/api/e2ee/" + "b".repeat(64), key };
+        const fallback = await publicRelayEndpoint(key);
+        expect(fallback).toMatch(/^wss:\/\/relay\.choondoggy\.com\/api\/e2ee\/[0-9a-f]{64}$/);
+        await expect(Mux.open(old)).rejects.toThrow("암호화 연결");
+        expect(attempts).toEqual([old.endpoint, fallback]);
+        // 공용 릴레이에서 성공한 연결은 다음부터 공용 릴레이를 먼저 시도한다.
+        store.set("grove.e2ee.route.v1", `${old.endpoint}|${key}`);
+        attempts.length = 0;
+        await expect(Mux.open(old)).rejects.toThrow("암호화 연결");
+        expect(attempts).toEqual([fallback, old.endpoint]);
+        // 이미 공용 릴레이 주소이거나 같은 기기의 시험 스택이면 우회하지 않는다.
+        for (const endpoint of [fallback, "ws://127.0.0.1:9/api/e2ee/" + "c".repeat(64)]) {
+            attempts.length = 0;
+            await expect(Mux.open({ endpoint, key })).rejects.toThrow("암호화 연결");
+            expect(attempts).toEqual([endpoint]);
+        }
     });
     it("preserves the relay room while keeping pairing credentials in the fragment", () => {
         const config = { endpoint: "wss://relay.example/api/e2ee/" + "a".repeat(64), key };

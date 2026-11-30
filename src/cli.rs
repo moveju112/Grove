@@ -244,7 +244,8 @@ fn connect_link(opts: Opts) -> Result<(), String> {
         || url.password().is_some() || url.query().is_some() || url.fragment().is_some() || url.path() != "/api/e2ee"
     { return Err("인증 정보·query 없는 wss://서버/api/e2ee 주소가 필요합니다".into()); }
     let cfg = Config::from_env(opts.data_dir, opts.listen)?;
-    let identity = crate::e2ee::Transport::load(&cfg.data_dir).map_err(|e| e.to_string())?;
+    // 공개키만 쓴다. 릴레이 설정은 읽지 않아도 된다.
+    let identity = crate::e2ee::Transport::load(&cfg.data_dir, false).map_err(|e| e.to_string())?;
     let mut link = reqwest::Url::parse(crate::e2ee::PAGES_ORIGIN).expect("Pages URL");
     let fragment = reqwest::Url::parse_with_params("https://unused.invalid", &[("connect", url.as_str()), ("key", &identity.public_key())]).unwrap();
     link.set_fragment(fragment.query());

@@ -193,7 +193,7 @@ impl App {
             agent_logins: Arc::new(agent_auth::Logins::default()),
             claude_sessions: Arc::default(),
             codex_sessions: Arc::default(),
-            e2ee: Arc::new(e2ee::Transport::load(&cfg.data_dir)?),
+            e2ee: Arc::new(e2ee::Transport::load(&cfg.data_dir, update::managed_install(&cfg).is_some())?),
             pairing_issuance: Arc::new(pairing::issuance::Gate::load(&cfg.data_dir)),
             cfg: Arc::new(cfg),
             db,
