@@ -67,13 +67,15 @@ impl Transport {
         };
         let bytes: [u8; 32] = bytes.try_into().map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, "E2EE identity key length"))?;
         let identity = SigningKey::from_bytes(&bytes);
-        let relay = crate::relay::Settings::load(dir, identity.verifying_key().as_bytes())?;
+        let relay = crate::relay::Settings::load(dir, &identity)?;
         Ok(Self { identity, relay, slots: Arc::new(Semaphore::new(128)), request_slots: Arc::new(Semaphore::new(128)), upload_slots: Arc::new(Semaphore::new(4)), bridge_secret: crate::util::random_secret(32) })
     }
 
     pub fn public_key(&self) -> String { B64.encode(self.identity.verifying_key().as_bytes()) }
     #[cfg(test)]
     pub(crate) fn identity_for_test(&self) -> [u8; 32] { self.identity.verifying_key().to_bytes() }
+    #[cfg(test)]
+    pub(crate) fn signing_key_for_test(&self) -> SigningKey { self.identity.clone() }
 }
 
 pub async fn identity(State(app): State<App>, _: Principal) -> Json<serde_json::Value> {

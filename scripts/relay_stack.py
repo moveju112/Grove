@@ -100,7 +100,6 @@ def up(a):
     daemon_port = free_port()
     pages_port = free_port()
     origin = f"http://127.0.0.1:{pages_port}"
-    token = secrets.token_hex(32)
     # origin: 브라우저가 여는 화면 주소, api: 시험 준비용 데몬 직접 주소(loopback), control: 네트워크 주입 제어.
     state = {"target": "local", "work": work, "data": data, "pids": {}, "origin": origin, "api": f"http://127.0.0.1:{daemon_port}",
              "key": ident["key"], "room": ident["room"]}
@@ -110,7 +109,7 @@ def up(a):
             [sys.executable, "-m", "http.server", str(pages_port), "--bind", "127.0.0.1", "--directory", web],
             os.path.join(work, "pages.log"))
         state["pids"]["relay"] = spawn(["node", "fixture.mjs"], os.path.join(work, "relay.log"),
-                                       {"TEST_ROOM": ident["room"], "TEST_TOKEN": token, "PAGES_ORIGIN": origin, "FIXTURE_DETACHED": "1"}, cwd=RELAY)
+                                       {"PAGES_ORIGIN": origin, "FIXTURE_DETACHED": "1"}, cwd=RELAY)
         relay_port = int(wait_line(os.path.join(work, "relay.log")).rstrip("/").rsplit(":", 1)[1])
         state["pids"]["netem"] = spawn(["node", "netem.mjs", "--target", f"127.0.0.1:{relay_port}", "--delay", str(a.delay)],
                                        os.path.join(work, "netem.log"), cwd=RELAY)
@@ -120,7 +119,8 @@ def up(a):
         relay_json = os.path.join(data, "relay.json")
         fd = os.open(relay_json, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "w") as f:
-            json.dump({"url": f"ws://127.0.0.1:{ports['proxy']}", "token": token}, f)
+            # 공용 릴레이처럼 주소만 둔다. 데몬은 신원 키 서명으로 방에 연결한다.
+            json.dump({"url": f"ws://127.0.0.1:{ports['proxy']}"}, f)
         password = secrets.token_urlsafe(32)
         subprocess.run([binary, "pairing", "set-password", "--password-stdin", "--data-dir", data],
                        input=password + "\n", text=True, capture_output=True, check=True)

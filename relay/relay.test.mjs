@@ -1,55 +1,137 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
-import { GroveRelay } from "./worker.mjs";
+import worker, { GroveRelay, signedMessage } from "./worker.mjs";
+
+// 데몬 신원 키. 방 ID는 공개키의 SHA-256이다(src/relay.rs와 같다).
+function identity() {
+    const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+    const key = Buffer.from(publicKey.export({ format: "jwk" }).x, "base64url").toString("hex");
+    return { key, privateKey, room: createHash("sha256").update(Buffer.from(key, "hex")).digest("hex") };
+}
+function signature(daemon, path, { time = Math.floor(Date.now() / 1000), nonce = randomBytes(16).toString("hex"), signedPath = path } = {}) {
+    const sig = sign(null, Buffer.from(signedMessage(signedPath, time, nonce)), daemon.privateKey).toString("hex");
+    return { "Grove-Relay-Auth": `${daemon.key}.${time}.${nonce}.${sig}` };
+}
 
 let mf;
-const room = randomBytes(32).toString("hex");
+const daemon = identity();
+const room = daemon.room;
+// 이전 단일 방 배포의 secret. 그 방 하나에서만 Bearer를 받는지 확인한다.
+const legacy = identity();
 const token = randomBytes(32).toString("hex");
 const origin = "https://grove.choondoggy.com";
+const options = (bindings = {}) => convertV4MiniflareOptions({
+    modules: true,
+    scriptPath: new URL("./worker.mjs", import.meta.url).pathname,
+    compatibilityDate: "2026-04-07",
+    durableObjects: { RELAY: { className: "GroveRelay", useSQLite: true } },
+    bindings,
+});
 before(async () => {
-    mf = new Miniflare(convertV4MiniflareOptions({
-        modules: true,
-        scriptPath: new URL("./worker.mjs", import.meta.url).pathname,
-        compatibilityDate: "2026-04-07",
-        durableObjects: { RELAY: { className: "GroveRelay", useSQLite: true } },
-        bindings: { ROOM: room, DAEMON_TOKEN: token },
-    }));
+    mf = new Miniflare(options({ ROOM: legacy.room, DAEMON_TOKEN: token }));
     await mf.ready;
 });
 after(async () => { await mf.dispose(); });
 const request = (path, headers = {}) => mf.dispatchFetch(`https://relay.example${path}`, { headers });
+const upgrade = (path, headers = {}) => request(path, { Upgrade: "websocket", ...headers });
 async function socket(path, headers) {
-    const response = await request(path, { Upgrade: "websocket", ...headers });
+    const response = await upgrade(path, headers);
     assert.equal(response.status, 101);
     response.webSocket.accept();
     return response.webSocket;
 }
+const control = (who) => socket(`/relay/${who.room}/control`, signature(who, `/relay/${who.room}/control`));
 function next(ws, event = "message", label = "") {
     return new Promise((resolve, reject) => {
         const timeout = setTimeout(() => reject(new Error(`waiting for ${label} ${event}`)), 5000);
         ws.addEventListener(event, (value) => { clearTimeout(timeout); resolve(value); }, { once: true });
     });
 }
-test("unknown rooms, plaintext API, foreign origins, and unauthenticated daemon connections fail closed", async () => {
+test("unknown paths, plaintext API, foreign origins, and unauthenticated daemon connections fail closed", async () => {
     assert.equal((await request("/api/v1/health")).status, 404);
-    assert.equal((await request(`/api/e2ee/${"0".repeat(64)}`, { Origin: origin })).status, 404);
-    assert.equal((await request(`/api/e2ee/${room}`, { Upgrade: "websocket", Origin: "https://foreign.example" })).status, 403);
-    assert.equal((await request(`/relay/${room}/control`, { Upgrade: "websocket" })).status, 403);
+    assert.equal((await request(`/api/e2ee/${"0".repeat(63)}`, { Origin: origin })).status, 404);
+    assert.equal((await upgrade(`/api/e2ee/${room}`, { Origin: "https://foreign.example" })).status, 403);
+    assert.equal((await upgrade(`/relay/${room}/control`)).status, 403);
     assert.equal((await request(`/api/e2ee/${room}`, { Origin: origin })).status, 426);
-    assert.equal((await request(`/api/e2ee/${room}`, { Upgrade: "websocket", Origin: origin })).status, 503);
+    // 데몬이 붙지 않은 방은 어느 방이든 503이다. 방을 미리 등록하지 않는다.
+    assert.equal((await upgrade(`/api/e2ee/${room}`, { Origin: origin })).status, 503);
+    assert.equal((await upgrade(`/api/e2ee/${"0".repeat(64)}`, { Origin: origin })).status, 503);
+});
+test("daemon signatures bind the key to its room, the exact path, and the current time", async () => {
+    const path = `/relay/${room}/control`;
+    const other = identity();
+    // 다른 키의 서명으로 남의 방을 열 수 없다.
+    assert.equal((await upgrade(path, signature(other, path))).status, 403);
+    // 데이터 연결용 서명을 제어 연결에 쓸 수 없다.
+    assert.equal((await upgrade(path, signature(daemon, path, { signedPath: `/relay/${room}/data/x` }))).status, 403);
+    // 시계 오차 허용 범위(5분)를 넘은 서명.
+    assert.equal((await upgrade(path, signature(daemon, path, { time: Math.floor(Date.now() / 1000) - 301 }))).status, 403);
+    assert.equal((await upgrade(path, signature(daemon, path, { time: Math.floor(Date.now() / 1000) + 301 }))).status, 403);
+    assert.equal((await upgrade(path, { "Grove-Relay-Auth": "not-a-signature" })).status, 403);
+    const forged = signature(daemon, path);
+    forged["Grove-Relay-Auth"] = forged["Grove-Relay-Auth"].replace(/.$/, (c) => (c === "0" ? "1" : "0"));
+    assert.equal((await upgrade(path, forged)).status, 403);
+});
+test("a replayed control signature cannot take over the room", async () => {
+    const path = `/relay/${room}/control`;
+    const headers = signature(daemon, path);
+    const first = await socket(path, headers);
+    assert.equal((await upgrade(path, headers)).status, 403);
+    const done = next(first, "close");
+    first.close();
+    await done;
+});
+test("the legacy single-room Bearer token works only for its own room and never overrides a bad signature", async () => {
+    const auth = { Authorization: `Bearer ${token}` };
+    assert.equal((await upgrade(`/relay/${room}/control`, auth)).status, 403);
+    const path = `/relay/${legacy.room}/control`;
+    assert.equal((await upgrade(path, { ...auth, ...signature(daemon, path) })).status, 403);
+    // 서명과 Bearer를 함께 보내는 새 데몬도, Bearer만 보내는 이전 데몬도 그 방에는 붙는다.
+    const both = await socket(path, { ...auth, ...signature(legacy, path) });
+    // 이전 연결은 서버가 대체해 닫는다. 프로세스 내부 소켓은 그 close를 dispose 전까지 전달하지 않으므로 기다리지 않는다.
+    const old = await socket(path, auth);
+    const done = next(old, "close", "old");
+    old.close();
+    await done;
+});
+test("rooms are isolated: a browser reaches only the daemon of its room", async () => {
+    const other = identity();
+    const [mine, theirs] = await Promise.all([control(daemon), control(other)]);
+    let leaked = false;
+    theirs.addEventListener("message", () => { leaked = true; });
+    const opened = next(mine);
+    const client = await socket(`/api/e2ee/${room}`, { Origin: origin });
+    assert.equal(JSON.parse((await opened).data).type, "open");
+    const { id } = JSON.parse((await opened).data);
+    // 다른 방의 데몬은 이 브라우저의 데이터 연결을 열 수 없다.
+    const foreign = `/relay/${other.room}/data/${id}`;
+    assert.equal((await upgrade(foreign, signature(other, foreign))).status, 409);
+    assert.equal(leaked, false);
+    const closed = Promise.all([next(client, "close", "client"), next(mine, "close", "mine"), next(theirs, "close", "theirs")]);
+    client.close();
+    mine.close();
+    theirs.close();
+    await closed;
+});
+test("the per-IP admission limit rejects before any Durable Object request", async () => {
+    let objects = 0;
+    const keys = [];
+    const env = {
+        ADMISSION: { async limit({ key }) { keys.push(key); return { success: keys.length <= 1 }; } },
+        RELAY: { getByName() { objects++; return { fetch: () => new Response(null, { status: 503 }) }; } },
+    };
+    const call = () => worker.fetch(new Request(`https://relay.example/api/e2ee/${room}`,
+        { headers: { Upgrade: "websocket", Origin: origin, "CF-Connecting-IP": "203.0.113.7" } }), env);
+    assert.equal((await call()).status, 503);
+    assert.equal((await call()).status, 429);
+    assert.deepEqual(keys, ["203.0.113.7", "203.0.113.7"]);
+    assert.equal(objects, 1);
 });
 test("PAGES_ORIGIN replaces the production origin instead of adding to it; invalid values fall back to production", async () => {
-    const make = (bindings) => new Miniflare(convertV4MiniflareOptions({
-        modules: true,
-        scriptPath: new URL("./worker.mjs", import.meta.url).pathname,
-        compatibilityDate: "2026-04-07",
-        durableObjects: { RELAY: { className: "GroveRelay", useSQLite: true } },
-        bindings: { ROOM: room, DAEMON_TOKEN: token, ...bindings },
-    }));
-    const staging = make({ PAGES_ORIGIN: "https://staging.grove-cca.pages.dev" });
-    const broken = make({ PAGES_ORIGIN: "javascript:alert(1)" });
+    const staging = new Miniflare(options({ PAGES_ORIGIN: "https://staging.grove-cca.pages.dev" }));
+    const broken = new Miniflare(options({ PAGES_ORIGIN: "javascript:alert(1)" }));
     try {
         const status = async (mf, origin) => (await mf.dispatchFetch(`https://relay.example/api/e2ee/${room}`,
             { headers: { Upgrade: "websocket", Origin: origin } })).status;
@@ -61,23 +143,23 @@ test("PAGES_ORIGIN replaces the production origin instead of adding to it; inval
     } finally { await Promise.all([staging.dispose(), broken.dispose()]); }
 });
 test("authenticated daemon pairs isolated opaque channels; disconnect closes peers and supports reconnect", async () => {
-    const auth = { Authorization: `Bearer ${token}` };
-    const previous = await socket(`/relay/${room}/control`, auth);
+    const previous = await control(daemon);
     // 새 제어 연결이 이전 연결을 대체하고, 브라우저 연결은 새 제어 연결로만 전달된다.
     // close code(4000)는 lease 시험과 실제 소켓을 쓰는 서버 시험(src/relay.rs)에서 확인한다.
     // 프로세스 내부 소켓은 서버 쪽 close를 dispose 때까지 전달하지 않는다.
-    let control = await socket(`/relay/${room}/control`, auth);
+    let current = await control(daemon);
     let stale = false;
     previous.addEventListener("message", () => { stale = true; });
-    const opened = next(control);
+    const opened = next(current);
     const client = await socket(`/api/e2ee/${room}`, { Origin: origin });
     const { id, type } = JSON.parse((await opened).data);
     assert.equal(type, "open");
     assert.equal(stale, false);
     client.send('{"version":1,"key":"public-handshake"}');
-    const data = await socket(`/relay/${room}/data/${id}`, auth);
+    const dataPath = `/relay/${room}/data/${id}`;
+    const data = await socket(dataPath, signature(daemon, dataPath));
     assert.equal((await next(data)).data, '{"version":1,"key":"public-handshake"}');
-    assert.equal((await request(`/relay/${room}/data/${id}`, { Upgrade: "websocket", ...auth })).status, 409);
+    assert.equal((await upgrade(dataPath, signature(daemon, dataPath))).status, 409);
     const opaque = randomBytes(1024);
     const fromClient = next(data);
     client.send(opaque);
@@ -92,15 +174,15 @@ test("authenticated daemon pairs isolated opaque channels; disconnect closes pee
     assert.deepEqual(Buffer.from((await largeFromClient).data), large);
     const closedClient = next(client, "close", "client");
     const closedData = next(data, "close", "data");
-    const closedControl = next(control, "close", "control");
-    control.close();
+    const closedControl = next(current, "close", "control");
+    current.close();
     await Promise.all([closedClient, closedData, closedControl]);
-    control = await socket(`/relay/${room}/control`, auth);
-    const pong = next(control);
-    control.send("ping");
+    current = await control(daemon);
+    const pong = next(current);
+    current.send("ping");
     assert.equal((await pong).data, "pong");
-    const done = next(control, "close");
-    control.close();
+    const done = next(current, "close");
+    current.close();
     await done;
 });
 

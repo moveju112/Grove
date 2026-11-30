@@ -1,19 +1,28 @@
 //! 아웃바운드 전용 릴레이 연결. 로컬 E2EE WebSocket에 불투명 frame만 전달한다.
+//! 여러 데몬이 한 릴레이를 같이 쓴다. 방 ID는 E2EE 신원 공개키의 SHA-256이고 연결마다 그 키로 서명한다.
 //! 릴레이 URL이나 인증 헤더를 오류 로그에 남기지 않는다.
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 use futures_util::{SinkExt, StreamExt};
 use tokio::{sync::watch, task::{JoinHandle, JoinSet}};
 use tokio_tungstenite::{connect_async_with_config, tungstenite::{client::IntoClientRequest, protocol::WebSocketConfig, Message}};
+use ed25519_dalek::{Signer, SigningKey};
 use sha2::{Digest, Sha256};
 
 pub struct Settings {
     base: String,
-    token: String,
+    /// 이전 단일 방 릴레이의 공용 비밀. 아직 갱신하지 않은 릴레이에도 붙도록 설정돼 있으면 함께 보낸다.
+    token: Option<String>,
     room: String,
+    identity: SigningKey,
 }
 
+/// `relay/worker.mjs`의 서명 대상과 같아야 한다. E2EE handshake 서명과 접두어로 구분한다.
+const SIGNATURE_LABEL: &str = "grove-relay-v1";
+
+fn hex(bytes: &[u8]) -> String { bytes.iter().map(|b| format!("{b:02x}")).collect() }
+
 impl Settings {
-    pub fn load(dir: &std::path::Path, public_key: &[u8]) -> Result<Option<Arc<Self>>, std::io::Error> {
+    pub fn load(dir: &std::path::Path, identity: &SigningKey) -> Result<Option<Arc<Self>>, std::io::Error> {
         // 파일이 없는 설치는 로컬 모드다. 잘못된 설정은 조용히 무시하지 않는다.
         let bytes = match std::fs::read(dir.join("relay.json")) {
             Ok(bytes) => bytes,
@@ -22,10 +31,10 @@ impl Settings {
         };
         #[derive(serde::Deserialize)]
         #[serde(deny_unknown_fields)]
-        struct Input { url: String, token: String }
+        struct Input { url: String, token: Option<String> }
         let input: Input = serde_json::from_slice(&bytes).map_err(|_| std::io::Error::other("relay.json 형식 오류"))?;
         let base = Self::validate_url(&input.url).ok_or_else(|| std::io::Error::other("릴레이 URL은 경로 없는 wss:// 주소여야 합니다(로컬 시험 스택만 ws://127.0.0.1 허용)"))?;
-        if input.token.len() != 64 || !input.token.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+        if input.token.as_ref().is_some_and(|t| t.len() != 64 || !t.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))) {
             return Err(std::io::Error::other("릴레이 인증 비밀은 32-byte hex여야 합니다"));
         }
         #[cfg(unix)] {
@@ -34,8 +43,20 @@ impl Settings {
                 return Err(std::io::Error::other("relay.json 권한은 0600이어야 합니다"));
             }
         }
-        let room = Sha256::digest(public_key).iter().map(|b| format!("{b:02x}")).collect();
-        Ok(Some(Arc::new(Self { base, token: input.token, room })))
+        Ok(Some(Arc::new(Self::new(base, input.token, identity.clone()))))
+    }
+
+    fn new(base: String, token: Option<String>, identity: SigningKey) -> Self {
+        let room = hex(&Sha256::digest(identity.verifying_key().as_bytes()));
+        Self { base, token, room, identity }
+    }
+
+    /// 경로·시각·일회 nonce에 대한 신원 키 서명. 릴레이는 공개키 해시가 방 ID와 같은지와 서명을 확인한다.
+    fn signature(&self, path: &str, time: u64) -> String {
+        let nonce = hex(&rand::random::<[u8; 16]>());
+        let message = format!("{SIGNATURE_LABEL}\n{path}\n{time}\n{nonce}");
+        format!("{}.{time}.{nonce}.{}", hex(self.identity.verifying_key().as_bytes()),
+            hex(&self.identity.sign(message.as_bytes()).to_bytes()))
     }
 
     fn validate_url(value: &str) -> Option<String> {
@@ -109,8 +130,13 @@ fn failure_details(error: &Error) -> (&'static str, Option<u16>) {
 }
 
 async fn connect(settings: &Settings, path: &str) -> Result<tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>, Error> {
-    let mut request = format!("{}/relay/{}/{}", settings.base, settings.room, path).into_client_request()?;
-    request.headers_mut().insert("Authorization", format!("Bearer {}", settings.token).parse()?);
+    let path = format!("/relay/{}/{}", settings.room, path);
+    let mut request = format!("{}{path}", settings.base).into_client_request()?;
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs();
+    request.headers_mut().insert("Grove-Relay-Auth", settings.signature(&path, now).parse()?);
+    if let Some(token) = &settings.token {
+        request.headers_mut().insert("Authorization", format!("Bearer {token}").parse()?);
+    }
     let config = WebSocketConfig::default().max_message_size(Some(crate::e2ee::MAX_FRAME))
         .max_frame_size(Some(crate::e2ee::MAX_FRAME));
     Ok(tokio::time::timeout(Duration::from_secs(10), connect_async_with_config(request, Some(config), true)).await??.0)
@@ -252,6 +278,17 @@ mod tests {
     // fixture끼리는 순서대로 띄우고, 준비 신호(첫 stdout 줄)를 기다리는 실패 한도만 넉넉히 둔다.
     static RELAY_FIXTURE: std::sync::LazyLock<tokio::sync::Mutex<()>> = std::sync::LazyLock::new(|| tokio::sync::Mutex::new(()));
     const FIXTURE_READY: Duration = Duration::from_secs(60);
+
+    /// 격리된 Miniflare 릴레이를 띄우고 ws:// 주소를 돌려준다. stdin을 닫으면 종료한다.
+    async fn relay_fixture() -> (tokio::process::Child, String) {
+        use tokio::io::{AsyncBufReadExt, BufReader};
+        let mut fixture = tokio::process::Command::new("node").arg("relay/fixture.mjs")
+            .stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::inherit()).kill_on_drop(true).spawn().unwrap();
+        let mut lines = BufReader::new(fixture.stdout.take().unwrap()).lines();
+        let url = tokio::time::timeout(FIXTURE_READY, lines.next_line()).await.unwrap().unwrap().unwrap();
+        (fixture, url.trim_end_matches('/').replace("http:", "ws:"))
+    }
     #[test]
     fn relay_failures_report_only_classification_and_http_status() {
         use tokio_tungstenite::tungstenite::{Error as WsError, http::Response};
@@ -290,22 +327,13 @@ mod tests {
     #[tokio::test]
     async fn reconnect_replaces_a_stale_control_without_waiting_for_its_lease() {
         let _fixture = RELAY_FIXTURE.lock().await;
-        use tokio::io::{AsyncBufReadExt, BufReader};
         let dir = tempfile::tempdir().unwrap();
         let cfg = crate::config::Config::from_env(Some(dir.path().into()), Some("127.0.0.1:0".parse().unwrap())).unwrap();
         let server = crate::server::start(cfg, Arc::new(crate::util::SystemClock)).await.unwrap();
-        let identity = server.app.e2ee.identity_for_test();
-        let room: String = Sha256::digest(identity).iter().map(|b| format!("{b:02x}")).collect();
-        let token = crate::util::random_secret(32);
-        let token: String = Sha256::digest(token.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
-        let mut fixture = tokio::process::Command::new("node").arg("relay/fixture.mjs")
-            .env("TEST_ROOM", &room).env("TEST_TOKEN", &token)
-            .stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::inherit()).kill_on_drop(true).spawn().unwrap();
-        let mut lines = BufReader::new(fixture.stdout.take().unwrap()).lines();
-        let url = tokio::time::timeout(FIXTURE_READY, lines.next_line()).await.unwrap().unwrap().unwrap();
-        let base = url.trim_end_matches('/').replace("http:", "ws:");
-        let settings = Arc::new(Settings { base: base.clone(), token, room: room.clone() });
+        // 이전 단일 방 secret 없이 띄운다. 데몬 연결은 신원 키 서명으로만 열린다.
+        let (mut fixture, base) = relay_fixture().await;
+        let settings = Arc::new(Settings::new(base.clone(), None, server.app.e2ee.signing_key_for_test()));
+        let room = settings.room.clone();
         // heartbeat·close 없이 남은 이전 제어 연결. lease(70초)가 아직 남아 있다.
         let mut stale = connect(&settings, "control").await.unwrap();
         let (_stop, stop_rx) = watch::channel(false);
@@ -352,9 +380,47 @@ mod tests {
     #[test]
     fn absent_is_local_but_invalid_config_is_fatal() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(Settings::load(dir.path(), &[1; 32]).unwrap().is_none());
-        std::fs::write(dir.path().join("relay.json"), "{}").unwrap();
-        assert!(Settings::load(dir.path(), &[1; 32]).is_err());
+        let identity = SigningKey::from_bytes(&[1; 32]);
+        assert!(Settings::load(dir.path(), &identity).unwrap().is_none());
+        let write = |body: &str| {
+            std::fs::write(dir.path().join("relay.json"), body).unwrap();
+            #[cfg(unix)] {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(dir.path().join("relay.json"), std::fs::Permissions::from_mode(0o600)).unwrap();
+            }
+        };
+        write("{}");
+        assert!(Settings::load(dir.path(), &identity).is_err());
+        write(r#"{"url":"wss://relay.example.com","token":"short"}"#);
+        assert!(Settings::load(dir.path(), &identity).is_err());
+        // 공용 릴레이는 주소만 있으면 된다. 이전 설치의 token은 그대로 읽어 갱신 전 릴레이에도 보낸다.
+        write(r#"{"url":"wss://relay.example.com"}"#);
+        assert!(Settings::load(dir.path(), &identity).unwrap().unwrap().token.is_none());
+        write(&format!(r#"{{"url":"wss://relay.example.com","token":"{}"}}"#, "a".repeat(64)));
+        assert_eq!(Settings::load(dir.path(), &identity).unwrap().unwrap().token.as_deref(), Some("a".repeat(64).as_str()));
+    }
+
+    #[test]
+    fn signature_binds_room_key_path_and_time() {
+        use ed25519_dalek::{Signature, VerifyingKey};
+        let settings = Settings::new("wss://relay.example.com".into(), None, SigningKey::from_bytes(&[2; 32]));
+        let path = format!("/relay/{}/control", settings.room);
+        let value = settings.signature(&path, 1_800_000_000);
+        let parts: Vec<&str> = value.split('.').collect();
+        assert_eq!(parts.len(), 4);
+        let key: [u8; 32] = (0..32).map(|i| u8::from_str_radix(&parts[0][i * 2..i * 2 + 2], 16).unwrap()).collect::<Vec<_>>().try_into().unwrap();
+        assert_eq!(hex(&Sha256::digest(key)), settings.room);
+        assert_eq!(parts[1], "1800000000");
+        assert_eq!(parts[2].len(), 32);
+        let signature: Vec<u8> = (0..64).map(|i| u8::from_str_radix(&parts[3][i * 2..i * 2 + 2], 16).unwrap()).collect();
+        let signature = Signature::from_slice(&signature).unwrap();
+        let verifying = VerifyingKey::from_bytes(&key).unwrap();
+        let message = |path: &str| format!("grove-relay-v1\n{path}\n1800000000\n{}", parts[2]);
+        verifying.verify_strict(message(&path).as_bytes(), &signature).unwrap();
+        // 다른 경로(데이터 연결)에는 같은 서명을 쓸 수 없다.
+        assert!(verifying.verify_strict(message(&format!("/relay/{}/data/x", settings.room)).as_bytes(), &signature).is_err());
+        // nonce는 매번 새로 만든다.
+        assert_ne!(settings.signature(&path, 1_800_000_000).split('.').nth(2), Some(parts[2]));
     }
 
     #[tokio::test]
@@ -363,23 +429,15 @@ mod tests {
         use base64::{Engine, engine::general_purpose::STANDARD as B64};
         use curve25519_dalek::montgomery::MontgomeryPoint;
         use ed25519_dalek::{Signature, VerifyingKey};
-        use tokio::io::{AsyncBufReadExt, BufReader};
         use serde_json::{json, Value};
         let dir = tempfile::tempdir().unwrap();
         let cfg = crate::config::Config::from_env(Some(dir.path().into()), Some("127.0.0.1:0".parse().unwrap())).unwrap();
         let server = crate::server::start(cfg, Arc::new(crate::util::SystemClock)).await.unwrap();
         let identity = server.app.e2ee.identity_for_test();
-        let room: String = Sha256::digest(identity).iter().map(|b| format!("{b:02x}")).collect();
-        let token = crate::util::random_secret(32);
-        let token: String = Sha256::digest(token.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
-        let mut fixture = tokio::process::Command::new("node").arg("relay/fixture.mjs")
-            .env("TEST_ROOM", &room).env("TEST_TOKEN", &token)
-            .stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::inherit()).kill_on_drop(true).spawn().unwrap();
-        let mut lines = BufReader::new(fixture.stdout.take().unwrap()).lines();
-        let url = tokio::time::timeout(FIXTURE_READY, lines.next_line()).await.unwrap().unwrap().unwrap();
-        let base = url.trim_end_matches('/').replace("http:", "ws:");
-        let settings = Arc::new(Settings { base: base.clone(), token, room: room.clone() });
+        // 이전 단일 방 secret 없이 띄운다. 데몬 연결은 신원 키 서명으로만 열린다.
+        let (mut fixture, base) = relay_fixture().await;
+        let settings = Arc::new(Settings::new(base.clone(), None, server.app.e2ee.signing_key_for_test()));
+        let room = settings.room.clone();
         // 실제 제어 연결의 완료를 기다리고 임의 sleep·접속 재시도는 쓰지 않는다.
         let mut control = connect(&settings, "control").await.unwrap();
         let task = tokio::spawn(async move {
@@ -425,23 +483,15 @@ mod tests {
         let _fixture = RELAY_FIXTURE.lock().await;
         use base64::{Engine, engine::general_purpose::STANDARD as B64};
         use curve25519_dalek::montgomery::MontgomeryPoint;
-        use tokio::io::{AsyncBufReadExt, BufReader};
         use serde_json::{json, Value};
         let dir = tempfile::tempdir().unwrap();
         let cfg = crate::config::Config::from_env(Some(dir.path().into()), Some("127.0.0.1:0".parse().unwrap())).unwrap();
         let server = crate::server::start(cfg, Arc::new(crate::util::SystemClock)).await.unwrap();
         let identity = server.app.e2ee.identity_for_test();
-        let room: String = Sha256::digest(identity).iter().map(|b| format!("{b:02x}")).collect();
-        let token = crate::util::random_secret(32);
-        let token: String = Sha256::digest(token.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
-        let mut fixture = tokio::process::Command::new("node").arg("relay/fixture.mjs")
-            .env("TEST_ROOM", &room).env("TEST_TOKEN", &token)
-            .stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::inherit()).kill_on_drop(true).spawn().unwrap();
-        let mut lines = BufReader::new(fixture.stdout.take().unwrap()).lines();
-        let url = tokio::time::timeout(FIXTURE_READY, lines.next_line()).await.unwrap().unwrap().unwrap();
-        let base = url.trim_end_matches('/').replace("http:", "ws:");
-        let settings = Arc::new(Settings { base: base.clone(), token, room: room.clone() });
+        // 이전 단일 방 secret 없이 띄운다. 데몬 연결은 신원 키 서명으로만 열린다.
+        let (mut fixture, base) = relay_fixture().await;
+        let settings = Arc::new(Settings::new(base.clone(), None, server.app.e2ee.signing_key_for_test()));
+        let room = settings.room.clone();
         // 실서비스와 같은 제어 연결 처리(session)로 요청마다 bridge를 연다.
         let (_stop, stop_rx) = watch::channel(false);
         let relay = spawn(settings, server.addr, stop_rx);
