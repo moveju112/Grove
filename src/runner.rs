@@ -199,7 +199,7 @@ fn emit_turn(c: &Connection, now: &str, turn_id: &str) -> ApiResult<Turn> {
 
 /// 턴 상태 전이표(RUN-001). 저장 상태만 적는다.
 /// - idle: 활성 턴(queued·running·awaiting_approval)이 없는 대화. 별도 행이 없다.
-/// - awaiting_input: awaiting_approval 턴 안의 질문 도구 호출 상태(`tool_calls.status`).
+/// - awaiting_input: 질문 도구 호출 상태(`tool_calls.status`). 내장 실행은 awaiting_approval 턴, CLI 턴 MCP 질문은 running 턴 안에 있다.
 /// - canceling: 취소 신호를 받은 running 턴. 실행 경로가 정리하며 cancelled·interrupted로 끝난다(저장 상태 아님).
 /// - completed·failed·cancelled·interrupted는 종료 상태라 나가는 전이가 없다. 재시도는 새 턴이다.
 pub const TURN_TRANSITIONS: &[(&str, &[&str])] = &[

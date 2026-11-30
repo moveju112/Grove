@@ -12,7 +12,12 @@ import { CodeBlock as DisplayCodeBlock } from "../design/CodeBlock";
 // 모델 답 표시(UI-010·011). 문법 트리를 React 요소로만 그린다: HTML 문자열을 넣지 않으므로 답 안의 <script>·onerror 등은 글자로 보인다.
 import { Button as GroveButton } from "../design/Button";
 import { createContext, memo, useContext, useMemo, useRef, useState, type ReactNode } from "react";
-import { fileLink, fileRef, imageFile, parseMarkdown, type Block, type Inline } from "../state/markdown";
+import { codeFileRef, fileLink, imageFile, parseMarkdown, type Block, type Inline } from "../state/markdown";
+import { ApiError, api } from "../api/client";
+import type { FileContent } from "../api/generated";
+import { openOrDownloadProjectFile } from "../api/fileOpen";
+import { seedQuery } from "../state/store";
+import { useCapability } from "../state/capabilities";
 import { Icon } from "./icons";
 import { FilePreviewDialog } from "./files/FilePreviewDialog";
 import { ImageAttachment } from "./Attachments";
@@ -37,19 +42,48 @@ function FileLinkLabel({ children }: { children: ReactNode }) {
     </GroveText>;
 }
 
+const TEXT_EXT = /\.(md|markdown|txt|log|csv|tsv|json|jsonl|ya?ml|toml|ini|cfg|conf|env|xml|html?|css|s[ac]ss|[cm]?[jt]sx?|rs|py|go|java|kt|swift|c|h|cc|cpp|hpp|cs|rb|php|sh|bash|zsh|ps1|sql|proto|graphql|vue|svelte|lua|dart|scala|ex|exs|r|gradle|lock|diff|patch)$/i;
+
 function FileLink({ href, children, code = false }: { href: string; children: ReactNode; code?: boolean }) {
     const project = useContext(FileLinkContext);
     const open = useContext(FileRefContext);
+    const localOpen = useCapability("local_file_open_v1");
     const [expanded, setExpanded] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [notice, setNotice] = useState<string | null>(null);
     const ref = project ? fileLink(href, project.rootPath) : null;
     const label = <FileRefContext.Provider value={null}>{children}</FileRefContext.Provider>;
     if (!ref || !project || !open) return label;
+    // 텍스트 파일은 미리보기, 문서·이미지 같은 그 밖의 파일은 서버 PC에서 기본 앱으로 열고 다른 기기에서는 내려받는다.
+    // 흔한 소스·문서 확장자는 조회를 기다리지 않고 바로 미리보기를 연다.
+    const activate = async () => {
+        if (TEXT_EXT.test(ref.path)) { setNotice(null); setExpanded(true); return; }
+        if (busy) return;
+        setBusy(true);
+        setNotice(null);
+        const key = `files:${project.projectId}:preview:${ref.path}`;
+        const read = () => api.get<FileContent>(`/projects/${project.projectId}/files/content?path=${encodeURIComponent(ref.path)}`);
+        try {
+            const content = await read();
+            if (content.text !== null) seedQuery(key, content, read);
+            else {
+                try {
+                    await openOrDownloadProjectFile(project.projectId, ref.path, localOpen);
+                    return;
+                } catch (e) {
+                    setNotice(e instanceof ApiError ? e.message : "파일을 열거나 내려받지 못했어요.");
+                }
+            }
+        } catch { /* 미리보기 창이 같은 조회의 오류를 보여 준다. */ }
+        finally { setBusy(false); }
+        setExpanded(true);
+    };
     return <>
-        <GroveButton appearance="link" xstyle={[contentStyles.inlineFileButton, !code && contentStyles.namedFileButton]} title={`${ref.path} 미리보기`}
-            aria-haspopup="dialog" aria-expanded={expanded} data-testid={code ? "file-ref" : "file-link"} onClick={() => setExpanded(true)}>
+        <GroveButton appearance="link" xstyle={[contentStyles.inlineFileButton, !code && contentStyles.namedFileButton]} title={`${ref.path} 열기`}
+            aria-haspopup="dialog" aria-expanded={expanded} aria-busy={busy || undefined} data-testid={code ? "file-ref" : "file-link"} onClick={() => void activate()}>
             <FileLinkLabel>{label}</FileLinkLabel>
         </GroveButton>
-        {expanded && <FilePreviewDialog key={`${project.projectId}:${ref.path}`} projectId={project.projectId} path={ref.path}
+        {expanded && <FilePreviewDialog key={`${project.projectId}:${ref.path}`} projectId={project.projectId} path={ref.path} notice={notice}
             onClose={() => setExpanded(false)} onOpen={() => { setExpanded(false); open(ref.path, ref.line); }}
             renderMarkdown={(text) => <FileLinkContext.Provider value={null}><FileRefContext.Provider value={null}>
                 <Markdown text={text} />
@@ -60,10 +94,10 @@ function FileLink({ href, children, code = false }: { href: string; children: Re
 function InlineCode({ v }: { v: string }) {
     const onRef = useContext(FileRefContext);
     const project = useContext(FileLinkContext);
-    const r = onRef ? fileRef(v) : null;
+    const r = onRef ? codeFileRef(v, project?.rootPath) : null;
     if (!r || !onRef) return <Code size="inherit">{v}</Code>;
     const label = <Code size="inherit" color="inherit" xstyle={contentStyles.fileCode}>{v}</Code>;
-    if (project) return <FileLink href={v} code>{label}</FileLink>;
+    if (project) return <FileLink href={v.trim()} code>{label}</FileLink>;
     return (
         <GroveButton appearance="link" xstyle={contentStyles.inlineFileButton} data-testid="file-ref" title="파일 열기" onClick={() => onRef(r.path, r.line)}>
             <FileLinkLabel>{label}</FileLinkLabel>

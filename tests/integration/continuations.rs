@@ -428,6 +428,15 @@ async fn native_bridge_question_waits_for_answer_in_shared_question_ui() {
     assert_eq!(call["name"], "ask_user");
     assert_eq!(call["target"]["options"][0]["label"], "A (추천)");
     assert!(!answered.is_finished(), "답하기 전에는 도구가 돌아오지 않는다");
+    // CLI는 계속 실행 중이라 턴은 running이지만 대화·최근 목록에는 답변 대기로 보인다.
+    let (_, t) = s.get(&format!("/api/v1/turns/{turn}")).await;
+    assert_eq!(t["status"], "running", "{t}");
+    let (_, sess) = s.get(&format!("/api/v1/sessions/{sid}")).await;
+    assert_eq!(sess["active_turn"], "awaiting_input", "{sess}");
+    s.post("/api/v1/recent/touch", json!({ "kind": "session", "project_id": sess["project_id"], "resource_id": sid })).await;
+    let (_, r) = s.get("/api/v1/recent").await;
+    let item = r["items"].as_array().unwrap().iter().find(|i| i["resource_id"] == sid.as_str()).unwrap().clone();
+    assert_eq!(item["status"], "awaiting_input", "{item}");
     let (status, v) = s
         .post(
             &format!("/api/v1/tool-calls/{}/answer", call["id"].as_str().unwrap()),

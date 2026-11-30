@@ -28,7 +28,8 @@ pub struct Session {
     pub fork_inherits_context: bool,
     pub workflow_id: Option<String>,
     pub last_message_seq: i64,
-    /// 진행 중 턴 상태(없으면 null). 질문 답만 기다리면 awaiting_input(턴 자체 상태는 awaiting_approval, RUN-014).
+    /// 진행 중 턴 상태(없으면 null). 질문 답만 기다리면 awaiting_input(RUN-014). 턴 자체 상태는 내장 실행이면 awaiting_approval,
+    /// CLI 턴 MCP의 ask_user면 CLI가 계속 실행 중이라 running이다.
     pub active_turn: Option<String>,
     pub pending_approvals: i64,
     pub unreviewed_unknown: i64,
@@ -82,7 +83,7 @@ pub struct Message {
 
 const COLS: &str = "s.id, s.project_id, s.title, s.created_at, s.updated_at, s.revision, s.archived_at, \
     s.parent_session_id, s.fork_message_seq, s.fork_inherits_context, s.workflow_id, s.last_message_seq, \
-    (SELECT CASE WHEN t.status = 'awaiting_approval' \
+    (SELECT CASE WHEN t.status IN ('running','awaiting_approval') \
         AND EXISTS (SELECT 1 FROM tool_calls q WHERE q.session_id = s.id AND q.turn_id = t.id AND q.status = 'awaiting_input') \
         AND NOT EXISTS (SELECT 1 FROM tool_calls a WHERE a.session_id = s.id AND a.turn_id = t.id AND a.status = 'pending_approval') \
         THEN 'awaiting_input' ELSE t.status END \
@@ -1170,6 +1171,15 @@ mod sidebar_tests {
             [NOW],
         ).unwrap();
         assert_eq!(page(&c, 0, 100, false).items.iter().find(|i| i.session.id == "question").unwrap().status, "awaiting_approval");
+        // CLI 턴 MCP의 질문은 턴이 running인 채로 답을 기다린다.
+        session(&c, "cli-question");
+        turn(&c, "t-cli-question", "cli-question", "running", NOW);
+        c.execute(
+            "INSERT INTO tool_calls(id,session_id,project_id,turn_id,name,args,target,status,needs_approval,created_at,updated_at) \
+             VALUES('cq','cli-question','p','t-cli-question','ask_user','{}','{}','awaiting_input',0,?1,?1)",
+            [NOW],
+        ).unwrap();
+        assert_eq!(page(&c, 0, 100, false).items.iter().find(|i| i.session.id == "cli-question").unwrap().status, "awaiting_input");
     }
 
     #[test]

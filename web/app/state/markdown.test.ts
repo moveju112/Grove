@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { fileLink, fileRef, imageFile, parseInline, parseMarkdown, safeHref } from "./markdown";
+import { codeFileRef, fileLink, fileRef, imageFile, parseInline, parseMarkdown, safeHref } from "./markdown";
 import { FileLinkContext, FileRefContext, Markdown } from "../components/Markdown";
 
 const html = (s: string) => renderToStaticMarkup(createElement(Markdown, { text: s }));
@@ -77,6 +77,21 @@ describe("markdown", () => {
         for (const no of ["/etc/passwd", "../secret.txt", "a/../b.txt", "https://x.y/a.js", "foo()", "npm run build", "x", "v1.2", "3.14"]) {
             expect(fileRef(no), no).toBeNull();
         }
+        expect(fileRef("창업패키지/결과_보고서.hwpx")).toEqual({ path: "창업패키지/결과_보고서.hwpx" });
+        expect(fileRef("문서/요약.md:3")).toEqual({ path: "문서/요약.md", line: 3 });
+    });
+
+    it("links absolute inline code paths only inside the shown project root", () => {
+        const root = "/home/ubuntu";
+        expect(codeFileRef("/home/ubuntu/창업패키지_test결과-GIJB91/창업패키지_test_sol6.2_결과.hwpx", root))
+            .toEqual({ path: "창업패키지_test결과-GIJB91/창업패키지_test_sol6.2_결과.hwpx" });
+        expect(codeFileRef(" /home/ubuntu/src/app.rs:12 ", root)).toEqual({ path: "src/app.rs", line: 12 });
+        expect(codeFileRef("src/app.ts", root)).toEqual({ path: "src/app.ts" });
+        for (const no of ["/home/ubuntu/창업패키지_test결과-GIJB91", "/home/ubuntu/", "/home/ubuntu-other/a.txt", "/etc/passwd.txt",
+            "/home/ubuntu/../etc/passwd.txt", "danki:~/a/b.hwpx", "/home/ubuntu/v1.2", "/home/ubuntu/venv/bin/python run.py", "/home/ubuntu/my notes.txt"]) {
+            expect(codeFileRef(no, root), no).toBeNull();
+        }
+        expect(codeFileRef("/home/ubuntu/a/b.hwpx")).toBeNull();
     });
 
     it("renders code blocks with a copy button", () => {
@@ -128,7 +143,7 @@ describe("markdown", () => {
             createElement(FileLinkContext.Provider, { value: { projectId: "project", rootPath: "/project" } },
                 createElement(Markdown, { text }))));
         expect(out.match(/data-testid="file-link"/g)).toHaveLength(1);
-        expect(out).toContain('title="src/app.rs 미리보기"');
+        expect(out).toContain('title="src/app.rs 열기"');
         expect(out).not.toContain('href="/project');
         expect(out).not.toContain('href="/other');
         expect(out).not.toContain('data-testid="file-ref"');

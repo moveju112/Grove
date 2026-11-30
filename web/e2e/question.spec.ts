@@ -99,6 +99,25 @@ test("복수 선택과 직접 입력을 함께 보내고, 닫기는 답하지 �
     expect(toolText(r2[0]!)).toContain("답하지 않고");
 });
 
+test("직접 입력은 Enter로 바로 답하고 Shift+Enter는 줄바꿈한다", async ({ page }) => {
+    const view = await askInNewSession(page, { question: "무엇을 바꿀까요?", options: [{ label: "그대로" }] });
+    const card = view.getByTestId("question");
+    const answer = card.getByRole("textbox", { name: "직접 입력" });
+    await answer.click();
+    await answer.press("Enter");
+    await expect(card, "빈 입력의 Enter는 보내지 않는다").toBeVisible();
+    await expect(answer).toHaveValue("");
+    await answer.pressSequentially("첫 줄");
+    await answer.press("Shift+Enter");
+    await answer.pressSequentially("둘째 줄");
+    await expect(answer).toHaveValue("첫 줄\n둘째 줄");
+    const before = (await requests()).length;
+    await script({ frames: frames.text(["Enter 답변 받음"]) });
+    await answer.press("Enter");
+    await expect(card).toHaveCount(0);
+    await expect.poll(async () => (await requests()).slice(before).some((r) => /첫 줄(\\+n)둘째 줄/.test(toolText(r)))).toBe(true);
+});
+
 test("모바일 번호 목록에서 직접 쓴 답변을 전송한다", async ({ page }, info) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const view = await askInNewSession(page, { question: "어디에서 답할까요?", options: [{ label: "대화 안에서" }, { label: "입력창 위에서" }] });

@@ -22,6 +22,7 @@ import { ExternalEditor } from "./files/ExternalEditor";
 import { ServerActionButton } from "./pwa/ServerActionButton";
 import { requireServerAction, useServerBlockReason } from "./pwa/lifecycle";
 import { connection, transportFetch } from "../api/transport";
+import { downloadTicket } from "../api/fileOpen";
 import { Stack } from "@astryxdesign/core/Stack";
 import { Grid } from "@astryxdesign/core/Grid";
 import { Code } from "@astryxdesign/core/Code";
@@ -426,8 +427,6 @@ function FileEditor({ copyId, projectId, path, onSaved, line, disabled, onLock }
     const [ticket, setTicket] = useState<string | null>(null);
     const [previewUrl, setPreviewUrl] = useState<string | null>(null);
     const [enlarged, setEnlarged] = useState(false);
-    const downloadUrl = useRef<string | null>(null);
-    useEffect(() => () => { if (downloadUrl.current) URL.revokeObjectURL(downloadUrl.current); }, []);
     const encrypted = !!connection();
     useEffect(() => {
         if (isNew || !c) return;
@@ -453,15 +452,7 @@ function FileEditor({ copyId, projectId, path, onSaved, line, disabled, onLock }
     const download = async () => {
         if (!ticket) return;
         try {
-            const response = await transportFetch(`${ticket}?download=true`, { signal: AbortSignal.timeout(300_000) });
-            if (!response.ok) throw new Error("파일을 내려받지 못했습니다.");
-            const url = URL.createObjectURL(await response.blob());
-            if (downloadUrl.current) URL.revokeObjectURL(downloadUrl.current);
-            downloadUrl.current = url;
-            const link = document.createElement("a");
-            link.href = url;
-            link.download = real.split("/").pop() ?? "download";
-            link.click();
+            await downloadTicket(ticket, real.split("/").pop() ?? "download");
         } catch { setMsg({ kind: "err", text: "파일을 내려받지 못했습니다. 다시 시도하세요." }); }
     };
     const dirty = c?.text !== null && c !== null && text !== (c.text ?? "");

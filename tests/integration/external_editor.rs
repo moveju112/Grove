@@ -26,21 +26,25 @@ fn isolated_pc_scenarios() {
         if scenario != "missing" {
             std::fs::write(&executable, "#!/bin/sh\nprintf '%s\\n' \"$#\" \"$1\" \"$PWD\" >> \"$EDITOR_RECORD\"\n").unwrap();
             std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
+            let opener = dir.path().join("xdg-open");
+            std::fs::write(&opener, "#!/bin/sh\nprintf '%s\\n' \"$#\" \"$1\" \"$PWD\" >> \"$OPEN_RECORD\"\n").unwrap();
+            std::fs::set_permissions(&opener, std::fs::Permissions::from_mode(0o700)).unwrap();
             // 실행 권한 없는 고정 후보와 고정 후보 밖 실행 파일은 발견하지 않는다.
             std::fs::write(dir.path().join("cursor"), "not executable").unwrap();
             std::fs::write(dir.path().join("custom-editor"), "#!/bin/sh\nexit 99\n").unwrap();
             std::fs::set_permissions(dir.path().join("custom-editor"), std::fs::Permissions::from_mode(0o700)).unwrap();
         }
         let mut command = std::process::Command::new(std::env::current_exe().unwrap());
-        command.args(["--exact", "pc_fixture", "--ignored", "--nocapture"])
+        command.args(["--exact", "external_editor::pc_fixture", "--ignored", "--nocapture"])
             .env("EDITOR_SCENARIO", scenario).env("PATH", dir.path())
-            .env("EDITOR_RECORD", dir.path().join("record"))
+            .env("EDITOR_RECORD", dir.path().join("record")).env("OPEN_RECORD", dir.path().join("open-record"))
             .env_remove("DISPLAY").env_remove("WAYLAND_DISPLAY").env_remove("SSH_CONNECTION").env_remove("SSH_TTY");
         if scenario == "wayland" { command.env("WAYLAND_DISPLAY", "wayland-fixture"); }
         else if scenario != "headless" { command.env("DISPLAY", ":fixture"); }
         if scenario == "ssh" { command.env("SSH_CONNECTION", "fixture"); }
         let output = command.output().unwrap();
         assert!(output.status.success(), "{scenario}\n{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+        assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"), "{scenario}: 격리 fixture가 실행되지 않았다\n{}", String::from_utf8_lossy(&output.stdout));
     }
 }
 
@@ -94,7 +98,14 @@ async fn pc_fixture() {
             headers(), json!({"editor_id":"vscode","path":"file.txt"})).await;
         assert_eq!(denied["status"], 403, "{denied}");
         channel.body().await;
+        let mut channel = wire::Channel::open(&s, None, None).await;
+        let denied = channel.request("POST", &format!("/api/v1/projects/{}/open-file", project["id"].as_str().unwrap()),
+            headers(), json!({"path":"file.txt"})).await;
+        assert_eq!(denied["status"], 403, "{denied}");
+        let denied: serde_json::Value = serde_json::from_slice(&channel.body().await).unwrap();
+        assert_eq!(denied["error"]["code"], "local_open_unavailable");
         assert!(!std::path::PathBuf::from(std::env::var_os("EDITOR_RECORD").unwrap()).exists());
+        assert!(!std::path::PathBuf::from(std::env::var_os("OPEN_RECORD").unwrap()).exists());
         s.stop().await;
         return;
     }
@@ -121,7 +132,11 @@ async fn pc_fixture() {
         assert!(reason.contains(match scenario.as_str() { "missing" => "찾지 못", _ => "GUI" }), "{reason}");
         let (status, _) = s.post(&route, body).await;
         assert_eq!(status, StatusCode::FORBIDDEN);
+        let (status, error) = s.post(&format!("/api/v1/projects/{id}/open-file"), json!({"path":file})).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(error["error"]["code"], "local_open_unavailable");
         assert!(!std::path::PathBuf::from(std::env::var_os("EDITOR_RECORD").unwrap()).exists());
+        assert!(!std::path::PathBuf::from(std::env::var_os("OPEN_RECORD").unwrap()).exists());
         s.stop().await;
         return;
     }
@@ -140,6 +155,7 @@ async fn pc_fixture() {
     std::fs::write(&outside, "outside").unwrap();
     std::os::unix::fs::symlink(&outside, root.join("escape")).unwrap();
     std::os::unix::fs::symlink(s.dir.path(), root.join("escape-dir")).unwrap();
+    local_open(&s, id, &root, token).await;
     for bad in ["../outside", "escape", "escape-dir/outside", "/etc/passwd", ".", "missing", "a\\b", ""] {
         let (status, _) = s.post(&route, json!({"editor_id":"vscode","path":bad})).await;
         assert!(matches!(status, StatusCode::BAD_REQUEST | StatusCode::NOT_FOUND), "{bad}: {status}");
@@ -210,4 +226,56 @@ async fn pc_fixture() {
     assert_eq!(std::fs::read_to_string(record).unwrap(), expected);
     assert_eq!(std::fs::read_to_string(root.join(file)).unwrap(), "keep me");
     s.stop().await;
+}
+
+/// 서버 PC 브라우저의 기본 앱 열기: 문서 파일만 고정 실행기로 넘기고 원격·실행 파일·경계 밖은 거절한다.
+#[cfg(target_os = "linux")]
+async fn local_open(s: &TestServer, id: &str, root: &std::path::Path, token: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    let route = format!("/api/v1/projects/{id}/open-file");
+    let record = std::path::PathBuf::from(std::env::var_os("OPEN_RECORD").unwrap());
+    std::fs::create_dir(root.join("결과")).unwrap();
+    let doc = "결과/창업 보고서;$(x).hwpx";
+    std::fs::write(root.join(doc), "PK").unwrap();
+    std::fs::set_permissions(root.join(doc), std::fs::Permissions::from_mode(0o600)).unwrap();
+    std::fs::write(root.join("run.hwpx"), "#!/bin/sh\n").unwrap();
+    std::fs::set_permissions(root.join("run.hwpx"), std::fs::Permissions::from_mode(0o700)).unwrap();
+    std::fs::write(root.join("launch.desktop"), "[Desktop Entry]\n").unwrap();
+    std::fs::set_permissions(root.join("launch.desktop"), std::fs::Permissions::from_mode(0o600)).unwrap();
+    for (header, value) in [("x-forwarded-for", "127.0.0.1"), ("user-agent", "Android Mobile"), ("user-agent", "iPhone")] {
+        let response = s.client.post(format!("{}{route}", s.base)).bearer_auth(token)
+            .header(header, value).header("idempotency-key", s.key()).json(&json!({"path":doc})).send().await.unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert_eq!(response.json::<serde_json::Value>().await.unwrap()["error"]["code"], "local_open_unavailable");
+    }
+    for bad in ["run.hwpx", "launch.desktop"] {
+        let (status, error) = s.post(&route, json!({"path":bad})).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{bad}");
+        assert_eq!(error["error"]["code"], "local_open_unavailable", "{bad}");
+    }
+    for bad in ["../outside", "escape", "escape-dir/outside", "/etc/passwd", "결과", "missing.hwpx", ""] {
+        let (status, _) = s.post(&route, json!({"path":bad})).await;
+        assert!(matches!(status, StatusCode::BAD_REQUEST | StatusCode::NOT_FOUND), "{bad}: {status}");
+    }
+    let (status, _) = s.post(&route, json!({"path":doc,"opener":"/bin/sh"})).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(!record.exists(), "거절된 요청은 실행하지 않는다");
+    let key = s.key();
+    let response = s.raw(Method::POST, &route, Some(json!({"path":doc})), Some(&key), None).await;
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+    assert_eq!(response.json::<serde_json::Value>().await.unwrap(), json!({"launched":true}));
+    let expected = format!("1\n{}\n{}\n", std::fs::canonicalize(root.join(doc)).unwrap().display(), root.display());
+    tokio::time::timeout(std::time::Duration::from_secs(3), async {
+        loop {
+            if std::fs::read_to_string(&record).is_ok_and(|value| value == expected) { break; }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    }).await.unwrap();
+    let replay = s.raw(Method::POST, &route, Some(json!({"path":doc})), Some(&key), None).await;
+    assert_eq!(replay.status(), StatusCode::ACCEPTED);
+    assert_eq!(replay.headers()["idempotent-replayed"], "true");
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert_eq!(std::fs::read_to_string(&record).unwrap(), expected, "재전송은 다시 실행하지 않는다");
+    let (_, health) = s.get("/api/v1/health").await;
+    assert!(health["capabilities"].as_array().unwrap().iter().any(|v| v == "local_file_open_v1"));
 }

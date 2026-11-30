@@ -176,13 +176,22 @@ export function parseMarkdown(src: string): Block[] {
 /// 인라인 코드가 프로젝트 파일 참조(`src/app.ts`, `src/app.ts:42`, `src/app.ts:42:7`)인가(UI-011).
 /// 상대 경로만 받는다: 절대 경로·URL·`..`·공백은 링크로 만들지 않는다(서버도 프로젝트 경계를 다시 검사한다).
 export function fileRef(code: string): { path: string; line?: number } | null {
-    const m = code.trim().match(/^((?:[\w.@-]+\/)*[\w@-][\w.@-]*\.(?=[A-Za-z0-9]{0,9}[A-Za-z])[A-Za-z0-9]{1,10})(?::(\d+)(?::\d+)?)?$/);
+    const m = code.trim().match(/^((?:[\p{L}\p{M}\p{N}_.@-]+\/)*[\p{L}\p{N}_@-][\p{L}\p{M}\p{N}_.@-]*\.(?=[A-Za-z0-9]{0,9}[A-Za-z])[A-Za-z0-9]{1,10})(?::(\d+)(?::\d+)?)?$/u);
     if (!m) return null;
     const path = m[1]!;
     if (path.split("/").some((p) => p === ".." || p === ".")) return null;
     // 파일명만으로는 어느 폴더를 가리키는지 알 수 없다. 명시한 Markdown 링크는 fileLink에서 처리한다.
     if (!m[2] && !path.includes("/")) return null;
     return m[2] ? { path, line: Number(m[2]) } : { path };
+}
+
+/// 인라인 코드의 파일 참조. 절대 경로는 표시 중인 프로젝트 루트 안의 확장자 있는 파일만 받는다.
+export function codeFileRef(code: string, rootPath?: string): { path: string; line?: number } | null {
+    const value = code.trim();
+    if (!value.startsWith("/")) return fileRef(value);
+    if (rootPath === undefined || /\s/.test(value)) return null;
+    const ref = fileLink(value, rootPath);
+    return ref && /[^/]\.(?=[A-Za-z0-9]{0,9}[A-Za-z])[A-Za-z0-9]{1,10}$/.test(ref.path) ? ref : null;
 }
 
 // 이미지도 기존 프로젝트 파일 경계를 사용한다. URL·data:·상위 경로는 파일 API로 보내지 않는다.

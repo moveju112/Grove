@@ -585,8 +585,8 @@ impl CliStream {
                 self.activity(id, json!({"kind":"tool","name":c["name"],"input":summarize(&c["input"]),"status":"running"}));
             }
             if e["type"] == "message_start" {
+                // 새 조각은 글이 실제로 올 때 만든다. 도구만 부르는 메시지가 직전 설명을 답변과 진행 설명 사이에서 오가게 하지 않는다.
                 self.claude_partial = Some(ClaudePartial::start(&self.output));
-                self.output.response_parts.push(String::new());
             }
             let text = if e["type"] == "content_block_delta" { e["delta"]["text"].as_str() }
                 else if e["type"] == "content_block_start" { e["content_block"]["text"].as_str() } else { None }
@@ -1660,6 +1660,30 @@ EVENTS"#);
         }
         state.apply("claude_code", &json!({"type":"result","result":"원인을 찾았어."})).unwrap();
         assert_eq!(state.output.response_parts, parts);
+    }
+
+    #[test]
+    fn claude_tool_only_message_keeps_previous_part_last() {
+        let mut state = CliStream::default();
+        let mut lasts = Vec::new();
+        for event in [
+            json!({"type":"stream_event","event":{"type":"message_start","message":{"id":"a"}}}),
+            json!({"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"토큰을 찾았어."}}}),
+            json!({"type":"assistant","message":{"id":"a","content":[{"type":"text","text":"토큰을 찾았어."},{"type":"tool_use","id":"t1","name":"Bash","input":{}}]}}),
+            json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1"}]}}),
+            json!({"type":"stream_event","event":{"type":"message_start","message":{"id":"b"}}}),
+            json!({"type":"assistant","message":{"id":"b","content":[{"type":"thinking","thinking":"추론"}]}}),
+            json!({"type":"assistant","message":{"id":"b","content":[{"type":"tool_use","id":"t2","name":"Bash","input":{}}]}}),
+            json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t2"}]}}),
+            json!({"type":"stream_event","event":{"type":"message_start","message":{"id":"c"}}}),
+            json!({"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"다음 설명"}}}),
+        ] {
+            state.apply("claude_code", &event).unwrap();
+            let last = state.output.response_parts.last().cloned().unwrap_or_default();
+            if lasts.last() != Some(&last) { lasts.push(last); }
+        }
+        assert_eq!(lasts, ["", "토큰을 찾았어.", "다음 설명"], "새 글이 오기 전까지 직전 설명을 마지막 조각으로 유지한다");
+        assert_eq!(state.output.response_parts, ["토큰을 찾았어.", "다음 설명"]);
     }
 
     #[test]

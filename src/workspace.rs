@@ -53,7 +53,7 @@ pub struct RecentItem {
 
 const RCOLS: &str = "r.id, r.kind, r.project_id, p.name, r.resource_id, r.title, r.last_access_at, r.pinned, r.hidden, r.view_state, r.revision, \
     p.archived_at, p.root_path, s.id, s.archived_at, s.last_message_seq, \
-    (SELECT CASE WHEN t.status = 'awaiting_approval' \
+    (SELECT CASE WHEN t.status IN ('running','awaiting_approval') \
         AND EXISTS (SELECT 1 FROM tool_calls q WHERE q.session_id = s.id AND q.turn_id = t.id AND q.status = 'awaiting_input') \
         AND NOT EXISTS (SELECT 1 FROM tool_calls a WHERE a.session_id = s.id AND a.turn_id = t.id AND a.status = 'pending_approval') \
         THEN 'awaiting_input' ELSE t.status END \

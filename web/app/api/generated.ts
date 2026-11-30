@@ -88,7 +88,8 @@ export type SessionRecent = { id: string, revision: number, pinned: boolean, };
 
 export type Session = { id: string, project_id: string, title: string, created_at: string, updated_at: string, revision: number, archived_at: string | null, parent_session_id: string | null, fork_message_seq: number | null, fork_inherits_context: boolean, workflow_id: string | null, last_message_seq: number,
 /**
- * 진행 중 턴 상태(없으면 null). 질문 답만 기다리면 awaiting_input(턴 자체 상태는 awaiting_approval, RUN-014).
+ * 진행 중 턴 상태(없으면 null). 질문 답만 기다리면 awaiting_input(RUN-014). 턴 자체 상태는 내장 실행이면 awaiting_approval,
+ * CLI 턴 MCP의 ask_user면 CLI가 계속 실행 중이라 running이다.
  */
 active_turn: string | null, pending_approvals: number, unreviewed_unknown: number,
 /**

@@ -1,4 +1,4 @@
-//! PC에서만 제공하는 외부 편집기. 클라이언트는 고정 ID와 프로젝트 상대 경로만 지정한다.
+//! PC에서만 제공하는 외부 편집기와 기본 앱 열기. 클라이언트는 고정 ID와 프로젝트 상대 경로만 지정한다.
 
 use crate::{App, auth::Principal, error::{ApiError, ApiResult}, files::{io_err, resolve_api}, idem, project_fs::ProjectFs};
 use axum::{Json, extract::{ConnectInfo, Path, State}, http::{HeaderMap, StatusCode}, response::{IntoResponse, Response}};
@@ -190,8 +190,13 @@ fn file_path(root: &FsPath, rel: &str) -> ApiResult<PathBuf> {
 
 fn launch(editor: &Editor, root: &FsPath, rel: &str) -> ApiResult<()> {
     let path = file_path(root, rel)?;
-    let mut command = Command::new(&editor.executable);
-    command.arg(&path).current_dir(root).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    spawn_detached(&editor.executable, &path, root,
+        || ApiError::conflict("editor_launch_failed", "편집기를 실행하지 못했습니다. 설치와 실행 권한을 확인하세요."))
+}
+
+fn spawn_detached(executable: &FsPath, path: &FsPath, root: &FsPath, failed: impl FnOnce() -> ApiError) -> ApiResult<()> {
+    let mut command = Command::new(executable);
+    command.arg(path).current_dir(root).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
@@ -203,7 +208,7 @@ fn launch(editor: &Editor, root: &FsPath, rel: &str) -> ApiResult<()> {
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x00000008 | 0x00000200); // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
     }
-    let mut child = command.spawn().map_err(|_| ApiError::conflict("editor_launch_failed", "편집기를 실행하지 못했습니다. 설치와 실행 권한을 확인하세요."))?;
+    let mut child = command.spawn().map_err(|_| failed())?;
     // HTTP 요청은 종료를 기다리지 않는다. Unix zombie는 백그라운드에서 회수한다.
     std::thread::spawn(move || { let _ = child.wait(); });
     Ok(())
@@ -226,15 +231,25 @@ pub async fn open(
     if let Some(response) = idem::replay(&app, &p, &headers, &hash).await? { return Ok(response); }
     file_path(&root, &body.path)?;
     let unknown = ApiError::conflict("result_unknown", "편집기 실행 결과를 확인하지 못했습니다. 서버 PC에서 확인하세요.");
+    accept_launch(&app, p, &headers, hash, id, root, unknown, "프로젝트 경로가 변경되어 편집기를 열지 않았습니다",
+        move |root| launch(&editor, root, &body.path)).await
+}
+
+/// 부작용 전에 결과 불명 응답을 접수하고, 프로젝트 경로를 다시 확인한 transaction 안에서 실행 결과를 기록한다.
+#[allow(clippy::too_many_arguments)]
+async fn accept_launch(
+    app: &App, p: Principal, headers: &HeaderMap, hash: String, id: String, root: PathBuf, unknown: ApiError,
+    changed: &'static str, launch: impl FnOnce(&FsPath) -> ApiResult<()> + Send + 'static,
+) -> ApiResult<Response> {
     let pending = unknown.body();
-    idem::run(&app, &p, &headers, &hash, move |_, _| Ok((StatusCode::CONFLICT, pending))).await?;
-    let (owner, key) = (p.root_id, idem::key_from(&headers)?);
+    idem::run(app, &p, headers, &hash, move |_, _| Ok((StatusCode::CONFLICT, pending))).await?;
+    let (owner, key) = (p.root_id, idem::key_from(headers)?);
     let result = app.db.call(move |c| {
         let tx = c.transaction()?;
         if crate::projects::active_root(&tx, &id)? != root {
-            return Err(ApiError::conflict("project_changed", "프로젝트 경로가 변경되어 편집기를 열지 않았습니다"));
+            return Err(ApiError::conflict("project_changed", changed));
         }
-        let (status, result) = match launch(&editor, &root, &body.path) {
+        let (status, result) = match launch(&root) {
             Ok(()) => (StatusCode::ACCEPTED, json!({"launched":true})),
             Err(e) => (e.status, e.body()),
         };
@@ -246,4 +261,75 @@ pub async fn open(
         Ok((status, body)) => Ok((status, Json(body)).into_response()),
         Err(_) => Err(unknown),
     }
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct OpenFileBody {
+    pub path: String,
+}
+
+/// OS 기본 앱 실행기. 사용자 파일을 shell에 넘기지 않도록 실행기 경로를 직접 지정한다.
+fn opener() -> Option<PathBuf> {
+    #[cfg(target_os = "macos")]
+    let found = Some(PathBuf::from("/usr/bin/open"));
+    #[cfg(windows)]
+    let found = std::env::var_os("SystemRoot").map(PathBuf::from).filter(|p| p.is_absolute()).map(|p| p.join("explorer.exe"));
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let found = std::env::var_os("PATH").and_then(|p| std::env::split_paths(&p)
+        .filter(|p| p.is_absolute()).map(|p| p.join("xdg-open")).find(|p| executable(p)));
+    found.filter(|p| p.is_file()).and_then(|p| std::fs::canonicalize(p).ok())
+}
+
+/// 기본 앱으로 넘기면 프로그램으로 실행되는 파일. 문서·이미지처럼 여는 파일만 넘긴다.
+const RUNNABLE: &[&str] = &[
+    "desktop", "sh", "bash", "zsh", "fish", "csh", "ksh", "run", "bin", "appimage", "py", "pyw", "pl", "rb", "php",
+    "command", "tool", "app", "pkg", "dmg", "terminal", "workflow", "scpt", "applescript",
+    "exe", "com", "bat", "cmd", "msi", "msp", "msix", "appx", "ps1", "psm1", "vbs", "vbe", "js", "jse", "mjs", "wsf", "wsh", "hta",
+    "scr", "pif", "lnk", "url", "cpl", "reg", "inf", "scf", "jar", "application", "appref-ms", "deb", "rpm", "snap", "flatpakref",
+];
+
+fn runnable(path: &FsPath) -> bool {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    if RUNNABLE.contains(&ext.as_str()) { return true; }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if path.metadata().map_or(true, |m| m.permissions().mode() & 0o111 != 0) { return true; }
+    }
+    false
+}
+
+fn local_open_unavailable(message: &str) -> ApiError {
+    ApiError::new(StatusCode::FORBIDDEN, "local_open_unavailable", message)
+}
+
+/// 서버 PC의 로컬 브라우저에서 누른 프로젝트 파일을 OS 기본 앱으로 연다. 그 밖의 기기는 `local_open_unavailable`을 받고 내려받는다.
+pub async fn open_file(
+    State(app): State<App>, p: Principal, peer: Result<ConnectInfo<SocketAddr>, axum::extract::rejection::ExtensionRejection>,
+    headers: HeaderMap, Path(id): Path<String>, Json(body): Json<OpenFileBody>,
+) -> ApiResult<Response> {
+    let hash = idem::body_hash("local_file.open", &json!({"project_id":id,"request":body}));
+    let _resource = app.project_resources.ui_read(&app, &id, &p).await?;
+    if !local_request(&app, peer.ok().map(|p| p.0), &headers) {
+        return Err(local_open_unavailable("서버 PC의 로컬 브라우저에서만 바로 열 수 있습니다."));
+    }
+    if !has_gui() {
+        return Err(local_open_unavailable("서버 사용자에게 GUI 세션이 없어 바로 열 수 없습니다."));
+    }
+    let opener = opener().ok_or_else(|| local_open_unavailable("기본 앱 실행기를 찾지 못했습니다."))?;
+    let pid = id.clone();
+    let root = app.db.call(move |c| crate::projects::active_root(c, &pid)).await?;
+    if let Some(response) = idem::replay(&app, &p, &headers, &hash).await? { return Ok(response); }
+    let check = |root: &FsPath, rel: &str| -> ApiResult<PathBuf> {
+        let path = file_path(root, rel)?;
+        if runnable(&path) { return Err(local_open_unavailable("실행 파일은 서버 PC에서 바로 열지 않습니다.")); }
+        Ok(path)
+    };
+    check(&root, &body.path)?;
+    let unknown = ApiError::conflict("result_unknown", "파일 열기 결과를 확인하지 못했습니다. 서버 PC에서 확인하세요.");
+    accept_launch(&app, p, &headers, hash, id, root, unknown, "프로젝트 경로가 변경되어 파일을 열지 않았습니다", move |root| {
+        let path = check(root, &body.path)?;
+        spawn_detached(&opener, &path, root, || ApiError::conflict("open_failed", "기본 앱을 실행하지 못했습니다. 서버 PC의 파일 연결을 확인하세요."))
+    }).await
 }

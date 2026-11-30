@@ -14,9 +14,9 @@ import { LoadingBar } from "../LoadingScreen";
 import { CreationDialog } from "../create/CreationDialog";
 import { FileChangePreview } from "./FileChangePreview";
 
-type Props = { projectId: string; path: string; onOpen: () => void; onClose: () => void; renderMarkdown: (text: string) => ReactNode };
+type Props = { projectId: string; path: string; notice?: string | null; onOpen: () => void; onClose: () => void; renderMarkdown: (text: string) => ReactNode };
 
-export function FilePreviewDialog({ projectId, path, onOpen, onClose, renderMarkdown }: Props) {
+export function FilePreviewDialog({ projectId, path, notice, onOpen, onClose, renderMarkdown }: Props) {
     const [tab, setTab] = useState("body");
     const panelId = useId();
     const base = `/projects/${projectId}`;
@@ -60,6 +60,7 @@ export function FilePreviewDialog({ projectId, path, onOpen, onClose, renderMark
         </TabList>}
         <Stack id={panelId} role={entry ? "tabpanel" : undefined} aria-label={showChanges ? "변경점" : "본문"}
             gap={3} padding={4} xstyle={[contentStyles.previewBody, !!content?.text && contentStyles.previewDocument]}>
+            {notice && <Text role="alert" color="error">{notice}</Text>}
             {showChanges ? <FileChangePreview projectId={projectId} path={entry.path} untracked={entry.kind === "untracked"}
                 fingerprint={status.data?.fingerprint} content={content} /> : body}
             {!!status.error && <Text type="supporting" color="error" role="alert">변경점을 확인하지 못했어요.</Text>}

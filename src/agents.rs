@@ -51,7 +51,7 @@ pub struct AgentRun {
 
 const COLS: &str = "id, parent_session_id, parent_turn_id, parent_call_id, child_session_id, agent_id, profile_id, tools_enabled, depth, status, \
                     last_turn_id, delivered_turn_id, result, error, created_at, updated_at, ended_at, \
-                    (SELECT CASE WHEN t.status = 'awaiting_approval' \
+                    (SELECT CASE WHEN t.status IN ('running','awaiting_approval') \
                         AND EXISTS (SELECT 1 FROM tool_calls q WHERE q.turn_id = t.id AND q.status = 'awaiting_input') \
                         AND NOT EXISTS (SELECT 1 FROM tool_calls a WHERE a.turn_id = t.id AND a.status = 'pending_approval') \
                         THEN 'awaiting_input' ELSE t.status END FROM turns t WHERE t.id = agent_runs.last_turn_id)";

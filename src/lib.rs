@@ -117,6 +117,7 @@ pub const CAPABILITIES: &[&str] = &[
     "diagnostics_bundle_v1",
     "file_changes_v1",
     "external_editor_v1",
+    "local_file_open_v1",
     "trash_v1",
     "attachments_v1",
     "attachment_previews_v1",
@@ -252,6 +253,7 @@ pub fn router(app: App) -> Router {
         .route("/fs/dirs", get(projects::browse_dirs))
         .route("/external-editors", get(external_editor::list))
         .route("/projects/{id}/external-editor", post(external_editor::open))
+        .route("/projects/{id}/open-file", post(external_editor::open_file))
         .route("/fs/suggest", get(repos::suggest))
         .route("/github/repos", get(repos::search))
         .route("/projects/clone", post(repos::clone))
