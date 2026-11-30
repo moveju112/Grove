@@ -87,6 +87,8 @@ export const workspaceStyles = stylex.create({
             animationIterationCount: "infinite",
         },
     },
+    // 화면이 다시 보일 때 모든 줄이 한꺼번에 재시작하므로, 행마다 주기와 시작 위치를 달리해 줄들이 맞춰 움직이지 않게 한다.
+    recentRunningPhase: (duration: string, delay: string) => ({ "::after": { animationDuration: duration, animationDelay: delay } }),
     recentGroup: {
         position: "relative",
         backgroundColor: "transparent",

@@ -75,6 +75,13 @@ test("390px: 실행 중은 행 아래 진행 줄로 표시하고 보이지 않�
             return { color: s.backgroundColor, height: s.height, moving: s.animationName !== "none" };
         });
         await expect.poll(line).toEqual({ color: splitLine, height: "2px", moving: true });
+        // 행마다 주기와 시작 위치가 달라 여러 실행 줄이 함께 맞춰 움직이지 않는다.
+        const phase = await row.evaluate((node) => {
+            const s = getComputedStyle(node, "::after");
+            return { duration: s.animationDuration, delay: s.animationDelay };
+        });
+        expect(phase.duration).toMatch(/^(1\.[5-9]|2|2\.1)s$/);
+        expect(phase.delay).toMatch(/^-\d/);
         await expect(time.locator("svg")).toHaveCount(0);
         await expect(button).toHaveAccessibleDescription("실행 중");
         await expect(label).toHaveCSS("font-weight", "600");

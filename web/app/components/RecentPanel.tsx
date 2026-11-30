@@ -25,6 +25,16 @@ import { Icon } from "./icons";
 import { Button } from "../design/Button";
 import { workspaceStyles } from "./workspace.stylex";
 
+/// 항목 id로 정해지는 실행 줄의 주기(1.5–2.1초)와 시작 위치. 다시 그려도 같은 행은 같은 값을 받는다.
+function runningPhase(id: string): [string, string] {
+    let hash = 0;
+    for (const char of id) hash = (Math.imul(hash, 31) + char.charCodeAt(0)) >>> 0;
+    hash = Math.imul(hash ^ (hash >>> 16), 0x45d9f3b) >>> 0;
+    hash = (hash ^ (hash >>> 16)) >>> 0;
+    const duration = 1500 + (hash % 7) * 100;
+    return [`${duration}ms`, `-${(hash >>> 3) % duration}ms`];
+}
+
 const STATUS: Record<string, string> = {
     queued: "실행 대기",
     awaiting_approval: "승인 대기",
@@ -182,7 +192,8 @@ export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS,
         const question = it.kind === "session" && it.status === "awaiting_input";
         return (
                     <GroveListItem key={it.id} xstyle={[presentation === "sidebar" && workspaceStyles.recentRow, workspaceStyles.recentState,
-                        running && workspaceStyles.recentRunning, running && runningMotion && workspaceStyles.recentRunningMotion]}
+                        running && workspaceStyles.recentRunning, running && runningMotion && workspaceStyles.recentRunningMotion,
+                        running && runningMotion && workspaceStyles.recentRunningPhase(...runningPhase(it.id))]}
                         data-testid={presentation === "home" ? "home-recent-item" : "recent-item"}
                         data-recent-state={running ? "running" : question ? "question" : completed ? "completed" : undefined}
                         data-session={it.kind === "session" ? it.resource_id : undefined} label={
