@@ -106,7 +106,7 @@ def up(a):
     try:
         # Pages처럼 정적 웹을 별도로 제공한다. 데몬의 self-only CSP는 완화하지 않는다.
         state["pids"]["pages"] = spawn(
-            [sys.executable, "-m", "http.server", str(pages_port), "--bind", "127.0.0.1", "--directory", web],
+            [sys.executable, os.path.abspath(__file__), "pages", "--port", str(pages_port), "--directory", web],
             os.path.join(work, "pages.log"))
         state["pids"]["relay"] = spawn(["node", "fixture.mjs"], os.path.join(work, "relay.log"),
                                        {"PAGES_ORIGIN": origin, "FIXTURE_DETACHED": "1"}, cwd=RELAY)
@@ -150,6 +150,28 @@ def up(a):
             os.unlink(a.state)
         raise
     print(json.dumps(state, ensure_ascii=False, indent=2))
+
+
+def pages(a):
+    """Pages처럼 정적 웹을 제공한다. 산출물 _headers의 전체 경로(/*) 규칙을 응답에 붙여 공개 화면과 같은 CSP로 시험한다."""
+    import functools
+    import http.server
+    headers, everywhere = [], False
+    with open(os.path.join(a.directory, "_headers")) as f:
+        for line in f.read().splitlines():
+            if line and not line[0].isspace():
+                everywhere = line.strip() == "/*"
+            elif everywhere and ":" in line:
+                name, value = line.split(":", 1)
+                headers.append((name.strip(), value.strip()))
+
+    class Handler(http.server.SimpleHTTPRequestHandler):
+        def end_headers(self):
+            for name, value in headers:
+                self.send_header(name, value)
+            super().end_headers()
+
+    http.server.ThreadingHTTPServer(("127.0.0.1", a.port), functools.partial(Handler, directory=a.directory)).serve_forever()
 
 
 def down_state(state):
@@ -215,6 +237,10 @@ def main():
     p.add_argument("--cut", action="store_true")
     p.add_argument("--blackhole", choices=["on", "off"])
     p.set_defaults(func=net)
+    p = sub.add_parser("pages")  # up이 띄우는 정적 서버
+    p.add_argument("--port", type=int, required=True)
+    p.add_argument("--directory", required=True)
+    p.set_defaults(func=pages)
     a = ap.parse_args()
     a.func(a)
 

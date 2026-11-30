@@ -130,8 +130,9 @@ async fn connect(settings: &Settings, path: &str) -> Result<tokio_tungstenite::W
     let mut request = format!("{}{path}", settings.base).into_client_request()?;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs();
     request.headers_mut().insert("Grove-Relay-Auth", settings.signature(&path, now).parse()?);
-    let config = WebSocketConfig::default().max_message_size(Some(crate::e2ee::MAX_FRAME))
-        .max_frame_size(Some(crate::e2ee::MAX_FRAME));
+    // 릴레이에서 받는 것은 제어 신호와 브라우저가 보낸 frame이다. 인증 전에 받아 두는 크기를 데몬 입구와 같게 둔다.
+    let config = WebSocketConfig::default().max_message_size(Some(crate::e2ee::MAX_REQUEST_FRAME))
+        .max_frame_size(Some(crate::e2ee::MAX_REQUEST_FRAME));
     Ok(tokio::time::timeout(Duration::from_secs(10), connect_async_with_config(request, Some(config), true)).await??.0)
 }
 

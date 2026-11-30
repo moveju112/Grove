@@ -11,7 +11,7 @@ use axum::response::{IntoResponse, Response};
 use futures_util::{Sink, SinkExt, StreamExt};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc};
 use tower::ServiceExt;
-use super::{CHUNK, Cipher, Failure, IO_WAIT, MAX_BODY, Operation, headers_frame, http_request, invalid};
+use super::{CHUNK, Cipher, Failure, Guest, IO_WAIT, MAX_BODY, Operation, headers_frame, http_request, invalid};
 use crate::App;
 
 // 브라우저 → 서버
@@ -57,7 +57,7 @@ where S: Sink<Message> + Unpin, S::Error: std::error::Error + Send + Sync + 'sta
     Ok(())
 }
 
-pub(super) async fn serve(app: &App, host: &str, ws: &mut WebSocket, mut rx: Cipher, mut tx: Cipher) -> Result<(), Failure> {
+pub(super) async fn serve(app: &App, host: &str, ws: &mut WebSocket, mut rx: Cipher, mut tx: Cipher, guest: &Guest) -> Result<(), Failure> {
     let (mut sink, mut stream) = (&mut *ws).split();
     // stream task가 만든 평문 frame. 암호화·전송은 이 loop에서만 해 nonce 순서를 지킨다.
     let (out, mut outgoing) = mpsc::channel::<Vec<u8>>(256);
@@ -114,6 +114,7 @@ pub(super) async fn serve(app: &App, host: &str, ws: &mut WebSocket, mut rx: Cip
                             tokio::spawn(async move { respond_response(error.into_response(), id, out, acks).await; });
                             continue;
                         }
+                        guest.admit();
                         let permits = slots.clone().try_acquire_owned().ok()
                             .zip(app.e2ee.request_slots.clone().try_acquire_owned().ok())
                             .zip(app.e2ee.upload_slots.clone().try_acquire_owned().ok());
@@ -161,6 +162,7 @@ pub(super) async fn serve(app: &App, host: &str, ws: &mut WebSocket, mut rx: Cip
                             write(&mut sink, &mut tx, &frame(FAIL, id, &[])).await?;
                             continue;
                         };
+                        guest.observe(app, request.headers()).await;
                         let permits = slots.clone().try_acquire_owned().ok()
                             .zip(app.e2ee.request_slots.clone().try_acquire_owned().ok());
                         let Some(permits) = permits else {

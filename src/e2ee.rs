@@ -27,6 +27,11 @@ mod mux;
 const LABEL: &[u8] = b"grove-e2ee-v1";
 // 개별 frame은 릴레이 상한 안에 두고, 큰 요청 본문은 mux에서 조각으로 받는다.
 pub(crate) const MAX_FRAME: usize = 32 * 1024 * 1024;
+// 브라우저가 보내는 frame은 1MiB 본문 조각과 base64로 싼 1MiB 이하 요청뿐이다.
+// 인증 전에 통째로 받아 두는 크기라 응답 방향 상한보다 작게 둔다.
+pub(crate) const MAX_REQUEST_FRAME: usize = 4 * 1024 * 1024;
+/// 인증된 요청을 아직 보내지 않은 연결의 상한. 넘으면 가장 오래된 연결부터 닫는다.
+const GUESTS: usize = 16;
 pub(crate) const MAX_BODY: usize = 48 * 1024 * 1024;
 const CHUNK: usize = 48 * 1024;
 const HANDSHAKE: Duration = Duration::from_secs(10);
@@ -39,7 +44,51 @@ pub struct Transport {
     slots: Arc<Semaphore>,
     request_slots: Arc<Semaphore>,
     upload_slots: Arc<Semaphore>,
+    guests: Arc<Guests>,
     bridge_secret: String,
+}
+
+/// 인증된 요청을 아직 보내지 않은 연결 목록(오래된 순).
+/// 주소만 아는 쪽이 PING만 보내며 연결 자리를 붙잡아 등록 기기의 접속을 막지 못하게 한다.
+#[derive(Default)]
+struct Guests(std::sync::Mutex<std::collections::VecDeque<Arc<tokio::sync::Notify>>>);
+
+impl Guests {
+    fn enter(self: &Arc<Self>) -> Guest {
+        let closed = Arc::new(tokio::sync::Notify::new());
+        let mut list = self.0.lock().expect("e2ee guests");
+        list.push_back(closed.clone());
+        while list.len() > GUESTS {
+            // 기다리는 쪽이 아직 없어도 permit이 남아 다음 대기에서 바로 닫힌다.
+            if let Some(oldest) = list.pop_front() { oldest.notify_one(); }
+        }
+        Guest { list: self.clone(), closed, admitted: std::sync::atomic::AtomicBool::new(false) }
+    }
+}
+
+/// 연결 하나의 인증 전 상태. 인증된 요청을 확인하면 상한에서 빠지고, 연결이 끝나면 목록에서 지운다.
+pub(crate) struct Guest {
+    list: Arc<Guests>,
+    closed: Arc<tokio::sync::Notify>,
+    admitted: std::sync::atomic::AtomicBool,
+}
+
+impl Guest {
+    pub(crate) fn admit(&self) {
+        self.admitted.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.list.0.lock().expect("e2ee guests").retain(|guest| !Arc::ptr_eq(guest, &self.closed));
+    }
+    /// 요청의 자격이 유효하면 상한에서 뺀다. 이미 뺀 연결은 다시 확인하지 않는다.
+    pub(crate) async fn observe(&self, app: &App, headers: &HeaderMap) {
+        if !self.admitted.load(std::sync::atomic::Ordering::Relaxed) && crate::auth::authenticate(app, headers).await.is_ok() {
+            self.admit();
+        }
+    }
+    async fn evicted(&self) { self.closed.notified().await }
+}
+
+impl Drop for Guest {
+    fn drop(&mut self) { self.admit(); }
 }
 
 impl Transport {
@@ -69,7 +118,7 @@ impl Transport {
         let bytes: [u8; 32] = bytes.try_into().map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, "E2EE identity key length"))?;
         let identity = SigningKey::from_bytes(&bytes);
         let relay = crate::relay::Settings::load(dir, &identity, managed)?;
-        Ok(Self { identity, relay, slots: Arc::new(Semaphore::new(128)), request_slots: Arc::new(Semaphore::new(128)), upload_slots: Arc::new(Semaphore::new(4)), bridge_secret: crate::util::random_secret(32) })
+        Ok(Self { identity, relay, slots: Arc::new(Semaphore::new(128)), request_slots: Arc::new(Semaphore::new(128)), upload_slots: Arc::new(Semaphore::new(4)), guests: Arc::default(), bridge_secret: crate::util::random_secret(32) })
     }
 
     pub fn public_key(&self) -> String { B64.encode(self.identity.verifying_key().as_bytes()) }
@@ -136,12 +185,14 @@ pub async fn upgrade(State(app): State<App>, headers: HeaderMap, ws: WebSocketUp
     let permit = app.e2ee.slots.clone().try_acquire_owned()
         .map_err(|_| ApiError::new(StatusCode::TOO_MANY_REQUESTS, "e2ee_busy", "연결이 많습니다. 잠시 뒤 다시 시도하세요."))?;
     let host = host.to_string();
-    Ok(ws.max_message_size(MAX_FRAME).max_frame_size(MAX_FRAME).on_upgrade(move |mut ws| async move {
+    Ok(ws.max_message_size(MAX_REQUEST_FRAME).max_frame_size(MAX_REQUEST_FRAME).on_upgrade(move |mut ws| async move {
         let _permit = permit;
+        let guest = app.e2ee.guests.enter();
         let mut shutdown = app.shutdown_rx.clone();
         tokio::select! {
-            _ = serve(&app, &host, &mut ws) => {},
+            _ = serve(&app, &host, &mut ws, &guest) => {},
             _ = shutdown.wait_for(|v| *v) => {},
+            _ = guest.evicted() => {},
         }
         let _ = ws.close().await;
     }))
@@ -296,7 +347,7 @@ fn headers_frame(parts: &axum::http::response::Parts) -> Vec<u8> {
     json!({ "type": "headers", "status": parts.status.as_u16(), "headers": headers }).to_string().into_bytes()
 }
 
-async fn serve(app: &App, host: &str, ws: &mut WebSocket) -> Result<(), Failure> {
+async fn serve(app: &App, host: &str, ws: &mut WebSocket, guest: &Guest) -> Result<(), Failure> {
     let began = std::time::Instant::now();
     let connection_id = crate::util::new_id();
     let (rx, tx, version) = match tokio::time::timeout(HANDSHAKE, handshake(app, ws)).await {
@@ -308,19 +359,20 @@ async fn serve(app: &App, host: &str, ws: &mut WebSocket) -> Result<(), Failure>
         }
     };
     tracing::debug!(%connection_id, version, elapsed_ms = began.elapsed().as_millis() as u64, "암호화 연결 준비");
-    let result = serve_verified(app, host, ws, rx, tx, version).await;
+    let result = serve_verified(app, host, ws, rx, tx, version, guest).await;
     let outcome = if result.is_ok() { "closed" } else { "interrupted" };
     tracing::debug!(%connection_id, version, outcome, elapsed_ms = began.elapsed().as_millis() as u64, "암호화 연결 종료");
     result
 }
 
-async fn serve_verified(app: &App, host: &str, ws: &mut WebSocket, mut rx: Cipher, mut tx: Cipher, version: u8) -> Result<(), Failure> {
-    if version == 2 { return mux::serve(app, host, ws, rx, tx).await; }
+async fn serve_verified(app: &App, host: &str, ws: &mut WebSocket, mut rx: Cipher, mut tx: Cipher, version: u8, guest: &Guest) -> Result<(), Failure> {
+    if version == 2 { return mux::serve(app, host, ws, rx, tx, guest).await; }
     let plain = tokio::time::timeout(HANDSHAKE, receive(ws, &mut rx)).await??;
     let op: Operation = serde_json::from_slice(&plain)?;
     if !valid_path(&op.path) { return Err(invalid()); }
-    if op.kind == "ws" { return terminal(app, host, ws, &mut rx, &mut tx, op).await; }
+    if op.kind == "ws" { return terminal(app, host, ws, &mut rx, &mut tx, op, guest).await; }
     let req = http_request(host, op)?;
+    guest.observe(app, req.headers()).await;
     // 로그인 시 IP를 위조하지 않는다. 원격 E2EE 로그인은 하나의 잠금 bucket을 공유한다.
     let response = crate::router(app.clone()).oneshot(req).await?;
     let (parts, body) = response.into_parts();
@@ -338,7 +390,7 @@ async fn serve_verified(app: &App, host: &str, ws: &mut WebSocket, mut rx: Ciphe
     Ok(())
 }
 
-async fn terminal(app: &App, host: &str, ws: &mut WebSocket, rx: &mut Cipher, tx: &mut Cipher, op: Operation) -> Result<(), Failure> {
+async fn terminal(app: &App, host: &str, ws: &mut WebSocket, rx: &mut Cipher, tx: &mut Cipher, op: Operation, guest: &Guest) -> Result<(), Failure> {
     // 임의 URL·SSRF를 허용하지 않는다. 동일 데몬의 기존 일회용 티켓 handler만 호출한다.
     let uri: axum::http::Uri = op.path.parse()?;
     let path = uri.path();
@@ -350,6 +402,8 @@ async fn terminal(app: &App, host: &str, ws: &mut WebSocket, rx: &mut Cipher, tx
     req.headers_mut().insert("x-grove-e2ee-bridge", HeaderValue::from_str(&app.e2ee.bridge_secret)?);
     // 키 입력 한 글자짜리 frame이 Nagle 지연에 묶이지 않게 한다.
     let (mut inner, _) = tokio::time::timeout(HANDSHAKE, connect_async_with_config(req, None, true)).await??;
+    // 터미널 handler가 일회용 티켓과 그 주체를 확인한 뒤에만 연결된다.
+    guest.admit();
     send(ws, tx, &[0]).await?;
     loop {
         tokio::select! {

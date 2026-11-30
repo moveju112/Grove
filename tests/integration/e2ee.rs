@@ -192,6 +192,65 @@ async fn unauthorized_origin_plaintext_frames_tampering_and_replay_fail_closed()
     }
 }
 
+async fn closed(channel: &mut Channel) {
+    loop {
+        match tokio::time::timeout(std::time::Duration::from_secs(5), channel.socket.next()).await.expect("서버가 연결을 닫아야 한다") {
+            Some(Ok(message)) if !message.is_close() => continue,
+            _ => break,
+        }
+    }
+}
+
+/// 주소만 아는 쪽이 PING만 보내며 연결 자리를 붙잡지 못한다.
+#[tokio::test]
+async fn unauthenticated_connections_are_capped_oldest_first() {
+    let server = TestServer::start().await;
+    let (_, browser) = server.pair_browser("guest cap").await;
+    let browser: Value = browser.json().await.unwrap();
+    let access = browser["access_token"].as_str().unwrap();
+    let ping = async |channel: &mut Channel| {
+        channel.mux_send(0x04, 9, &[]).await;
+        assert_eq!(channel.mux_receive().await, (0x15, 9, vec![]));
+    };
+
+    // 인증된 요청을 보낸 연결은 뒤에 미인증 연결이 몰려도 유지된다.
+    let mut device = Channel::open_mux(&server).await;
+    device.mux_send(0x01, 1, json!({ "kind": "http", "method": "GET", "path": "/api/v1/projects",
+        "headers": [["authorization", format!("Bearer {access}")]], "body": "" }).to_string().as_bytes()).await;
+    loop {
+        let (kind, id, payload) = device.mux_receive().await;
+        assert_eq!(id, 1);
+        match kind {
+            0x11 => assert_eq!(serde_json::from_slice::<Value>(&payload).unwrap()["status"], 200),
+            0x12 => device.mux_send(0x02, 1, &[]).await,
+            0x13 => break,
+            other => panic!("unexpected frame {other}"),
+        }
+    }
+
+    // 미인증 연결은 16개까지 PING으로 유지된다. 하나 더 오면 가장 오래된 것부터 닫힌다.
+    let mut first = Channel::open_mux(&server).await;
+    let mut guests = vec![];
+    for _ in 0..15 { guests.push(Channel::open_mux(&server).await); }
+    ping(&mut first).await;
+    guests.push(Channel::open_mux(&server).await);
+    closed(&mut first).await;
+    ping(guests.first_mut().unwrap()).await;
+    ping(guests.last_mut().unwrap()).await;
+    ping(&mut device).await;
+}
+
+/// 요청 방향 frame은 조각 크기(1MiB)만 필요하다. 인증 전에 그보다 훨씬 큰 frame을 받아 두지 않는다.
+#[tokio::test]
+async fn oversized_request_frames_close_the_connection() {
+    let server = TestServer::start().await;
+    let mut channel = Channel::open_mux(&server).await;
+    // 형식은 올바른 PING이라 크기 상한이 없으면 PONG을 받는다.
+    let sealed = channel.seal(&[&[0x04][..], &9u32.to_be_bytes(), &vec![0; 4 * 1024 * 1024]].concat());
+    let _ = channel.socket.send(Message::Binary(sealed.into())).await;
+    closed(&mut channel).await;
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn encrypted_terminal_uses_existing_one_time_tickets() {

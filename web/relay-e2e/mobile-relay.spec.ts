@@ -51,6 +51,16 @@ test.afterEach(async () => {
     }
 });
 
+test("공개 화면은 CSP를 적용한 채 연결하고 위반을 남기지 않는다", async ({ page }) => {
+    const violations: string[] = [];
+    page.on("console", (message) => { if (message.text().includes("Content Security Policy")) violations.push(message.text()); });
+    const policy = (await page.request.get(target().origin)).headers()["content-security-policy"] ?? "";
+    expect(policy).toContain("script-src 'self' 'sha256-");
+    expect(policy).toContain("frame-ancestors 'none'");
+    await enter(page);
+    expect(violations).toEqual([]);
+});
+
 test("첫 화면·프로젝트·메시지 저장은 암호화 연결 하나로 동작한다", async ({ page }, info) => {
     const p = await project("relay-first");
     const sockets = countRelaySockets(page);

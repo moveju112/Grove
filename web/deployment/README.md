@@ -46,6 +46,8 @@ API는 기존 Grove 서버로 전달하고 cache·SSE buffering을 끈다.
 
 ## Cloudflare Pages
 
+공개 Pages는 정적 배포다. 빌드가 산출물에 만든 `_headers`(`web/scripts/pages-headers.mjs`)로 데몬과 같은 CSP를 적용한다.
+
 Pages 기본 SPA fallback이나 `/* /index.html 200` 규칙만으로는 API 제외를 보장할 수 없다.
 `web/deployment/cloudflare-pages/_worker.js`는 advanced-mode의 명시적 routing/header 예제다.
 Pages 출력 루트에 `_worker.js`와 `404.html`을 둔다. **최상위 `404.html`을 생략하지 않는다.**
