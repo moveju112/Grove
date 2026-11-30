@@ -13,6 +13,7 @@ import { ServerActionButton } from "./pwa/ServerActionButton";
 import { Panel } from "./ui/Controls";
 import { TextInput, TextArea } from "../design/Fields";
 import { CreationDialog } from "./create/CreationDialog";
+import { serverStorage } from "../state/serverStorage";
 
 type Editor = { id?: string; revision?: number; name: string; command: string };
 type EditAttempt = { method: "post" | "put" | "del"; path: string; body?: object; key: string };
@@ -41,7 +42,7 @@ export function ProjectScripts({ projectId, projectName, open }: { projectId: st
     const active = () => owner === authGeneration() && isLoggedIn();
     const [pending, setPending] = useState<ReturnType<typeof pendingRuns>>([]);
     const refresh = () => {
-        try { setPending(pendingRuns(localStorage, projectId)); }
+        try { setPending(pendingRuns(serverStorage(), projectId)); }
         catch { setError("이 기기의 실행 요청 사본을 읽지 못했습니다. 새 실행 전에 저장 공간을 확인하세요."); }
     };
     useEffect(() => {
@@ -77,13 +78,13 @@ export function ProjectScripts({ projectId, projectName, open }: { projectId: st
         working.current = true;
         setReview(null); setBusy(true); setError(null);
         try {
-            const result = await confirmRun(localStorage, attempt, active);
+            const result = await confirmRun(serverStorage(), attempt, active);
             if (alive.current && active()) open({ kind: "session", project_id: projectId, resource_id: result.sessionId, title: `Script · ${attempt.script.name}` });
         } catch (error) {
             if (!alive.current || !active()) return;
             setError(error instanceof Error ? error.message : "응답을 받지 못했습니다. 원래 요청의 결과를 확인하세요.");
             if (error instanceof ApiError && error.status < 500 && !error.retryable && !["result_unknown", "actor_changed"].includes(error.code)) {
-                forgetRun(localStorage, `grove.script.run.${projectId}.${attempt.taskKey}`);
+                forgetRun(serverStorage(), `grove.script.run.${projectId}.${attempt.taskKey}`);
             }
         } finally {
             working.current = false;
@@ -182,7 +183,7 @@ export function ProjectScripts({ projectId, projectName, open }: { projectId: st
                 {row.attempt.sessionId && <GroveButton variant="secondary" onClick={() => open({ kind: "session", project_id: projectId, resource_id: row.attempt!.sessionId!, title: `Script · ${row.attempt!.script.name}` })}>작업 대화 열기</GroveButton>}
             </> : <GroveText as="p" display="block" type="inherit" color="warning">실행 사본 형식이 손상됐습니다. 자동 실행하지 않습니다. 프로젝트의 작업 대화를 확인하세요.</GroveText>}
             <GroveButton variant="secondary" density="compact" disabled={busy} onClick={() => {
-                if (confirm("기기의 요청 사본만 지웁니다. 서버 작업을 취소하거나 기록을 지우지 않습니다. 계속할까요?")) forgetRun(localStorage, row.key);
+                if (confirm("기기의 요청 사본만 지웁니다. 서버 작업을 취소하거나 기록을 지우지 않습니다. 계속할까요?")) forgetRun(serverStorage(), row.key);
             }}>요청 사본만 지우기</GroveButton>
         </GroveStack>)}
         {review && <RunReview review={review} onClose={() => setReview(null)} onConfirm={() => void run(newRun(review.projectName, review.actorId, review.script, review.execution,

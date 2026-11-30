@@ -34,6 +34,7 @@ import { ModelSelect, useModelCatalog } from "./ModelSelect";
 import { catalogModel, modelEfforts } from "./model-catalog";
 import { FOLLOW_LABEL, SendButton } from "./SendButton";
 import { localRecoveryStorage, requireServerAction, useServerBlockReason } from "./pwa/lifecycle";
+import { serverStorage } from "../state/serverStorage";
 
 export type { SendOptions };
 
@@ -42,7 +43,7 @@ const OPT_KEY = "grove.composer.options";
 /// 입력창에는 역할 선택이 없다. 예전 화면이 저장한 역할은 보이지 않은 채 요청에 실리므로 복원하지 않는다.
 function loadOpts(): SendOptions {
     try {
-        return { mode: "model", profileId: null, ...(JSON.parse(localStorage.getItem(OPT_KEY) ?? "{}") as Partial<SendOptions>), agentId: null };
+        return { mode: "model", profileId: null, ...(JSON.parse(serverStorage().getItem(OPT_KEY) ?? "{}") as Partial<SendOptions>), agentId: null };
     } catch {
         return { mode: "model", profileId: null, agentId: null };
     }
@@ -92,7 +93,7 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
         let turnId: string | undefined;
         if (!restored) {
             try {
-                const saved = JSON.parse(localStorage.getItem(selectionKey) ?? "null");
+                const saved = JSON.parse(serverStorage().getItem(selectionKey) ?? "null");
                 if (saved) {
                     const { turnId: savedTurn, ...options } = saved;
                     if (validSendOptions(options)) {
@@ -129,7 +130,7 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
     const ready = !!inherit || selectionState.phase === "ready";
     useEffect(() => {
         if (!ready || !isLoggedIn() || authGeneration() !== owner) return;
-        try { localStorage.setItem(selectionKey, JSON.stringify({ ...selectionState.options, turnId: selectionState.turnId })); }
+        try { serverStorage().setItem(selectionKey, JSON.stringify({ ...selectionState.options, turnId: selectionState.turnId })); }
         catch { setMsg("이 입력창의 모델 선택을 저장하지 못했어요."); }
     }, [ready, owner, selectionKey, selectionState]);
     useEffect(() => {
@@ -175,7 +176,7 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
         setOpts({ ...opts, ...patch });
         // 다른 탭이 저장한 값을 오래된 입력창의 초기값으로 덮어쓰지 않는다.
         if (!isLoggedIn() || authGeneration() !== owner) return;
-        try { localStorage.setItem(OPT_KEY, JSON.stringify({ ...loadOpts(), ...patch })); }
+        try { serverStorage().setItem(OPT_KEY, JSON.stringify({ ...loadOpts(), ...patch })); }
         catch { setMsg("이 기기의 모델 선택을 저장하지 못했어요."); }
     };
     // 터치 화면 키보드에는 Shift가 불편하므로 그 Enter는 항상 줄바꿈이고, 보내기 버튼으로 보낸다. 연결한 물리 키보드의 Enter는 onKey가 따로 확인한다.

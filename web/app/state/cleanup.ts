@@ -9,18 +9,10 @@ import { clearServerCache } from "./store";
 import { clearContentCaches } from "./contentCache";
 import { clearKeptPages } from "./conversationPages";
 import { clearOutgoing } from "./outgoing";
+import { clearServerCopies, clearTabState, serverStorage } from "./serverStorage";
 
-/// 로그아웃 때 지우는 localStorage key 접두사.
-export const SENSITIVE_PREFIXES = ["grove.draft.", "grove.send.", "grove.file.", "grove.layout.", "grove.script.", "grove.scroll.", "grove.composer.options", "grove.bots.hidden" /* 제거된 봇 기능의 예전 키 */];
-
-export function clearDeviceCopies(storage: Storage) {
-    const keys: string[] = [];
-    for (let i = 0; i < storage.length; i++) {
-        const k = storage.key(i);
-        if (k && SENSITIVE_PREFIXES.some((p) => k.startsWith(p))) keys.push(k);
-    }
-    for (const k of keys) storage.removeItem(k);
-}
+/// 로그아웃한 데몬의 기기 사본만 지운다. 같은 브라우저의 다른 데몬 사본은 남긴다.
+export const clearDeviceCopies = clearServerCopies;
 
 let installed = false;
 
@@ -39,7 +31,7 @@ export function installAuthCleanup() {
         clearContentCaches();
         clearKeptPages();
         clearOutgoing();
-        if (lastAuthEnd() === "logout") clearDeviceCopies(localStorage);
-        sessionStorage.clear();
+        if (lastAuthEnd() === "logout") clearDeviceCopies(serverStorage());
+        clearTabState();
     });
 }

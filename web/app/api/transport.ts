@@ -38,15 +38,113 @@ export function validateConnection(value: Connection): Connection {
     return { endpoint: url.href, key: value.key };
 }
 
-export function connection(): Connection | null {
-    if (typeof localStorage === "undefined") return null;
-    const stored = localStorage.getItem(CONNECTION_KEY);
+// 한 브라우저에 여러 데몬을 저장한다. 문서는 연 시점의 데몬 하나에 고정되고, 바꿀 때는 다시 로드한다.
+// 메모리 cache·다중화 연결·이벤트 stream이 전역 하나라서 한 문서가 두 데몬을 섞지 않게 한다.
+// CONNECTION_KEY는 새 탭이 열 데몬이고, 탭마다 고른 데몬은 sessionStorage에 둔다.
+export type SavedServer = Connection & { id: string; name: string };
+const SERVERS_KEY = "grove.e2ee.servers.v1";
+export const TAB_SERVER_KEY = "grove.e2ee.tab.v1";
+/// 저장소 key 접두사 없이 기존 기기 사본을 그대로 쓰는 데몬. 여러 데몬을 지원하기 전부터 연결돼 있던 데몬이다.
+export const PRIMARY_SERVER = "main";
+let pinned: SavedServer | null | undefined;
+
+function sameConnection(a: Connection, b: Connection) { return a.endpoint === b.endpoint && a.key === b.key; }
+
+export function savedServers(): SavedServer[] {
+    if (typeof localStorage === "undefined") return [];
+    const stored = localStorage.getItem(SERVERS_KEY);
     // 손상·키 변경은 로컬 전송으로 fallback하지 않는다.
-    return stored ? validateConnection(JSON.parse(stored) as Connection) : null;
+    if (stored) {
+        const data = JSON.parse(stored) as { schema?: unknown; servers?: unknown };
+        if (data.schema !== 1 || !Array.isArray(data.servers)) throw new Error("저장된 데몬 목록이 손상됐어요.");
+        return data.servers.map((row: SavedServer) => {
+            if (typeof row?.id !== "string" || !/^[A-Za-z0-9_-]{1,32}$/.test(row.id) || typeof row.name !== "string") throw new Error("저장된 데몬 목록이 손상됐어요.");
+            return { ...validateConnection(row), id: row.id, name: row.name.trim().slice(0, 80) };
+        });
+    }
+    // 이전 버전의 단일 연결은 다시 페어링하지 않고 첫 데몬으로 이어 쓴다.
+    const legacy = localStorage.getItem(CONNECTION_KEY);
+    return legacy ? [{ ...validateConnection(JSON.parse(legacy) as Connection), id: PRIMARY_SERVER, name: "데몬 1" }] : [];
 }
 
-export function configureConnection(value: Connection) {
-    localStorage.setItem(CONNECTION_KEY, JSON.stringify(validateConnection(value)));
+function writeServers(servers: SavedServer[]) {
+    localStorage.setItem(SERVERS_KEY, JSON.stringify({ schema: 1, servers: servers.map(({ id, name, endpoint, key }) => ({ id, name, endpoint, key })) }));
+}
+
+function tabServer(): string | null {
+    try { return typeof sessionStorage === "undefined" ? null : sessionStorage.getItem(TAB_SERVER_KEY); }
+    catch { return null; }
+}
+
+/// 이 문서가 쓰는 데몬. 다른 탭이 데몬을 바꿔도 이 문서는 다시 로드할 때까지 바뀌지 않는다.
+export function currentServer(): SavedServer | null {
+    if (pinned !== undefined) return pinned;
+    if (typeof localStorage === "undefined") return null;
+    const servers = savedServers();
+    const stored = localStorage.getItem(CONNECTION_KEY);
+    const fallback = stored ? validateConnection(JSON.parse(stored) as Connection) : null;
+    const tab = tabServer();
+    pinned = servers.find((s) => s.id === tab) ?? (fallback && servers.find((s) => sameConnection(s, fallback))) ?? servers[0] ?? null;
+    return pinned;
+}
+
+export function connection(): Connection | null {
+    const server = currentServer();
+    // 자격·알림 범위가 이 값의 문자열에 묶여 있어 데몬 이름·ID를 섞지 않는다.
+    return server && { endpoint: server.endpoint, key: server.key };
+}
+
+/// 다음 문서부터 열 데몬을 정한다. 지금 문서는 바꾸지 않으므로 호출한 쪽이 다시 로드한다.
+export function selectServer(id: string): SavedServer {
+    const server = savedServers().find((s) => s.id === id);
+    if (!server) throw new Error("등록한 데몬이 아닙니다.");
+    localStorage.setItem(CONNECTION_KEY, JSON.stringify({ endpoint: server.endpoint, key: server.key }));
+    try { sessionStorage.setItem(TAB_SERVER_KEY, id); } catch { /* 탭 선택을 못 남기면 새 탭 기본값을 따른다. */ }
+    return server;
+}
+
+/// 확인한 연결을 목록에 더하고 다음 문서부터 열 데몬으로 정한다. 이 문서에 아직 데몬이 없으면 이 문서도 그 데몬을 쓴다.
+export function configureConnection(value: Connection): SavedServer {
+    const valid = validateConnection(value);
+    const servers = savedServers();
+    let server = servers.find((s) => sameConnection(s, valid));
+    if (!server) {
+        const id = servers.some((s) => s.id === PRIMARY_SERVER) ? crypto.randomUUID().replace(/-/g, "").slice(0, 12) : PRIMARY_SERVER;
+        let n = servers.length + 1;
+        while (servers.some((s) => s.name === `데몬 ${n}`)) n++;
+        server = { ...valid, id, name: `데몬 ${n}` };
+        writeServers([...servers, server]);
+    } else if (!localStorage.getItem(SERVERS_KEY)) writeServers(servers);
+    selectServer(server.id);
+    if (!pinned || sameConnection(pinned, server)) pinned = server;
+    return server;
+}
+
+export function renameServer(id: string, name: string): SavedServer[] {
+    const alias = name.trim();
+    if (!alias || alias.length > 80) throw new Error("이름은 1~80자로 입력하세요.");
+    const servers = savedServers().map((s) => s.id === id ? { ...s, name: alias } : s);
+    writeServers(servers);
+    if (pinned?.id === id) pinned = { ...pinned, name: alias };
+    return servers;
+}
+
+/// 목록과 이 데몬의 저장된 로그인 자격을 지운다. 지금 문서의 데몬은 지우지 않는다.
+export async function removeServer(id: string): Promise<SavedServer[]> {
+    const target = savedServers().find((s) => s.id === id);
+    if (!target) return savedServers();
+    if (currentServer()?.id === id) throw new Error("지금 연결된 데몬은 지울 수 없어요. 다른 데몬으로 전환한 뒤 지우세요.");
+    const servers = savedServers().filter((s) => s.id !== id);
+    writeServers(servers);
+    const fallback = localStorage.getItem(CONNECTION_KEY);
+    if (fallback && sameConnection(JSON.parse(fallback) as Connection, target)) {
+        const next = servers.find((s) => s.id === currentServer()?.id) ?? servers[0];
+        if (next) localStorage.setItem(CONNECTION_KEY, JSON.stringify({ endpoint: next.endpoint, key: next.key }));
+        else localStorage.removeItem(CONNECTION_KEY);
+    }
+    if (localStorage.getItem(ROUTE_KEY) === scopeOf(target)) localStorage.removeItem(ROUTE_KEY);
+    await saveCredential(scopeOf(target), "");
+    return servers;
 }
 
 // 설치본 데몬은 공용 릴레이의 신원 키 해시 방에 붙는다(src/relay.rs PUBLIC_RELAY와 같아야 한다).
@@ -84,6 +182,12 @@ async function startChannel(config: Connection, version: 1 | 2): Promise<Channel
         return channel;
     }
     throw failure;
+}
+
+/// 링크가 가리키는 등록된 데몬. 이미 pin을 확인한 데몬이면 다시 확인하지 않는다.
+export function savedServerFor(value: Connection): SavedServer | null {
+    try { return savedServers().find((s) => sameConnection(s, value)) ?? null; }
+    catch { return null; }
 }
 
 export function connectionLink(value: Connection, code?: string): string {

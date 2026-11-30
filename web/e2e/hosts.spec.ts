@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { finishSetup, apiCall, ensureProjects, login, openSettings, registerBrowser } from "./helpers";
+import { finishSetup, apiCall, ensureProjects, issueTestPairing, login, openSettings, registerBrowser } from "./helpers";
 import { configurePairing } from "./global-setup";
 
 type Remote = { origin: string; token: string; projectId: string };
@@ -16,7 +16,8 @@ const test = base.extend<{}, { remote: Remote }>({
         const origin = "http://127.0.0.1:17743";
         configurePairing(process.env.GROVE_BIN!, data);
         const child = spawn(process.env.GROVE_BIN!, ["serve", "--listen", "127.0.0.1:17743", "--data-dir", data], {
-            env: { ...process.env, GROVE_WEB_DIR: join(root, "web/build/client"), GROVE_LOG: "warn" },
+            // 같은 브라우저 문서가 두 데몬에 암호화 연결하는 시험을 위해 기본 서버 origin을 허용한다.
+            env: { ...process.env, GROVE_WEB_DIR: join(root, "web/build/client"), GROVE_LOG: "warn", GROVE_ALLOWED_ORIGINS: "http://127.0.0.1:17741" },
             stdio: ["ignore", "inherit", "inherit"],
         });
         try {
@@ -157,4 +158,85 @@ test("두 실제 서버의 인증·지연 응답·이벤트·초안이 섞이지
         release();
         await page.unrouteAll({ behavior: "wait" });
     }
+});
+
+async function remoteCall<T>(remote: Remote, method: string, path: string, body?: unknown): Promise<T> {
+    const response = await fetch(remote.origin + "/api/v1" + path, {
+        method, headers: { authorization: `Bearer ${remote.token}`, "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+        body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    expect(response.ok).toBe(true);
+    return await response.json() as T;
+}
+
+/// 공개키 확인 화면을 지난 뒤 비밀번호·소유자 승인으로 이 브라우저를 등록한다.
+async function pairEncrypted(page: Page, call: <T>(method: string, path: string, body?: unknown) => Promise<T>, pairingId: string, password: string, allowDaemon = false) {
+    await page.getByRole("button", { name: "서버 확인 후 연결" }).click();
+    await page.getByRole("button", { name: "연결", exact: true }).click();
+    await page.getByLabel("비밀번호", { exact: true }).fill(password);
+    await page.getByRole("button", { name: "연결 요청", exact: true }).click();
+    const code = await page.getByTestId("pairing-code").innerText();
+    let requestId = "";
+    await expect.poll(async () => {
+        const pairs = await call<{ id: string; requests: { id: string; verification_code: string }[] }[]>("GET", "/pairings");
+        requestId = pairs.find((pair) => pair.id === pairingId)?.requests.find((request) => request.verification_code === code)?.id ?? "";
+        return requestId;
+    }).not.toBe("");
+    await call("POST", `/pairings/${pairingId}/requests/${requestId}`, {});
+    await finishSetup(page, allowDaemon);
+    await expect(page.getByTestId("conn")).toHaveText("연결됨", { timeout: 15_000 });
+}
+
+test.describe("공개 웹 여러 데몬", () => {
+    // 공개 웹(Pages)에는 CSP가 없어 여러 데몬의 암호화 주소에 연결한다. 데몬이 직접 내려주는 문서는 connect-src 'self'라서
+    // 이 시험에서는 공개 웹처럼 CSP를 적용하지 않는다.
+    test.use({ bypassCSP: true });
+test("공개 웹 한 브라우저에 두 데몬을 등록하고 다시 페어링 없이 전환하며 탭마다 연 데몬을 유지한다", async ({ page, context, remote }) => {
+    // 두 데몬의 페어링·승인·초기 설정과 세 번의 문서 재로드를 한 흐름으로 확인한다.
+    test.setTimeout(60_000);
+    const { a } = await ensureProjects();
+    const password = "multi daemon test-only password";
+    const localKey = (await apiCall<{ key: string }>("GET", "/e2ee/identity")).key;
+    const remoteKey = (await remoteCall<{ key: string }>(remote, "GET", "/e2ee/identity")).key;
+    const localPairing = await issueTestPairing("multi-local", password);
+    await page.goto("/#" + new URLSearchParams({ connect: "ws://127.0.0.1:17741/api/e2ee", key: localKey, pairing: localPairing.code }));
+    await pairEncrypted(page, apiCall, localPairing.id, password);
+    const projects = page.getByTestId("project-row");
+    await expect(projects.filter({ hasText: a.name }).first()).toBeVisible();
+
+    // 설정의 데몬 관리에서 두 번째 데몬의 연결 링크를 더한다.
+    const remotePairing = await issueTestPairing("multi-remote", password, remote.origin, remote.token);
+    await openSettings(page, "local");
+    await page.getByRole("button", { name: "기기·연결", exact: true }).click();
+    await page.getByRole("button", { name: "데몬 선택: 데몬 1" }).click();
+    const dialog = page.getByRole("dialog", { name: "데몬 관리" });
+    await dialog.getByLabel("연결 링크", { exact: true }).fill("https://grove.choondoggy.com/#" + new URLSearchParams({ connect: "ws://127.0.0.1:17743/api/e2ee", key: remoteKey, pairing: remotePairing.code }));
+    await dialog.getByRole("button", { name: "데몬 추가", exact: true }).click();
+    await pairEncrypted(page, (method, path, body) => remoteCall(remote, method, path, body), remotePairing.id, password, true);
+    await expect(projects.filter({ hasText: "원격 전용 프로젝트" })).toBeVisible();
+    await expect(projects.filter({ hasText: a.name })).toHaveCount(0);
+
+    // 연결 상태 카드에서 바로 전환한다. 두 데몬 모두 다시 등록하지 않는다.
+    const open = async (target: Page, name: string) => {
+        await target.getByRole("button", { name: "업데이트 확인", exact: true }).click();
+        await target.getByRole("button", { name: `${name} 열기`, exact: true }).click();
+        await expect(target.getByTestId("conn")).toHaveText("연결됨", { timeout: 15_000 });
+    };
+    await open(page, "데몬 1");
+    await expect(projects.filter({ hasText: a.name }).first()).toBeVisible();
+    await expect(projects.filter({ hasText: "원격 전용 프로젝트" })).toHaveCount(0);
+
+    // 새 탭은 마지막에 고른 데몬으로 열리고, 그 탭에서 바꿔도 기존 탭은 다시 로드해도 자기 데몬을 유지한다.
+    const other = await context.newPage();
+    await other.goto("/");
+    await expect(other.getByTestId("conn")).toHaveText("연결됨", { timeout: 15_000 });
+    await expect(other.getByTestId("project-row").filter({ hasText: a.name }).first()).toBeVisible();
+    await open(other, "데몬 2");
+    await expect(other.getByTestId("project-row").filter({ hasText: "원격 전용 프로젝트" })).toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId("conn")).toHaveText("연결됨", { timeout: 15_000 });
+    await expect(projects.filter({ hasText: a.name }).first()).toBeVisible();
+    await expect(page.getByTestId("pairing-code")).toHaveCount(0);
+    await other.close();
+});
 });

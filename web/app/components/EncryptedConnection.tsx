@@ -6,28 +6,37 @@ import { Heading as GroveHeading } from "@astryxdesign/core/Heading";
 import { Text as GroveText } from "@astryxdesign/core/Text";
 import { Button as GroveButton } from "../design/Button";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
-import { configureConnection, connection, parseConnectionLink } from "../api/transport";
+import { configureConnection, connection, currentServer, parseConnectionLink, savedServerFor } from "../api/transport";
+import { switchServer } from "../state/serverStorage";
 import { pairingLink, scanPairingImage } from "../state/pairing";
 import { TextInput, FileInput } from "../design/Fields";
 
-/** 이미 신뢰한 서버와 같은 연결 링크는 다시 확인하지 않고 페어링 hash로 바꾼다. */
-function adoptKnownLink(): boolean {
-    if (!location.hash.startsWith("#connect=")) return false;
+function replaceWithPairing(code?: string) {
+    const hash = code ? new URL(pairingLink(location.origin, code)).hash : "";
+    history.replaceState(history.state, "", location.pathname + location.search + hash);
+}
+
+/** 이미 신뢰한 데몬의 연결 링크는 다시 확인하지 않고 페어링 hash로 바꾼다. 다른 등록 데몬이면 그 데몬으로 다시 연다. */
+function adoptKnownLink(): "here" | "switching" | null {
+    if (!location.hash.startsWith("#connect=")) return null;
     try {
         const parsed = parseConnectionLink(location.href);
-        const current = connection();
-        if (current?.endpoint !== parsed.connection.endpoint || current.key !== parsed.connection.key) return false;
-        const hash = parsed.code ? new URL(pairingLink(location.origin, parsed.code)).hash : "";
-        history.replaceState(history.state, "", location.pathname + location.search + hash);
-        return true;
-    } catch { return false; }
+        const known = savedServerFor(parsed.connection);
+        if (!known) return null;
+        replaceWithPairing(parsed.code);
+        if (currentServer()?.id === known.id) return "here";
+        switchServer(known.id);
+        return "switching";
+    } catch { return null; }
 }
 
 /// Pages의 bootstrap 단계. 신뢰할 링크의 pin을 확인하기 전에는 API·토큰을 보내지 않는다.
 export function EncryptedConnection({ children }: { children: ReactNode }) {
     const [link, setLink] = useState(() => location.hash.startsWith("#connect=") ? location.href : "");
+    const [known] = useState(() => location.hash.startsWith("#connect=") ? adoptKnownLink() : null);
+    const [switching, setSwitching] = useState(known === "switching");
     const [ready, setReady] = useState(() => {
-        if (location.hash.startsWith("#connect=")) return adoptKnownLink();
+        if (location.hash.startsWith("#connect=")) return known === "here";
         try { return !!connection() || location.hostname !== "grove.choondoggy.com"; }
         catch { return false; }
     });
@@ -38,13 +47,16 @@ export function EncryptedConnection({ children }: { children: ReactNode }) {
         const receive = () => {
             if (!location.hash.startsWith("#connect=")) return;
             setError(null);
-            if (adoptKnownLink()) { setReady(true); setGeneration((value) => value + 1); return; }
+            const adopted = adoptKnownLink();
+            if (adopted === "switching") { setSwitching(true); return; }
+            if (adopted === "here") { setReady(true); setGeneration((value) => value + 1); return; }
             setLink(location.href);
             setReady(false);
         };
         window.addEventListener("hashchange", receive);
         return () => window.removeEventListener("hashchange", receive);
     }, []);
+    if (switching) return null;
     if (ready) return <Fragment key={generation}>{children}</Fragment>;
     let target: ReturnType<typeof parseConnectionLink> | null = null;
     try { target = parseConnectionLink(link); } catch { /* 입력 중에는 오류를 표시하지 않는다. */ }
@@ -54,14 +66,11 @@ export function EncryptedConnection({ children }: { children: ReactNode }) {
             event.preventDefault();
             try {
                 const parsed = parseConnectionLink(link);
-                const previous = connection();
-                // Pages origin의 기존 초안·cache를 다른 서버에 붙이지 않는다.
-                if (previous && (previous.endpoint !== parsed.connection.endpoint || previous.key !== parsed.connection.key)) {
-                    throw new Error("등록된 서버와 키가 달라요. 링크를 발급한 기기에서 확인하고, 다른 서버는 별도 브라우저 프로필에서 연결하세요.");
-                }
-                configureConnection(parsed.connection);
-                const hash = parsed.code ? new URL(pairingLink(location.origin, parsed.code)).hash : "";
-                history.replaceState(history.state, "", location.pathname + location.search + hash);
+                const previous = currentServer();
+                const added = configureConnection(parsed.connection);
+                replaceWithPairing(parsed.code);
+                // 이 문서의 cache·연결은 이전 데몬 것이라 새 데몬은 다시 로드해서 연다.
+                if (previous && previous.id !== added.id) { setSwitching(true); switchServer(added.id); return; }
                 setReady(true);
             } catch (cause) { setError(cause instanceof Error ? cause.message : "연결 정보를 저장하지 못했습니다."); }
         }}>

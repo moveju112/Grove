@@ -1,4 +1,5 @@
 import type { AvailableModel, ModelProfile } from "../api/generated";
+import { serverStorage } from "../state/serverStorage";
 
 export function catalogModel(models: readonly AvailableModel[] | undefined, profile: ModelProfile | undefined, model?: string | null) {
     return models?.find((entry) => entry.id === (model ?? profile?.model))
@@ -84,13 +85,13 @@ const RECENT_LIMIT = 4;
 
 export function readRecentProfiles(): string[] {
     try {
-        const value: unknown = JSON.parse(localStorage.getItem(RECENT_PROFILES_KEY) ?? "[]");
+        const value: unknown = JSON.parse(serverStorage().getItem(RECENT_PROFILES_KEY) ?? "[]");
         return Array.isArray(value) ? value.filter((id): id is string => typeof id === "string").slice(0, RECENT_LIMIT) : [];
     } catch { return []; }
 }
 
 export function rememberRecentProfile(id: string) {
-    try { localStorage.setItem(RECENT_PROFILES_KEY, JSON.stringify([id, ...readRecentProfiles().filter((item) => item !== id)].slice(0, RECENT_LIMIT))); }
+    try { serverStorage().setItem(RECENT_PROFILES_KEY, JSON.stringify([id, ...readRecentProfiles().filter((item) => item !== id)].slice(0, RECENT_LIMIT))); }
     catch { /* 저장하지 못해도 다음 메뉴에서 미리 조회만 생략된다. */ }
 }
 

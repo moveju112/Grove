@@ -1,8 +1,14 @@
-import { connection } from "./transport";
+import { connection, type Connection } from "./transport";
 
 // 비밀이 아닌 요청 ID만 보관한다. 응답 유실·새로고침 뒤에도 같은 갱신 결과를 확인한다.
+const scopeFor = (config: Connection | null) => "grove.auth.refresh.v1:" + JSON.stringify(config && { endpoint: config.endpoint, key: config.key });
 function scope() {
-    return "grove.auth.refresh.v1:" + JSON.stringify(connection());
+    return scopeFor(connection());
+}
+
+/// 목록에서 지운 데몬의 미확인 갱신 요청 ID를 지운다.
+export function forgetRefreshKey(config: Connection) {
+    if (typeof localStorage !== "undefined") localStorage.removeItem(scopeFor(config));
 }
 
 export function pendingRefreshKey(): string | null {

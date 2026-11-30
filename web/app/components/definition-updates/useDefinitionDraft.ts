@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { serverStorage } from "../../state/serverStorage";
 type LocalDraft = { text: string; baseRevision: number; updatedAt: number };
 
 export function useDefinitionDraft(kind: string, id: string) {
@@ -6,7 +7,7 @@ export function useDefinitionDraft(kind: string, id: string) {
     const storageKey = `grove.draft.definition.${kind}.${id}`;
     const [draft, setDraft] = useState<LocalDraft | null>(() => {
         try {
-            const saved = JSON.parse(localStorage.getItem(storageKey) ?? "null") as LocalDraft | null;
+            const saved = JSON.parse(serverStorage().getItem(storageKey) ?? "null") as LocalDraft | null;
             return saved && typeof saved.text === "string" && Number.isSafeInteger(saved.baseRevision) && saved.baseRevision >= 0 ? saved : null;
         } catch { return null; }
     });
@@ -14,8 +15,8 @@ export function useDefinitionDraft(kind: string, id: string) {
     const write = (next: LocalDraft | null) => {
         setDraft(next);
         try {
-            if (next) localStorage.setItem(storageKey, JSON.stringify(next));
-            else localStorage.removeItem(storageKey);
+            if (next) serverStorage().setItem(storageKey, JSON.stringify(next));
+            else serverStorage().removeItem(storageKey);
             setError(null);
         } catch { setError("초안은 화면에 남아 있지만 기기 저장에 실패했어. 화면을 닫기 전에 복사해 둬."); }
     };

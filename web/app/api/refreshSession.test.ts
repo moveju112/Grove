@@ -38,7 +38,11 @@ describe("브라우저 갱신 요청 수명", () => {
         const first = session.refreshRequestKey();
         expect(first).not.toBe(direct);
         configureConnection({ endpoint: "wss://fixture.test/api/e2ee", key: btoa("b".repeat(32)) });
-        expect(session.refreshRequestKey()).not.toBe(first);
+        // 연 문서는 처음 데몬에 고정되고, 다시 로드한 문서가 새 데몬의 요청 키를 쓴다.
+        expect(session.refreshRequestKey()).toBe(first);
+        vi.resetModules();
+        const reloaded = await import("./refreshSession");
+        expect(reloaded.refreshRequestKey()).not.toBe(first);
     });
 
     it("서로 다른 탭의 갱신도 동일한 Web Lock 안에서 실행한다", async () => {

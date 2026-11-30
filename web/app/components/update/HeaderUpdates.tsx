@@ -11,6 +11,17 @@ import { invalidate, useQuery } from "../../state/store";
 import { checkWebUpdate } from "../pwa";
 import { ServerActionButton } from "../pwa/ServerActionButton";
 import { updateResultUnknown, updateStatusKey } from "./updateState";
+import { currentServer, savedServers, type SavedServer } from "../../api/transport";
+import { switchServer } from "../../state/serverStorage";
+
+/// 공개 웹에 데몬을 둘 이상 등록했을 때만 연결 카드에서 바로 전환한다.
+function registeredDaemons(): { current: SavedServer; others: SavedServer[] } | null {
+    try {
+        const current = currentServer();
+        const others = savedServers().filter((s) => s.id !== current?.id);
+        return current && others.length ? { current, others } : null;
+    } catch { return null; }
+}
 
 const label = "업데이트 확인";
 const webResults = {
@@ -34,6 +45,7 @@ type CheckRequest = { revision: number; key: string };
 export function HeaderUpdates({ connected, online }: { connected: boolean; online: boolean }) {
     const card = useHoverCard({ label, placement: "below", alignment: "end", touchTrigger: "tap" });
     const query = useQuery<ServerUpdateStatus>(connected && card.isOpen ? updateStatusKey : null, () => api.get("/updates/settings"));
+    const [daemons] = useState(registeredDaemons);
     const [pending, setPending] = useState<CheckRequest | null>(null);
     const [checkingDaemon, setCheckingDaemon] = useState(false);
     const [check, setCheck] = useState<UpdateCheck | null>(null);
@@ -98,7 +110,12 @@ export function HeaderUpdates({ connected, online }: { connected: boolean; onlin
             </Button>
         </span>
         {card.renderHoverCard(<Stack gap={3} width={224}>
-            <Text type="supporting" color="secondary">서버 연결됨{data ? ` · 데몬 ${data.server.version}` : ""}</Text>
+            <Text type="supporting" color="secondary">{daemons ? `${daemons.current.name} 연결됨` : "서버 연결됨"}{data ? ` · 데몬 ${data.server.version}` : ""}</Text>
+            {daemons && <Stack gap={1} aria-label="데몬 전환">
+                {daemons.others.map((server) => <Button key={server.id} type="button" variant="secondary" density="compact" onClick={() => switchServer(server.id)}>
+                    {server.name} 열기
+                </Button>)}
+            </Stack>}
             <Stack gap={1}>
                 <ServerActionButton type="button" variant="secondary" density="compact"
                     disabled={checkingDaemon || !data?.can_manage || Boolean(query.error) || query.loading}

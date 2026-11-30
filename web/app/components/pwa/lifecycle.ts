@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { ApiError, PROTOCOL, checkProtocol, onProtocolMismatch, setServerActionGuard } from "../../api/client";
 import { transportFetch, transportProtocol } from "../../api/transport";
 import { retryWaiting, setTransportFailureHandler } from "../../state/store";
+import { scopedStorage, serverNamespace } from "../../state/serverStorage";
 
 export type StorageIssue = "quota" | "unavailable" | "missing" | null;
 export type LifecycleState = {
@@ -71,7 +72,9 @@ export function localRecoveryStorage(): RecoveryStorage | null {
     if (typeof window === "undefined") return null;
     if (recoveryStorage) return recoveryStorage;
     try {
-        const storage = window.localStorage;
+        const device = window.localStorage;
+        // 확인 기록은 데몬별 사본에 두고, 저장소 유실 표식은 기기 전체에서 본다.
+        const storage = scopedStorage(device, serverNamespace());
         const observe = <T>(operation: () => T): T => {
             try { return operation(); }
             catch (error) { update({ storageIssue: storageFailure(error) }); throw error; }
@@ -83,7 +86,7 @@ export function localRecoveryStorage(): RecoveryStorage | null {
             removeItem: (key) => observe(() => storage.removeItem(key)),
             setItem: (key, value) => observe(() => {
                 // 새 기록을 쓰기 전에 기존 저장소의 유실을 확인한다.
-                inspectLocalStorage(storage);
+                inspectLocalStorage(device);
                 storage.setItem(key, value);
                 if (key.startsWith("grove.send.") && state.storageIssue === "quota") update({ storageIssue: null });
             }),

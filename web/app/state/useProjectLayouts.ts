@@ -7,6 +7,7 @@ import { querySnapshot, subscribeQuery } from "./store";
 import { applyWorkspaceTabs, mergeWorkspaceTabs, workspaceTabs, workspaceTabsKey } from "./workspaceTabs";
 import { prefetchConversation, readWorkspaceResume, selectionKey, startupSelection } from "./workspaceStartup";
 import { hasPendingInput } from "../components/pwa/pendingInput";
+import { serverStorage } from "./serverStorage";
 
 type Target = Omit<L.Tab, "id">;
 type How = "here" | "right" | "down";
@@ -66,7 +67,7 @@ export function useProjectLayouts(base: string, notice: (message: string) => voi
         get: (signal: AbortSignal) => Promise<RemoteLayout>; onRemote: (layout: L.Layout) => void;
     }) => {
         const store = new LayoutPersistence(id, {
-            store: localStorage, newKey, notice, active, initial,
+            store: serverStorage(), newKey, notice, active, initial,
             get: (signal) => readLayout(id, signal),
             put: ({ key, ...body }, signal) => api.put(`/layouts/${id}`, body, { key, signal, timeoutMs: 10_000 }),
             ...(synchronization && {
@@ -229,7 +230,7 @@ export function useProjectLayouts(base: string, notice: (message: string) => voi
         userSelected.current.add(baseId);
         if (resumeProject.current?.base === baseId) resumeProject.current = null;
         setSelected((cur) => ({ ...cur, [baseId]: id }));
-        try { localStorage.setItem(selectionKey(baseId), id); }
+        try { serverStorage().setItem(selectionKey(baseId), id); }
         catch { notice("이 기기에 선택한 프로젝트를 보존하지 못했습니다. 저장 공간을 확인하세요."); }
     }, [active, notice]);
     const updateAt = useCallback((id: string, f: (layout: L.Layout) => L.Layout) => {

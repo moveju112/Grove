@@ -10,12 +10,13 @@ import { RECENT_PAGE_SIZE, readRecentRange, recentRangeKey } from "./recentQuery
 import { effectiveRecentWindow } from "./recentWindow";
 import { seedQuery, subscribeQuery } from "./store";
 import { workspaceResumeKey } from "./workspaceTabs";
+import { serverStorage } from "./serverStorage";
 
 export const selectionKey = (base: string) => `grove.layout.selected.${base}`;
 
 function savedProject(base: string, storage: "sessionStorage" | "localStorage") {
     try {
-        const id = window[storage].getItem(selectionKey(base));
+        const id = (storage === "sessionStorage" ? sessionStorage : serverStorage()).getItem(selectionKey(base));
         return id && /^[a-z0-9-]{1,64}$/i.test(id) ? id : null;
     } catch { return null; }
 }
@@ -76,7 +77,7 @@ export function primeWorkspaceStartup() {
             void resume.catch(() => undefined);
         }
         if (project) {
-            const layout = readStoredLayout(localStorage, projectLayoutKey(base, project));
+            const layout = readStoredLayout(serverStorage(), projectLayoutKey(base, project));
             const leaf = layout && focusedLeaf(layout);
             const tab = leaf && leaf.tabs.find((item) => item.id === leaf.active_tab && item.kind === "session" && item.project_id === project);
             const id = tab?.resource_id;
@@ -87,7 +88,7 @@ export function primeWorkspaceStartup() {
             }
             subscriptions.push(subscribeQuery(`project:${project}`, () => api.get<Project>(`/projects/${project}`, { signal: controller.signal }), () => undefined));
         }
-        const sort = readProjectSort(localStorage);
+        const sort = readProjectSort(serverStorage());
         subscriptions.push(subscribeQuery(`projects:${sort}`, () => getWorkspaceProjects(sort, controller.signal), () => undefined));
     } catch { /* 로컬 선택이 없거나 저장소 접근이 막히면 복원 경로에서 확인한다. */ }
     return () => {

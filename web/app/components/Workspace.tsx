@@ -70,6 +70,7 @@ import { CreationDialog } from "./create/CreationDialog";
 import { useUsageNavigation } from "./usage/useUsageNavigation";
 import { PaneVisibility } from "../state/paneVisibility";
 import { HeaderUpdates } from "./update/HeaderUpdates";
+import { serverStorage } from "../state/serverStorage";
 
 export type OpenTarget = Omit<L.Tab, "id">;
 export type Opener = (t: OpenTarget, how?: "here" | "right" | "down") => void;
@@ -207,8 +208,8 @@ export function Workspace() {
         for (const pane of geometry.panes) ensureProject(baseKey, pane.projectId);
     }, [baseKey, geometry, ensureProject]);
     // 프로젝트 목록 정렬은 기기별 선택(PROJECT-002): 이름순 또는 최근 활동순.
-    const [projectSort, setProjectSort] = useState<ProjectSort>(() => readProjectSort(localStorage));
-    const [projectOrder, setProjectOrder] = useState(() => loadProjectOrder(localStorage));
+    const [projectSort, setProjectSort] = useState<ProjectSort>(() => readProjectSort(serverStorage()));
+    const [projectOrder, setProjectOrder] = useState(() => loadProjectOrder(serverStorage()));
     const [draggingProject, setDraggingProject] = useState<string | null>(null);
     const [desktopDrop, setDesktopDrop] = useState<ProjectDrop | null>(null);
     const projects = useQuery<Project[]>(`projects:${projectSort}`, () => getWorkspaceProjects(projectSort),
@@ -219,7 +220,7 @@ export function Workspace() {
         const together = projectSplits.splitProjects.map((id) => projectLayoutKey(baseKey, id)).filter((id) => keys.has(id));
         const panes = (id: string) => {
             // 새로고침 후 열지 않은 프로젝트도 검증된 기기 사본으로 읽는다. 조회 때문에 배치를 열거나 편집하지 않는다.
-            const saved = layouts[id] ?? readStoredLayout(localStorage, id);
+            const saved = layouts[id] ?? readStoredLayout(serverStorage(), id);
             return saved ? L.leaves(saved.root).map((leaf) => new Set(leaf.tabs.flatMap((tab) =>
                 tab.kind === "session" && tab.resource_id ? [tab.resource_id] : []))) : [];
         };
@@ -254,8 +255,8 @@ export function Workspace() {
         setProjectOrder(next);
         setProjectSort("manual");
         try {
-            localStorage.setItem(PROJECT_ORDER, JSON.stringify(next));
-            localStorage.setItem(PROJECT_SORT, "manual");
+            serverStorage().setItem(PROJECT_ORDER, JSON.stringify(next));
+            serverStorage().setItem(PROJECT_SORT, "manual");
         } catch { setNotice("이 기기에 프로젝트 순서를 보존하지 못했습니다. 저장 공간을 확인하세요."); }
     };
     const saveFolderMove = async (path: `/projects/${string}`, body: Record<string, unknown>) => {
@@ -653,7 +654,7 @@ export function Workspace() {
                                     value={projectSort}
                                     onChange={(value) => {
                                         const v = value === "manual" || value === "recent" ? value : "name";
-                                        localStorage.setItem(PROJECT_SORT, v);
+                                        serverStorage().setItem(PROJECT_SORT, v);
                                         setProjectSort(v);
                                     }}
                                     options={[{ value: "name", label: "이름순" }, { value: "recent", label: "최근 활동순" }, { value: "manual", label: "직접 정렬" }]}

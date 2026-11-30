@@ -34,6 +34,7 @@ import { useDebouncedValue } from "../state/useDebouncedValue";
 import { ComposerMemory } from "../state/composerMemory";
 import { useComposerMemory, useComposerMemoryStore } from "../state/useComposerMemory";
 import { createContentCache, textBytes } from "../state/contentCache";
+import { serverStorage } from "../state/serverStorage";
 
 const enc = encodeURIComponent;
 
@@ -51,18 +52,18 @@ function useFileMutation<T>(onSuccess: (result: T, attempt: FileAttempt) => void
     shared?: { memory: ComposerMemory; copyId: string }) {
     const [local] = useState(() => new ComposerMemory());
     const state = (shared?.memory ?? local).cell(cache.key, shared?.copyId ?? "", "fileMutation", () => ({
-        attempt: loadFileAttempt(localStorage, cache.key, cache.endpoint, cache.method, cache.path)
-            ?? (cache.restoreKey ? loadFileAttempt(localStorage, cache.restoreKey, cache.endpoint, cache.method, cache.path) : null),
+        attempt: loadFileAttempt(serverStorage(), cache.key, cache.endpoint, cache.method, cache.path)
+            ?? (cache.restoreKey ? loadFileAttempt(serverStorage(), cache.restoreKey, cache.endpoint, cache.method, cache.path) : null),
         busy: false, error: null as unknown, extra: undefined as Record<string, string> | undefined,
     }));
     const { attempt, busy, error } = useSyncExternalStore(state.subscribe, state.read, state.read);
     useEffect(() => {
         if (!attempt || !isLoggedIn()) return;
-        try { localStorage.setItem(cache.key, JSON.stringify(attempt)); }
+        try { serverStorage().setItem(cache.key, JSON.stringify(attempt)); }
         catch { state.set((s) => ({ ...s, error: new ApiError(0, "local_copy_unavailable", "요청 사본을 보관하지 못했습니다. 기기 저장 공간을 확인하세요.", true) })); }
     }, [cache.key]); // eslint-disable-line react-hooks/exhaustive-deps
     const clear = () => {
-        try { localStorage.removeItem(cache.key); }
+        try { serverStorage().removeItem(cache.key); }
         catch {
             state.set((s) => ({ ...s, busy: false, error: new ApiError(0, "local_copy_unavailable", "요청 기록을 정리하지 못했습니다. 기기 저장 공간을 확인하세요.", true) }));
             return false;
@@ -77,7 +78,7 @@ function useFileMutation<T>(onSuccess: (result: T, attempt: FileAttempt) => void
         const more = extra ?? (current.attempt?.key === a.key ? current.extra : undefined);
         state.set({ attempt: a, busy: true, error: null, extra: more });
         try {
-            try { localStorage.setItem(cache.key, JSON.stringify(a)); }
+            try { serverStorage().setItem(cache.key, JSON.stringify(a)); }
             catch { throw new ApiError(0, "local_copy_unavailable", "요청 사본을 보관하지 못해 실행하지 않았습니다. 기기 저장 공간을 확인하세요.", true); }
             const result = await api[a.method]<T>(a.path, { ...a.body, ...more }, { key: a.key });
             if (owner !== authGeneration()) return;
@@ -103,11 +104,11 @@ function fileError(error: unknown): string {
 /// 프로젝트 파일 탐색·편집. 저장은 연 시점의 sha256으로 외부 변경을 검사한다.
 export function FilesView({ tabId, projectId, initial: start }: { tabId: string; projectId: string; initial?: { path: string; line?: number } | null }) {
     const serverBlocked = useServerBlockReason();
-    const [openPath, setOpenPath] = useState<string | null>(() => start?.path ?? loadFileView(localStorage, projectId, tabId));
+    const [openPath, setOpenPath] = useState<string | null>(() => start?.path ?? loadFileView(serverStorage(), projectId, tabId));
     const [dir, setDir] = useState(openPath?.includes("/") ? openPath.slice(0, openPath.lastIndexOf("/")).replace(/^new:/, "") : ".");
     const [copyError, setCopyError] = useState(false);
     const selectPath = (path: string) => {
-        try { saveFileView(localStorage, projectId, tabId, path); setCopyError(false); }
+        try { saveFileView(serverStorage(), projectId, tabId, path); setCopyError(false); }
         catch { setCopyError(true); }
         setOpenPath(path);
     };
@@ -298,7 +299,7 @@ function FileEditor({ copyId, projectId, path, onSaved, line, disabled, onLock }
     const visible = usePaneVisible();
     const isNew = path.startsWith("new:");
     const real = isNew ? path.slice(4) : path;
-    const [saved] = useState(() => loadFileBuffer(localStorage, projectId, path, copyId));
+    const [saved] = useState(() => loadFileBuffer(serverStorage(), projectId, path, copyId));
     const cacheKey = JSON.stringify([projectId, real]);
     // 기기 편집 사본은 서버 원문과 비교해 복원해야 하므로, 사본이 있으면 cache로 먼저 열지 않는다.
     const [cached] = useState(() => isNew || saved?.buffer.text != null ? undefined : fileContents.get(cacheKey));
@@ -460,7 +461,7 @@ function FileEditor({ copyId, projectId, path, onSaved, line, disabled, onLock }
         const el = area.current;
         if (!c || c.text === null || !el || !isLoggedIn()) return;
         try {
-            saveFileBuffer(localStorage, projectId, path, copyId, {
+            saveFileBuffer(serverStorage(), projectId, path, copyId, {
                 text: value === c.text ? null : value, base,
                 start: el.selectionStart, end: el.selectionEnd, direction: el.selectionDirection,
                 top: el.scrollTop, left: el.scrollLeft,
