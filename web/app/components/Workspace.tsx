@@ -711,7 +711,7 @@ export function Workspace() {
             {editingProject && <ProjectEditDialog key={editingProject.project.id} {...editingProject} onClose={closeProjectEdit} />}
             {settingsTarget && <PushStatusContext.Provider value={pushStatus}><SettingsDialog key={`${settingsTarget.project_id ?? ""}:${settingsTarget.resource_id ?? ""}`}
                 target={settingsTarget} projectName={projects.data?.find((p) => p.id === settingsTarget.project_id)?.name}
-                open={open} onClose={() => setSettingsTarget(null)} /></PushStatusContext.Provider>}
+                onClose={() => setSettingsTarget(null)} /></PushStatusContext.Provider>}
             {adding === "project" && <AddProjectDialog blockedReason={serverBlocked} beforeMutation={requireServerAction} onDone={projectAdded} onClose={closeCreation} />}
             {adding === "folder" && <ProjectFolderDialog onDone={() => { setAdding(null); folders.reload(); }} onClose={closeCreation} />}
             {notice && (

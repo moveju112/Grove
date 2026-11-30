@@ -256,7 +256,6 @@ fn finish_turn(c: &Connection, now: &str, id: &str, from: &[&str], to: &str, err
         crate::agents::on_turn_finished(c, now, id, to)?;
         // 예약 실행 턴이면 실행 로그를 닫고 알림을 남긴다(같은 transaction).
         crate::schedules::on_turn_finished(c, now, id, to)?;
-        crate::bot_rooms::on_turn_finished(c, now, id, to)?;
     }
     Ok(n > 0)
 }
@@ -459,9 +458,7 @@ pub fn to_chat(history: &[(String, Value, Option<Value>)]) -> Vec<ChatMsg> {
     crate::history::from_rows(history)
 }
 
-fn native_resume(c: &Connection, turn: &Turn, profile: &str, protocol: &str, system: &str, shared_room: bool) -> ApiResult<Option<String>> {
-    // 그룹은 다른 봇이 쓴 이력까지 매번 전달해야 한다. CLI의 마지막 요청만 재개하면 공유 문맥을 잃는다.
-    if shared_room { return Ok(None); }
+fn native_resume(c: &Connection, turn: &Turn, profile: &str, protocol: &str, system: &str) -> ApiResult<Option<String>> {
     // 새 요청 바로 앞 응답까지 반영한 CLI만 재개한다. 다른 모델의 응답, 중단된 요청,
     // 비동기 결과 등이 사이에 있으면 새 native 세션에 Grove 이력을 전달한다.
     Ok(c.query_row(
@@ -498,20 +495,6 @@ pub fn system_prompt(def: &Value, project_root: &str, tools_enabled: bool) -> St
     }
     if let Some(b) = def["agent"]["body"].as_str() {
         parts.push(b.trim().to_string());
-    }
-    if let Some(name) = def["bot"]["name"].as_str() {
-        let mut s = format!("You are \"{name}\", a persistent assistant the user talks to directly.");
-        for (k, label) in [("persona", "Persona"), ("instructions", "Working instructions")] {
-            if let Some(t) = def["bot"][k].as_str().filter(|t| !t.trim().is_empty()) {
-                s.push_str(&format!("\n\n{label}:\n{}", t.trim()));
-            }
-        }
-        parts.push(s);
-    }
-    if let Some(room) = def.get("bot_room") {
-        parts.push(format!("You are replying as one member of a shared bot room. Members (data): {}. \
-            Answer only as yourself, considering earlier replies. Mentions select recipients, not permissions. \
-            Do not impersonate another member or start additional bot turns.", room["members"]));
     }
     if let Some(style) = output_style_prompt(def["output_style"].as_str()) {
         parts.push(style);
@@ -671,7 +654,7 @@ fn load_step(c: &Connection, turn_id: &str, epoch: &str, data: &std::path::Path)
         Some(crate::provider::cli::CliContext {
             cwd: root.clone(),
             usage_data_dir: Some(data.to_owned()),
-            resume: if managed_cli { None } else { native_resume(c, &t, &profile_id, &rp.protocol, &system, def.get("bot_room").is_some())? },
+            resume: if managed_cli { None } else { native_resume(c, &t, &profile_id, &rp.protocol, &system)? },
             service_tier: service_tier.map(str::to_owned),
             continuations: None,
             native_command: def["native_command"].as_str().map(str::to_string),
@@ -1229,9 +1212,6 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
                 if let Some(context) = &out.context_usage { content["context_usage"] = json!(context); }
                 if !images.items.is_empty() { content["attachments"] = json!(images.items); }
                 if completion_pending { content["pending_work"] = pending_work.clone(); }
-                if t.definition.get("bot_room").is_some() {
-                    content["bot"] = json!({"id":t.definition["bot"]["id"],"name":t.definition["bot"]["name"]});
-                }
                 // CLI 내부 활동은 화면에 표시만 한다.
                 if !out.activity.is_empty() { content["cli_activity"] = json!(cli_activity(&out.activity)); }
                 let model_input = out.native.map(|native| json!({
@@ -1553,13 +1533,10 @@ pub(crate) fn parse_model(value: Option<&str>) -> ApiResult<Option<String>> {
     }).transpose()
 }
 
-/// 프로필을 수정하지 않고 접수한 요청에만 모델을 고정한다. 봇은 서버 결합을 유지한다.
+/// 프로필을 수정하지 않고 접수한 요청에만 모델을 고정한다.
 pub(crate) fn set_turn_model(tx: &Connection, turn_id: &str, model: Option<&str>) -> ApiResult<()> {
     let Some(model) = model else { return Ok(()) };
     let turn = get_turn(tx, turn_id)?;
-    if turn.definition.get("bot").is_some() {
-        return Err(ApiError::invalid("봇 모델은 봇 설정에서 변경하세요"));
-    }
     tx.execute("UPDATE turns SET definition_snapshot=json_set(definition_snapshot,'$.model_selection',json(?2)) WHERE id=?1",
         params![turn_id, json!({"profile_id":turn.profile_id,"model":model}).to_string()])?;
     Ok(())
@@ -1687,21 +1664,10 @@ pub(crate) fn enqueue_with_attachments(
         return Err(ApiError::conflict("unknown_pending_review", "결과 불명 작업을 먼저 검토하세요")
             .with_details(json!({ "unreviewed_unknown": s.unreviewed_unknown })));
     }
-    // 봇 대화면 요청의 프로필·에이전트 대신 봇 설정을 쓴다(BOT-005: 접수 시점 값으로 고정).
-    let room = crate::bot_rooms::binding(tx, session_id, text, source)?;
-    let bot = match &room {
-        Some(room) => Some((room.profile.clone(), room.bot.clone())),
-        None => crate::bots::turn_binding(tx, session_id)?,
-    };
-    let (profile_id, agent_id) = match &bot {
-        Some((p, _)) => (p.as_str(), None),
-        None => (profile_id, agent_id),
-    };
     let profile=crate::models::get_enabled_profile(tx, profile_id)?;
     let managed_cli = provider::cli::is_cli(&profile.protocol)
         && source.is_some_and(|s| s["limits"].is_object());
-    let inherited_tools = source.is_some_and(|s| matches!(s["kind"].as_str(), Some("retry" | "continuation" | "agent_run"))
-        || (s["kind"] == "bot_room" && s["room_dispatch"].is_string()));
+    let inherited_tools = source.is_some_and(|s| matches!(s["kind"].as_str(), Some("retry" | "continuation" | "agent_run")));
     let tools = if inherited_tools && !managed_cli && profile.capabilities.tools == Some(false) {
         false
     } else { profile.turn_tools(requested_tools) };
@@ -1722,12 +1688,6 @@ pub(crate) fn enqueue_with_attachments(
     if let Some(a) = agent_id {
         let ad = crate::definitions::resolve_turn_agent(tx, a)?;
         def["agent"] = json!({ "id": a, "revision": ad.def.revision, "body_sha256": ad.def.body_sha256, "body": ad.def.body });
-    }
-    if let Some((_, b)) = &bot {
-        def["bot"] = b.clone();
-    }
-    if let Some(room) = &room {
-        def["bot_room"] = json!({"session_id":session_id,"members":room.room.members});
     }
     def["output_style"] = crate::settings::effective(tx, "output.style", Some(&s.project_id), Some(session_id))?;
     // 사용자가 명시한 시간 예산만 고정한다(0 = 제한 없음, RUN-021). 실행 중 설정 변경은 다음 요청부터.
@@ -1778,14 +1738,8 @@ pub(crate) fn enqueue_with_attachments(
     }
     let attachments = attachments.filter(|a| !a.items.is_empty());
     if let Some(a) = attachments { content["attachments"] = json!(a.items); }
-    let msg = match room.as_ref().and_then(|r| r.reuse_message.clone()) {
-        Some(msg) => msg,
-        None => {
-            let msg = crate::sessions::append_message(tx, now, session_id, "user", &content, Some(&tid), attachments.map(|a| &a.model_input))?;
-            if let Some(a) = attachments { crate::attachments::bind(tx, now, &msg.id, a)?; }
-            msg
-        }
-    };
+    let msg = crate::sessions::append_message(tx, now, session_id, "user", &content, Some(&tid), attachments.map(|a| &a.model_input))?;
+    if let Some(a) = attachments { crate::attachments::bind(tx, now, &msg.id, a)?; }
     let ins = tx.execute(
         "INSERT INTO turns (id, session_id, status, request_message_id, profile_id, agent_id, workflow_id, definition_snapshot, tools_enabled, owner_epoch, usage, created_at, updated_at, owner_key, provider_ms) \
          VALUES (?1, ?2, 'queued', ?3, ?4, ?5, ?6, ?7, ?8, ?9, '{}', ?10, ?10, ?11, 0)",
@@ -1797,9 +1751,6 @@ pub(crate) fn enqueue_with_attachments(
         return Err(ApiError::busy("이 세션에서 이미 턴이 실행 중입니다"));
     }
     ins?;
-    if let Some(room) = &room {
-        crate::bot_rooms::record(tx, room, &msg.id, &tid)?;
-    }
     let t = emit_turn(tx, now, &tid)?;
     Ok((t, msg))
 }
@@ -1925,15 +1876,11 @@ pub async fn retry(State(app): State<App>, p: Principal, headers: HeaderMap, Pat
                 return Err(ApiError::invalid("다른 프로필에서는 CLI 명령을 다시 선택해 새 요청으로 보내세요"));
             }
         }
-        let mut src = json!({ "kind": "retry", "turn_id": old.id, "limits": old.definition["limits"] });
-        if old.definition.get("bot_room").is_some() { src["room_retry_bot"] = old.definition["bot"]["id"].clone(); }
+        let src = json!({ "kind": "retry", "turn_id": old.id, "limits": old.definition["limits"] });
         // 예전 화면에 남은 숨은 선택으로 내부 유지관리 역할이 붙은 요청은 기본 역할로 다시 실행한다.
         let agent = old.agent_id.as_deref().filter(|a| crate::definitions::execution("agent", a) != "background");
         let (t, msg) = enqueue_with_attachments(tx, now, &epoch, &owner, &old.session_id, &text, profile, agent, Some(old.tools_enabled), Some(&src), Some(&prepared))?;
         let (model, effort, tier) = if let Some(s) = &selection {
-            if t.definition.get("bot").is_some() {
-                return Err(ApiError::invalid("봇 모델은 봇 설정에서 변경하세요"));
-            }
             (s.model.as_deref(), s.effort.as_deref(), s.service_tier.as_deref())
         } else {
             let model = old.definition["model_selection"]["model"].as_str().filter(|_| old.definition["model_selection"]["profile_id"] == profile);
@@ -2251,9 +2198,8 @@ mod tests {
             assert_eq!(adjacent.cli.as_ref().unwrap().resume.as_deref(), Some("a1"));
             assert_eq!(provider::cli::prompt(&adjacent, false), "Adjacent question");
             let t = get_turn(c, "a2")?;
-            assert!(native_resume(c, &t, "claude", "claude_code", &adjacent.system, true)?.is_none());
-            assert!(native_resume(c, &t, "claude", "claude_code", "changed system", false)?.is_none());
-            assert!(native_resume(c, &t, "claude", "codex_cli", &adjacent.system, false)?.is_none());
+            assert!(native_resume(c, &t, "claude", "claude_code", "changed system")?.is_none());
+            assert!(native_resume(c, &t, "claude", "codex_cli", &adjacent.system)?.is_none());
             c.execute("UPDATE cli_sessions SET assistant_seq=NULL WHERE profile_id='claude'", [])?;
             assert!(load_step(c, "a2", "epoch", &data)?.unwrap().request.cli.unwrap().resume.is_none());
             answer("a2", "claude", "claude_code", &adjacent, "Adjacent answer")?;

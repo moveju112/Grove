@@ -262,7 +262,7 @@ pub async fn icon_photo(State(app): State<App>, _p: Principal, Path((id, sha)): 
                      WHERE p.id=?1 AND p.icon_photo_sha256=?2", params![id, hash], |r| r.get(0))
             .optional()?.ok_or_else(|| ApiError::not_found("프로젝트 사진이 없습니다"))
     }).await?;
-    crate::bot_avatars::png_response(&headers, png, &sha)
+    crate::icon_image::png_response(&headers, png, &sha)
 }
 
 #[derive(Deserialize)]
@@ -397,7 +397,7 @@ pub async fn update(
             }
             let (png, sha) = tokio::task::spawn_blocking(move || -> ApiResult<_> {
                 let bytes = STANDARD.decode(encoded).map_err(|_| ApiError::invalid("사진 데이터가 올바르지 않습니다"))?;
-                let (png, _, _, _) = crate::bot_avatars::normalize(&bytes)?;
+                let (png, _, _, _) = crate::icon_image::normalize(&bytes)?;
                 let sha = crate::util::sha256_hex(&png);
                 Ok((png, sha))
             }).await.map_err(|e| ApiError::internal(e.to_string()))??;

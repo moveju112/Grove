@@ -594,7 +594,7 @@ async fn notification<W: AsyncWrite + Unpin>(
             state.turn = turn.map(str::to_owned);
             let response = match state.pending_questions.open(handle, &event["id"], params).await {
                 Ok(()) => return Ok(()),
-                Err(error) if matches!(error.code, "invalid_request" | "forbidden" | "policy_denied" | "read_only" | "bot_inactive") =>
+                Err(error) if matches!(error.code, "invalid_request" | "forbidden" | "policy_denied" | "read_only") =>
                     json!({"id": event["id"], "error": {"code": -32602, "message": "Grove could not present this question"}}),
                 Err(error) => return Err(ProviderError::new(error.code, error.message)),
             };
@@ -659,7 +659,7 @@ async fn open_async_question(event: &Value, state: &mut State) -> Result<(), Pro
             state.async_messages.insert(id.to_owned());
             Ok(())
         }
-        Err(error) if matches!(error.code, "invalid_request" | "forbidden" | "policy_denied" | "read_only" | "bot_inactive" | "turn_ended") => Ok(()),
+        Err(error) if matches!(error.code, "invalid_request" | "forbidden" | "policy_denied" | "read_only" | "turn_ended") => Ok(()),
         Err(error) => Err(ProviderError::new(error.code, error.message)),
     }
 }

@@ -230,6 +230,9 @@ async fn migration_adopts_legacy_logs_without_rewriting_original_bytes() {
         let tables: Vec<String> = legacy.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").unwrap()
             .query_map([], |r|r.get(0)).unwrap().collect::<Result<_,_>>().unwrap();
         for table in tables {
+            // 이후 migration이 없앤 표(예: 봇 기능)는 최신 DB에 없으므로 v33 초기 상태로 둔다.
+            let retired: bool = legacy.query_row("SELECT NOT EXISTS(SELECT 1 FROM latest.sqlite_master WHERE type='table' AND name=?1)", [&table], |r| r.get(0)).unwrap();
+            if retired { continue; }
             let columns: Vec<String> = legacy.prepare(&format!("PRAGMA table_info({table})")).unwrap()
                 .query_map([], |r|r.get(1)).unwrap().collect::<Result<_,_>>().unwrap();
             let columns = columns.join(",");

@@ -321,72 +321,6 @@ async fn restart_interrupts_running_without_replay_and_records_missed() {
     assert!(titles.iter().any(|t| t.contains("중단")), "{titles:?}");
 }
 
-/// RTE-001·002·006·009·010: 담당 봇 예약은 확인 전 일시 정지로 저장(모델 호출 0)하고, 실행 시점의 봇 home에서 봇 설정으로 실행한다.
-/// 봇 초기화 뒤에는 새 home으로 전달하고, 봇이 비활성이면 다른 대화로 돌리지 않고 시작 실패로 남긴다.
-#[tokio::test]
-async fn bot_owned_schedule_runs_in_current_home_and_stops_when_bot_inactive() {
-    let c = ctx().await;
-    let (st, b) = c.s.post("/api/v1/bots", json!({ "name": "점검봇", "project_id": c.pid, "profile_id": c.prof })).await;
-    assert_eq!(st, StatusCode::CREATED, "{b}");
-    let bid = b["id"].as_str().unwrap().to_string();
-    // 잘못된 조합은 저장 전에 거부한다
-    let other = c.s.create_project("sch-other").await;
-    let (st, ob) = c.s.post("/api/v1/bots", json!({ "name": "다른봇", "project_id": other["id"], "profile_id": c.prof })).await;
-    assert_eq!(st, StatusCode::CREATED);
-    for (extra, why) in [
-        (json!({ "bot_id": ob["id"], "session_mode": "same" }), "다른 프로젝트 봇"),
-        (json!({ "bot_id": bid, "session_mode": "new" }), "봇 home 대신 새 대화"),
-        (json!({ "bot_id": bid, "session_mode": "same", "agent_id": "default" }), "다른 에이전트"),
-        (json!({ "bot_id": bid, "session_mode": "same", "profile_id": "other-profile" }), "봇과 다른 모델"),
-    ] {
-        let (st, e) = c.create(extra).await;
-        assert!(st.is_client_error(), "{why}: {e}");
-    }
-    let (st, sch) = c.create(json!({ "bot_id": bid, "session_mode": "same", "start_paused": true, "interval_minutes": 1, "at": fmt(time::OffsetDateTime::now_utc() + time::Duration::seconds(2)) })).await;
-    assert_eq!(st, StatusCode::CREATED, "{sch}");
-    assert_eq!((sch["status"].as_str(), sch["paused_reason"].as_str(), sch["bot_id"].as_str()), (Some("paused"), Some("user"), Some(bid.as_str())));
-    let id = sch["id"].as_str().unwrap().to_string();
-    tokio::time::sleep(Duration::from_millis(3000)).await;
-    assert!(c.runs(&id).await.is_empty() && c.f.requests().is_empty(), "일시 정지로 저장한 예약은 실행·모델 호출을 하지 않는다");
-    // 수동 실행: 봇 home에 예약 출처로 전달
-    c.f.push(fixture::text("점검 완료"));
-    let (st, r) = c.s.post(&format!("/api/v1/schedules/{id}/run"), json!({})).await;
-    assert_eq!(st, StatusCode::ACCEPTED, "{r}");
-    let runs = c.wait_run(&id, |r| r.first().is_some_and(|x| x["status"] == "completed")).await;
-    let (_, bv) = c.s.get(&format!("/api/v1/bots/{bid}")).await;
-    let home = bv["home_session_id"].as_str().unwrap().to_string();
-    assert_eq!(runs[0]["session_id"].as_str(), Some(home.as_str()), "결과는 봇 home");
-    let (_, msgs) = c.s.get(&format!("/api/v1/sessions/{home}/messages")).await;
-    let all = msgs.to_string();
-    assert!(all.contains("\"kind\":\"schedule\"") && all.contains(&bid) && all.contains("점검 완료"), "예약 출처·봇·결과: {all}");
-    assert_eq!(c.f.requests().len(), 1);
-    // 봇 대화 초기화 뒤에는 새 home으로 전달한다
-    let (_, cur) = c.s.get(&format!("/api/v1/bots/{bid}")).await;
-    let (st, _) = c.s.post(&format!("/api/v1/bots/{bid}/status"), json!({ "expected_revision": cur["revision"], "action": "reset" })).await;
-    assert!(st.is_success());
-    c.f.push(fixture::text("두 번째"));
-    tokio::time::sleep(Duration::from_millis(1100)).await;
-    let (st, r) = c.s.post(&format!("/api/v1/schedules/{id}/run"), json!({})).await;
-    assert_eq!(st, StatusCode::ACCEPTED, "{r}");
-    let runs = c.wait_run(&id, |r| r.len() == 2 && r.iter().all(|x| x["status"] == "completed")).await;
-    let (_, bv) = c.s.get(&format!("/api/v1/bots/{bid}")).await;
-    let home2 = bv["home_session_id"].as_str().unwrap().to_string();
-    assert_ne!(home2, home);
-    assert!(runs.iter().any(|x| x["session_id"].as_str() == Some(home2.as_str())));
-    // 비활성 봇: 실행 직전 확인으로 시작 실패, 모델 호출 없음, 다른 대화를 만들지 않음
-    let (_, cur) = c.s.get(&format!("/api/v1/bots/{bid}")).await;
-    let (st, _) = c.s.post(&format!("/api/v1/bots/{bid}/status"), json!({ "expected_revision": cur["revision"], "action": "disable" })).await;
-    assert!(st.is_success());
-    tokio::time::sleep(Duration::from_millis(1100)).await;
-    let (_, r) = c.s.post(&format!("/api/v1/schedules/{id}/run"), json!({})).await;
-    assert_eq!(r["status"], "start_failed", "{r}");
-    assert!(r["detail"].as_str().unwrap().contains("비활성"), "{r}");
-    assert!(r["session_id"].is_null());
-    assert_eq!(c.f.requests().len(), 2, "비활성 봇은 모델을 부르지 않는다");
-    let (_, bv) = c.s.get(&format!("/api/v1/bots/{bid}")).await;
-    assert_eq!(bv["home_session_id"].as_str(), Some(home2.as_str()), "이전 결과·home 보존");
-}
-
 /// RTE-004·005, AUTO-010: 서명한 webhook만 접수하고, 같은 event는 한 번만 실행하며, payload는 신뢰하지 않는 데이터로 전달한다.
 #[tokio::test]
 async fn webhook_requires_signature_and_runs_each_event_once() {
@@ -485,14 +419,13 @@ async fn webhook_requires_signature_and_runs_each_event_once() {
     assert_eq!(st, StatusCode::NOT_FOUND);
 }
 
-/// RTE-011: 봇 예약을 webhook으로 받아 실행하던 중 서버가 멈추면 실행은 interrupted로 남고 자동 재실행하지 않는다.
+/// RTE-011: 같은 대화 예약을 webhook으로 받아 실행하던 중 서버가 멈추면 실행은 interrupted로 남고 자동 재실행하지 않는다.
 /// 재시작 뒤 같은 event를 다시 받아도 기존 run을 돌려줄 뿐 새로 실행하지 않는다(결과 전달은 턴 종료와 같은 transaction이라 별도 outbox가 없다).
 #[tokio::test]
 async fn webhook_run_interrupted_by_restart_is_not_replayed_on_resend() {
     let mut c = ctx().await;
-    let (_, b) = c.s.post("/api/v1/bots", json!({ "name": "훅봇", "project_id": c.pid, "profile_id": c.prof })).await;
-    let bid = b["id"].as_str().unwrap().to_string();
-    let (st, sch) = c.create(json!({ "bot_id": bid, "session_mode": "same" })).await;
+    let sid = c.s.create_session(&c.pid).await["id"].as_str().unwrap().to_string();
+    let (st, sch) = c.create(json!({ "session_mode": "same", "session_id": sid })).await;
     assert_eq!(st, StatusCode::CREATED, "{sch}");
     let id = sch["id"].as_str().unwrap().to_string();
     let (_, on) = c.s.post(&format!("/api/v1/schedules/{id}/webhook"), json!({ "enable": true })).await;
@@ -534,20 +467,18 @@ async fn webhook_run_interrupted_by_restart_is_not_replayed_on_resend() {
     assert!(c.f.requests().len() <= 1, "중단된 실행을 자동으로 다시 부르지 않는다");
     let (_, t) = c.s.get(&format!("/api/v1/turns/{tid}")).await;
     assert_eq!(t["status"], "interrupted");
-    let (_, bv) = c.s.get(&format!("/api/v1/bots/{bid}")).await;
-    assert_eq!(t["session_id"], bv["home_session_id"], "중단 기록은 담당 봇 대화에 남는다");
+    assert_eq!(t["session_id"].as_str(), Some(sid.as_str()), "중단 기록은 예약한 대화에 남는다");
 }
 
-/// QUIET-001~007: 직전 완료 결과와 같을 때만 no_change로 조용히 끝내고(알림·봇 미읽음 없음, 기록·비용은 남김),
+/// QUIET-001~007: 직전 완료 결과와 같을 때만 no_change로 조용히 끝내고(알림 없음, 기록·비용은 남김),
 /// 첫 결과·다른 결과·도구 일부 실패·승인 필요·사용자 직접 실행은 알린다.
 #[tokio::test]
 async fn quiet_policy_skips_notification_only_for_evidenced_unchanged_results() {
     let c = ctx().await;
-    let (_, b) = c.s.post("/api/v1/bots", json!({ "name": "조용봇", "project_id": c.pid, "profile_id": c.prof })).await;
-    let bid = b["id"].as_str().unwrap().to_string();
+    let sid = c.s.create_session(&c.pid).await["id"].as_str().unwrap().to_string();
     let (st, e) = c.create(json!({ "quiet_policy": "sometimes" })).await;
     assert_eq!(st, StatusCode::BAD_REQUEST, "{e}");
-    let (st, sch) = c.create(json!({ "bot_id": bid, "session_mode": "same", "quiet_policy": "unchanged_result", "tools": true, "on_approval": "fail" })).await;
+    let (st, sch) = c.create(json!({ "session_mode": "same", "session_id": sid, "quiet_policy": "unchanged_result", "tools": true, "on_approval": "fail" })).await;
     assert_eq!(st, StatusCode::CREATED, "{sch}");
     let id = sch["id"].as_str().unwrap().to_string();
     let (_, on) = c.s.post(&format!("/api/v1/schedules/{id}/webhook"), json!({ "enable": true })).await;
@@ -570,7 +501,7 @@ async fn quiet_policy_skips_notification_only_for_evidenced_unchanged_results() 
     assert_eq!((r[0]["result_class"].as_str(), r[0]["notified"].as_bool()), (Some("changed"), Some(true)));
     assert_eq!(r[0]["result_evidence"]["reason"], "no_previous_result");
     assert_eq!(notes().await, 1);
-    // 2) 같은 결과: 조용히 끝남(알림·미읽음 없음), 기록·근거·비용은 남김
+    // 2) 같은 결과: 조용히 끝남(알림 없음), 기록·근거·비용은 남김
     c.f.push(fixture::text("상태 정상"));
     fire("q2").await;
     let r = c.wait_run(&id, done(2)).await;
@@ -578,8 +509,6 @@ async fn quiet_policy_skips_notification_only_for_evidenced_unchanged_results() 
     assert_eq!(quiet["notified"], false);
     assert!(quiet["result_evidence"]["previous_run_id"].is_string() && quiet["ended_at"].is_string() && quiet["usage"].is_object(), "{quiet}");
     assert_eq!(notes().await, 1, "변화 없음은 알리지 않는다");
-    let (_, bv) = c.s.get(&format!("/api/v1/bots/{bid}")).await;
-    assert_eq!(bv["unread"], false, "조용한 종료는 봇 미읽음을 늘리지 않는다");
     // 3) 모델이 '변화 없음'이라고 써도 결과가 다르면 변화 있음
     c.f.push(fixture::text("변화 없음"));
     fire("q3").await;

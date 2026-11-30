@@ -1,22 +1,13 @@
-//! 봇 사용자 아바타(BOT-003). 기본형은 색+이니셜(`bots.avatar_color`)이고, 사용자 이미지는 선택이다.
+//! 업로드 이미지 정규화(프로젝트 아이콘 사진).
 //!
 //! - 받는 형식은 내용으로 판별한 PNG·JPEG·GIF·WebP뿐이다(요청 Content-Type·확장자를 믿지 않음). SVG·HTML 등 능동 콘텐츠는 거절한다.
 //! - 2MiB·4096×4096·할당 64MiB 안에서 실제로 디코딩하고, 첫 프레임만 256px 안의 PNG로 다시 인코딩해 저장한다.
 //!   원본 바이트·메타데이터(EXIF 위치 등)·다중 형식(polyglot) 내용은 저장하지 않는다.
 //! - 응답은 `image/png` + `nosniff` + sandbox CSP로 내보낸다. 파일 경로 참조는 받지 않는다(서버 파일 접근 경로가 없음).
 
-use crate::App;
-use crate::auth::Principal;
 use crate::error::{ApiError, ApiResult};
-use crate::{events, idem};
-use axum::Json;
-use axum::extract::{Path, State};
-use base64::{Engine, engine::general_purpose::STANDARD};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use rusqlite::{OptionalExtension, params};
-use serde::Deserialize;
-use serde_json::json;
 
 pub const MAX_BYTES: usize = 2 * 1024 * 1024;
 const MAX_SIDE: u32 = 4096;
@@ -25,7 +16,7 @@ const SIZE: u32 = 256;
 /// 검사·디코딩 뒤 정사각 크기 안으로 줄인 PNG(바이트, 원본 형식, 결과 폭·높이).
 pub fn normalize(bytes: &[u8]) -> ApiResult<(Vec<u8>, &'static str, u32, u32)> {
     if bytes.is_empty() || bytes.len() > MAX_BYTES {
-        return Err(ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "아바타 이미지는 2MiB 이하여야 합니다"));
+        return Err(ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "이미지는 2MiB 이하여야 합니다"));
     }
     let mime = crate::attachments::sniff(bytes);
     let format = match mime {
@@ -47,70 +38,6 @@ pub fn normalize(bytes: &[u8]) -> ApiResult<(Vec<u8>, &'static str, u32, u32)> {
     let mut out = std::io::Cursor::new(vec![]);
     img.to_rgba8().write_to(&mut out, image::ImageFormat::Png).map_err(|_| invalid())?;
     Ok((out.into_inner(), mime, img.width(), img.height()))
-}
-
-fn bot_exists(c: &rusqlite::Connection, id: &str) -> ApiResult<crate::bots::Bot> {
-    let b = crate::bots::get(c, id)?;
-    if b.deleted_at.is_some() {
-        return Err(ApiError::conflict("deleted", "삭제한 봇입니다"));
-    }
-    Ok(b)
-}
-
-#[derive(Deserialize)]
-pub struct AvatarBody {
-    /// 이미지 원문(base64). 첨부 업로드와 같은 형식.
-    pub data_base64: String,
-}
-
-/// 아바타 설정. 같은 Idempotency-Key·같은 이미지는 같은 결과다.
-pub async fn put(State(app): State<App>, p: Principal, headers: HeaderMap, Path(id): Path<String>, Json(b): Json<AvatarBody>) -> ApiResult<Response> {
-    if b.data_base64.len() > MAX_BYTES.div_ceil(3) * 4 {
-        return Err(ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "아바타 이미지는 2MiB 이하여야 합니다"));
-    }
-    let body = STANDARD.decode(b.data_base64.trim()).map_err(|_| ApiError::invalid("base64 이미지 내용이 올바르지 않습니다"))?;
-    let (png, mime, w, h) = tokio::task::spawn_blocking(move || normalize(&body)).await.map_err(|e| ApiError::internal(e.to_string()))??;
-    let sha = crate::util::sha256_hex(&png);
-    let hash = idem::body_hash("bot.avatar.put", &json!({ "id": id, "sha": sha }));
-    idem::run(&app, &p, &headers, &hash, move |tx, now| {
-        bot_exists(tx, &id)?;
-        tx.execute(
-            "INSERT INTO bot_avatars (bot_id, png, sha256, source_mime, width, height, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) \
-             ON CONFLICT(bot_id) DO UPDATE SET png = excluded.png, sha256 = excluded.sha256, source_mime = excluded.source_mime, \
-             width = excluded.width, height = excluded.height, updated_at = excluded.updated_at",
-            params![id, png, sha, mime, w, h, now],
-        )?;
-        let v = json!({ "bot_id": id, "avatar_sha256": sha, "width": w, "height": h, "source_mime": mime });
-        let b = crate::bots::get(tx, &id)?;
-        events::append(tx, now, "bot.changed", Some(&b.project_id), b.home_session_id.as_deref(), &serde_json::to_value(&b)?)?;
-        Ok((StatusCode::OK, v))
-    })
-    .await
-}
-
-/// 아바타를 지우고 기본형으로 돌아간다.
-pub async fn remove(State(app): State<App>, p: Principal, headers: HeaderMap, Path(id): Path<String>) -> ApiResult<Response> {
-    let hash = idem::body_hash("bot.avatar.delete", &json!({ "id": id }));
-    idem::run(&app, &p, &headers, &hash, move |tx, now| {
-        bot_exists(tx, &id)?;
-        tx.execute("DELETE FROM bot_avatars WHERE bot_id = ?1", params![id])?;
-        let b = crate::bots::get(tx, &id)?;
-        events::append(tx, now, "bot.changed", Some(&b.project_id), b.home_session_id.as_deref(), &serde_json::to_value(&b)?)?;
-        Ok((StatusCode::OK, json!({ "bot_id": id, "avatar_sha256": null })))
-    })
-    .await
-}
-
-pub async fn get(State(app): State<App>, _p: Principal, Path(id): Path<String>, headers: HeaderMap) -> ApiResult<Response> {
-    let row: Option<(Vec<u8>, String)> = app
-        .db
-        .call(move |c| {
-            crate::bots::get(c, &id)?;
-            Ok(c.query_row("SELECT png, sha256 FROM bot_avatars WHERE bot_id = ?1", params![id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?)
-        })
-        .await?;
-    let (png, sha) = row.ok_or_else(|| ApiError::not_found("사용자 아바타가 없습니다(기본형 사용)"))?;
-    png_response(&headers, png, &sha)
 }
 
 pub(crate) fn png_response(headers: &HeaderMap, png: Vec<u8>, sha: &str) -> ApiResult<Response> {

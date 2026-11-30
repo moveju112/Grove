@@ -39,9 +39,7 @@ import { useSettingsLink } from "./settings-links/useSettingsLink";
 import type { SettingLinkReady } from "./settings-links/reveal";
 import { useDefinitionDraft } from "./definition-updates/useDefinitionDraft";
 import { AgentOverview } from "./agent-overview/AgentOverview";
-import { BotsPanel } from "./BotsPanel";
 import { AgentConnect } from "./AgentConnect";
-import type { Opener } from "./Workspace";
 import { SettingsGroup } from "./SettingsGroup";
 import { Icon, type IconName } from "./icons";
 import { Button } from "../design/Button";
@@ -88,7 +86,6 @@ const settingMenu = (def: SettingDef) => isWorkflowSetting(def.key) ? "workflow"
     : SETTING_MENUS[def.key] ?? SETTING_MENUS[def.key.split(".")[0]!] ?? def.menu;
 export const ITEMS: Item[] = [
     { id: "basic-definitions", menu: "workflow", label: "기본 역할·워크플로우", keywords: "기본 보조 메모리 maintainer title generator compressor solo 컨텍스트 압축 컨텍스트 탐색 실패 분석 인계 요약", scope: "서버 전체" },
-    { id: "bots", menu: "workflow", label: "봇", keywords: "bot persona 봇", scope: "서버 전체" },
     { id: "secrets", menu: "model", label: "API 키", keywords: "key secret 비밀 openai anthropic gemini", scope: "서버 전체" },
     { id: "profiles", menu: "model", label: "모델 프로필", keywords: "model provider endpoint url 모델 timeout temperature max_tokens", scope: "서버 전체" },
     { id: "definitions", menu: "agents", label: "위임 에이전트", keywords: "agent workflow prompt 지침", scope: "서버 전체" },
@@ -116,8 +113,8 @@ export const ITEMS: Item[] = [
     { id: "server-update", menu: "server", label: "서버 업데이트", keywords: "update automatic 자동 업데이트", scope: "서버 전체" },
 ];
 
-export function Settings({ projectId, projectName, sessionId, initialMenu, open }: {
-    projectId?: string; projectName?: string; sessionId?: string; initialMenu?: "shortcuts"; open: Opener;
+export function Settings({ projectId, projectName, sessionId, initialMenu }: {
+    projectId?: string; projectName?: string; sessionId?: string; initialMenu?: "shortcuts";
 }) {
     const [area, setArea] = useState<SettingsArea>(projectId && !initialMenu ? "daemon" : "local");
     const [menu, setMenu] = useState<Menu>(initialMenu ?? (projectId ? "workflow" : "display"));
@@ -219,7 +216,6 @@ export function Settings({ projectId, projectName, sessionId, initialMenu, open 
                 {visible("source-settings") && <Section item="source-settings"><SourceSettings projectId={projectId} /></Section>}
                 {(["theme", "font", "enter", "terminal-paste", "shortcuts", "running-send", "recent", "sidebar-usage", "notify", "time", "transcript", "leaves"] as const).some(visible)
                     && <DisplayPrefs show={visible} />}
-                {visible("bots") && <Section item="bots"><BotsPanel open={open} /></Section>}
                 {visible("devices") && <Section item="devices"><DeviceConnections /></Section>}
                 {visible("hosts") && <Section item="hosts"><Hosts /></Section>}
                 {visible("device-name") && <Section item="device-name"><CurrentDeviceName onSaved={() => invalidate("devices")} /></Section>}

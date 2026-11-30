@@ -61,8 +61,6 @@ type Props = {
     onSend: (text: string, o: SendOptions, key: string, follow?: FollowKind, attachments?: string[], moveToSession?: (id: string, deliveryKey: string) => void) => Promise<void>;
     /// 이 화면이 제공하는 slash command(UI-024). 입력창 공통 명령(/tools·/save·/model)은 Composer가 가진다.
     commands?: RunCommand[];
-    /// 봇 대화는 서버가 결합한 실제 프로필을 쓰며 로컬 선택을 변경하지 않는다.
-    boundProfileId?: string | null;
     worktreeId?: string;
     beforeComposer?: (modelOptions: SendOptions | null, disabled: boolean) => ReactNode;
     sendAccessory?: ReactNode;
@@ -75,7 +73,7 @@ export type RunCommand = SlashCommand & { run: (arg: string, o: SendOptions) => 
 export type { FollowKind } from "../state/sendOptions";
 
 /// 작성 중인 입력은 메모리에만 둔다. 이미 보낸 요청의 결과 확인에만 기기 저장소를 쓴다.
-export function Composer({ projectId, resourceKey, copyId, disabled: parentDisabled, running, lastModel, onSend, commands, boundProfileId, worktreeId, beforeComposer, sendAccessory, statusAccessory }: Props) {
+export function Composer({ projectId, resourceKey, copyId, disabled: parentDisabled, running, lastModel, onSend, commands, worktreeId, beforeComposer, sendAccessory, statusAccessory }: Props) {
     const serverBlocked = useServerBlockReason();
     const disabled = parentDisabled ?? serverBlocked;
     const store = localRecoveryStorage();
@@ -104,11 +102,11 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
                 }
             } catch { /* 모델 선택 저장소를 사용할 수 없으면 기본값을 쓴다. */ }
         }
-        return { turnId, phase: boundProfileId !== undefined || restored?.profileId ? "ready" : "loading",
+        return { turnId, phase: restored?.profileId ? "ready" : "loading",
             options: restored ?? { ...deviceOptions, profileId: null, model: null } };
     });
     // 같은 턴을 보고 직접 고른 값은 탭별로 보존한다. 다른 기기에서 보낸 새 턴이 있으면 그 모델을 이어 쓴다.
-    const inherit = boundProfileId === undefined && !pending && lastModel && lastModel.turn_id !== selectionState.turnId;
+    const inherit = !pending && lastModel && lastModel.turn_id !== selectionState.turnId;
     const opts = inherit ? inheritTurnModel(selectionState.options, lastModel) : selectionState.options;
     const setOpts = (options: SendOptions) => setSelectionState({
         phase: options.profileId ? "ready" : selectionState.phase, turnId: lastModel?.turn_id, options,
@@ -124,16 +122,16 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
     const [expandedModel, setExpandedModel] = useState(false);
     const [inputFocused, setInputFocused] = useState(false);
     const profiles = useQuery<ModelProfile[]>("profiles", () => api.get("/model-profiles"));
-    const defaults = useQuery<{ items: { key: string; effective: unknown }[] }>(boundProfileId === undefined ? `settings:${projectId}` : null,
+    const defaults = useQuery<{ items: { key: string; effective: unknown }[] }>(`settings:${projectId}`,
         () => api.get(`/settings/effective?project_id=${encodeURIComponent(projectId)}`));
     const prefs = usePrefs("runningSendMode", "enterToSend");
     const follow = prefs.runningSendMode;
-    const ready = boundProfileId !== undefined || !!inherit || selectionState.phase === "ready";
+    const ready = !!inherit || selectionState.phase === "ready";
     useEffect(() => {
-        if (!ready || boundProfileId !== undefined || !isLoggedIn() || authGeneration() !== owner) return;
+        if (!ready || !isLoggedIn() || authGeneration() !== owner) return;
         try { localStorage.setItem(selectionKey, JSON.stringify({ ...selectionState.options, turnId: selectionState.turnId })); }
         catch { setMsg("이 입력창의 모델 선택을 저장하지 못했어요."); }
-    }, [ready, boundProfileId, owner, selectionKey, selectionState]);
+    }, [ready, owner, selectionKey, selectionState]);
     useEffect(() => {
         if (ready || !profiles.data || !defaults.data) return;
         const configured = defaults.data.items.find((item) => item.key === "model.default_profile")?.effective;
@@ -149,13 +147,12 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
         opts,
         profiles.data && [...profiles.data].sort((a, b) => Number(a.enabled === false) - Number(b.enabled === false)).map((p) => p.id),
     );
-    const bound = boundProfileId === undefined ? resolved : { ...resolved, profileId: boundProfileId, model: null, agentId: null };
-    const selectedProfile = profiles.data?.find((p) => p.id === bound.profileId);
+    const selectedProfile = profiles.data?.find((p) => p.id === resolved.profileId);
     // 예전 로컬 기본값(tools: false)은 새 요청에 쓰지 않는다. 전송 복구는 원래 요청을 그대로 쓴다.
     const catalog = useModelCatalog(selectedProfile);
-    const selectedModel = catalogModel(catalog.data?.models, selectedProfile, bound.model);
-    const eff = { ...bound, tools: bound.toolOverride,
-        serviceTier: supportedServiceTier(bound.serviceTier, selectedProfile?.capabilities, selectedModel, !!catalog.data) };
+    const selectedModel = catalogModel(catalog.data?.models, selectedProfile, resolved.model);
+    const eff = { ...resolved, tools: resolved.toolOverride,
+        serviceTier: supportedServiceTier(resolved.serviceTier, selectedProfile?.capabilities, selectedModel, !!catalog.data) };
     const nativeSupported = useCapability("native_skills_v1");
     // 선택한 CLI의 명령 목록은 입력창을 쓰기 시작하면 미리 받고, "/" 입력 때 오래된 목록만 갱신한다.
     const nativeEligible = eff.mode === "model" && ready && nativeSupported === true && !disabled
@@ -308,7 +305,7 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
         const options = confirmation?.options ?? { ...eff, ...(nativeCommand ? { nativeCommand } : {}) };
         const kind = confirmation ? confirmation.follow : running ? once ?? follow : undefined;
         let intent = opts;
-        if (!confirmation && options.mode === "model" && boundProfileId === undefined) {
+        if (!confirmation && options.mode === "model") {
             // 보내기를 누른 순간 보이는 기본 모델도 사용자가 선택한 대상이다.
             intent = { ...opts, profileId: options.profileId };
             setOpts(intent);
@@ -461,7 +458,7 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
         }
     };
 
-    const retryOptions = boundProfileId === undefined && eff.mode === "model" ? eff : null;
+    const retryOptions = eff.mode === "model" ? eff : null;
     const retryDisabled = !!disabled || busy || !!(retryOptions && (!ready || !selectedProfile || profileDisabled
         || capabilityProblem(selectedProfile.capabilities, { ...retryOptions, tools: undefined }, false, selectedModel)));
     return <>
@@ -522,7 +519,7 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
                     ))}
                 </CommandPaletteList>
             )}
-            {eff.mode === "model" && boundProfileId === undefined && profiles.data?.length === 0 && (
+            {eff.mode === "model" && profiles.data?.length === 0 && (
                 <AgentConnect disabled={busy || !!disabled} onConnected={(profile) => {
                     profiles.reload();
                     update({ profileId: profile.id, mode: "model", toolOverride: undefined });
@@ -557,7 +554,7 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
                 {((profiles.data?.length ?? 0) > 0 || eff.mode === "save" || eff.profileId) && <ModelSelect
                     profiles={profiles.data ?? []} profileId={eff.profileId} model={eff.model} ready={ready}
                     effort={eff.mode === "model" ? eff.effort ?? "auto" : undefined} fast={fastEnabled}
-                    save={eff.mode === "save"} bound={boundProfileId !== undefined}
+                    save={eff.mode === "save"}
                     onExpandedChange={setExpandedModel}
                     onFavorite={(favorite) => {
                         update({ profileId: favorite.profile_id, model: favorite.model, mode: "model",

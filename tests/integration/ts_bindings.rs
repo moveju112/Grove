@@ -26,8 +26,6 @@ fn generate() -> String {
         decl::<grove::notifications::Notification>(),
         decl::<grove::web_push::PushConfig>(),
         decl::<grove::web_push::PushSubscription>(),
-        decl::<grove::bot_rooms::RoomMember>(),
-        decl::<grove::bot_rooms::BotRoom>(),
         decl::<grove::projects::Project>(),
         decl::<grove::project_folders::ProjectFolder>(),
         decl::<grove::labels::Label>(),

@@ -312,12 +312,7 @@ pub async fn post_add(State(app): State<App>, p: Principal, headers: HeaderMap, 
     let session_for_interrupt = session_id.clone();
     let resp = idem::run(&app, &p, &headers, &h, move |tx, now| {
         let s = crate::sessions::get_active(tx, &session_id)?;
-        let binding = crate::bots::turn_binding(tx, &session_id)?;
-        let room = crate::bot_rooms::request_binding(tx, &session_id, &b.text)?;
-        if (binding.is_some() || room.is_some()) && model.is_some() { return Err(ApiError::invalid("봇 모델은 봇 설정에서 변경하세요")); }
-        let profile_id = room.as_ref().map(|(_,profile)| profile.as_str())
-            .or_else(|| binding.as_ref().map(|(profile,_)|profile.as_str())).unwrap_or(&b.profile_id);
-        let profile = crate::models::get_enabled_profile(tx, profile_id)?;
+        let profile = crate::models::get_enabled_profile(tx, &b.profile_id)?;
         if let Some(a) = &b.agent_id { crate::definitions::resolve_turn_agent(tx, a)?; }
         let tools = profile.turn_tools(b.tools);
         if native_command.is_some() && !crate::provider::cli::is_cli(&profile.protocol) {
@@ -338,12 +333,6 @@ pub async fn post_add(State(app): State<App>, p: Principal, headers: HeaderMap, 
             let t = crate::runner::get_turn(tx, &t.id)?;
             return Ok((StatusCode::ACCEPTED, json!({ "started_turn": t, "message": msg })));
         };
-        if b.kind == "steer" && let Some((ids, _)) = &room {
-            let turn = crate::runner::get_turn(tx, &active)?;
-            if ids.len() != 1 || turn.definition["bot"]["id"].as_str() != Some(ids[0].as_str()) {
-                return Err(ApiError::invalid("다른 봇에게 보낼 때는 대기열에 추가하거나 중단하고 보내기를 선택하세요"));
-            }
-        }
         if b.kind == "steer" && let Some(model) = &model {
             let turn = crate::runner::get_turn(tx, &active)?;
             let current = crate::model_fallback::runtime(tx, &turn.definition, turn.profile_id.as_deref().unwrap_or(""))?.1;

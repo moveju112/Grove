@@ -23,7 +23,7 @@ const session: Session = {
     id: "s", project_id: "p", title: "<대화>", created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z",
     revision: 1, archived_at: null, parent_session_id: null, fork_message_seq: null, fork_inherits_context: false,
     workflow_id: null, last_message_seq: 7, active_turn: null, pending_approvals: 0, unreviewed_unknown: 0,
-    bot_id: null, preview: null, unread: true, worktree_id: null,
+    preview: null, unread: true, worktree_id: null,
 };
 const item: SidebarSession = { session, status: "completed", pinned: false, recent_id: "r", recent_revision: 4 };
 

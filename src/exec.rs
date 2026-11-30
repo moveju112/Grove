@@ -111,7 +111,7 @@ fn outcome(run_id: &str, run_dir: &Path, status: &str, exit: i32, extra: Value) 
     let mut v = json!({
         "schema": SCHEMA, "run_id": run_id, "run_dir": run_dir, "status": status, "exit_code": exit,
         "isolation": "none",
-        "excluded_context": ["sessions", "bots", "schedules"],
+        "excluded_context": ["sessions", "schedules"],
     });
     if let (Some(o), Some(e)) = (v.as_object_mut(), extra.as_object()) {
         for (k, x) in e {

@@ -1,5 +1,4 @@
 import { usePendingAction } from "../state/usePendingAction";
-import { HintText } from "../design/HintText";
 import { ChatMessage, ChatMessageBubble } from "@astryxdesign/core/Chat";
 import { Card } from "@astryxdesign/core/Card";
 import { contentStyles } from "../design/content.stylex";
@@ -22,7 +21,7 @@ import { queueText } from "../state/queue";
 import { ApiError, api, isLoggedIn, isTransportError } from "../api/client";
 import { readConversation } from "../state/workspaceStartup";
 import { CONVERSATION_PAGE_SIZE, conversationPagePath, keepOlderPages, mergeMessages, readMessageRange, singleFlight, takeOlderPages } from "../state/conversationPages";
-import type { BotRoom, Definition, Followup as FollowupInfo, Message, MessagePage, Project, RecentItem, Session, ToolCallRow, Turn } from "../api/generated";
+import type { Definition, Followup as FollowupInfo, Message, MessagePage, Project, RecentItem, Session, ToolCallRow, Turn } from "../api/generated";
 import { patchData, useLive, useQuery } from "../state/store";
 import { acceptSent, acceptedInFollowups, acceptedInMessages, useOutgoing, type Outgoing } from "../state/outgoing";
 import { Composer, type FollowKind, type RunCommand, type SendOptions } from "./Composer";
@@ -41,8 +40,6 @@ import { loadScrollPosition, saveScrollPosition } from "../state/scrollPosition"
 import { VirtualMessages } from "./VirtualMessages";
 import { usePaneVisible } from "../state/paneVisibility";
 import { deliveryTiming } from "../state/deliveryTiming";
-import { useBotAvatar } from "../state/botAvatar";
-import { useCapability } from "../state/capabilities";
 import { subscribeSecondTick } from "../state/secondTick";
 import { AssistantIdentity } from "./assistant-identity";
 import { ApprovalCard, currentApprovalContract } from "./approvals";
@@ -106,25 +103,12 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
     const [err, setErr] = useState<string | null>(null);
     const bottom = useRef<HTMLDivElement>(null);
     const s = session.data;
-    const roomsSupported = useCapability("bot_rooms_v1");
-    const room = useQuery<BotRoom | null>(roomsSupported === false ? null : `bot-room:${sessionId}`,
-        () => api.get(`/sessions/${sessionId}/bot-room`, { requires: ["bot_rooms_v1"] }));
     const background = useQuery<{ tasks: { status: string }[] }>(`tasks:${sessionId}`, () => api.get(`/sessions/${sessionId}/tasks`));
     const delegated = useAgentRuns(sessionId);
 
     // 최근 항목 갱신 + 읽음 표시(보고 있는 동안 마지막 메시지까지 읽음)
     const lastSeq = s?.last_message_seq ?? 0;
 
-    // 봇 대화도 보고 있는 동안 도착한 메시지는 읽은 것으로 기록한다(서버 위치는 뒤로 가지 않음).
-    const botId = s?.bot_id ?? null;
-    const bots = useQuery<{ bots: { id: string; name: string; avatar_sha256: string | null; profile_id: string | null }[] }>(botId ? "bots" : null, () => api.get("/bots"));
-    const bot = bots.data?.bots.find((b) => b.id === botId);
-    const assistantImage = useBotAvatar(botId, bot?.avatar_sha256 ?? null);
-    const activeBotName = (turns.data?.find((t) => ["queued", "running", "awaiting_approval"].includes(t.status))?.definition as { bot?: { name?: string } } | undefined)?.bot?.name;
-    const assistantName = room.data ? activeBotName ?? "어시스턴트" : bot?.name ?? "어시스턴트";
-    useEffect(() => {
-        if (visible && pageVisible && document.visibilityState === "visible" && botId && lastSeq > 0) void api.post(`/bots/${botId}/seen`, { seq: lastSeq }).catch(() => undefined);
-    }, [visible, pageVisible, botId, lastSeq]);
     useEffect(() => {
         if (!s || !visible || !pageVisible || serverBlocked) return;
         const t = setTimeout(() => {
@@ -421,7 +405,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
     };
 
     const send = async (text: string, o: SendOptions, key: string, follow?: FollowKind, attachments: string[] = []) => {
-        const request = { key, requires: [...modelOptionCapabilities(o), ...(room.data ? ["bot_rooms_v1"] : [])] };
+        const request = { key, requires: modelOptionCapabilities(o) };
         // 내가 보낸 글과 그 답은 직접 스크롤하기 전까지 따라가되, 보낸 질문이 화면 위로 사라지기 전에 멈춘다.
         toBottom();
         promptAfter.current = latestRef.current?.items.at(-1)?.seq ?? 0;
@@ -549,11 +533,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                     }}>영구 삭제</ServerActionButton>}
                 </Panel> },
             ]}>
-            {s.bot_id || room.data ? <Stack as="header" direction="horizontal" align="center" gap={2}>
-                {s.bot_id && <HintText data-testid="bot-chip" hint="모델·persona는 봇 설정을 따릅니다(입력창의 모델·에이전트 선택은 쓰지 않음)">봇 대화</HintText>}
-                {room.data && <HintText data-testid="bot-room-chip" hint={`@{봇 이름}으로 답할 봇을 지정해요. 여러 봇을 지정하면 순서대로 답하고, 지정하지 않으면 첫 봇이 답해요. 참여: ${room.data.members.map((m) => m.name).join(", ")}`}>봇 그룹</HintText>}
-                <ToolsTrigger />
-            </Stack> : <ToolsTrigger inlineHeader />}
+            <ToolsTrigger inlineHeader />
             {s.parent_session_id && (
                 <GroveText as="p" display="block" type="supporting" color="secondary">
                     분기된 대화 · {s.fork_inherits_context ? "모델 컨텍스트 계승" : "대화 기록만 표시(새 컨텍스트)"}
@@ -607,12 +587,12 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                             return (
                         <Stack gap={0} key={m.id} xstyle={highlight === m.seq && chatLayout.focusHit} data-seq={m.seq} data-highlighted={highlight === m.seq}>
                             {preceding && <ChatMessage sender="assistant" density="compact" data-testid="pre-steer-progress"
-                                name={<AssistantIdentity name={assistantName} imageUrl={assistantImage} />}>
+                                name={<AssistantIdentity name="어시스턴트" />}>
                                 <AssistantResponse content={preceding.content} progressStart={preceding.start}
                                     progressOpen={progressOpen(m.turn_id)} progressActive={isActiveTurn(m.turn_id)} />
                             </ChatMessage>}
                             {m.role === "assistant"
-                                ? <AssistantTurn row={transcript.assistants.get(m.id)!} name={assistantName} image={assistantImage}
+                                ? <AssistantTurn row={transcript.assistants.get(m.id)!}
                                     showProgress={showProgress} progressOpen={progressOpen(m.turn_id)} progressActive={isActiveTurn(m.turn_id)}
                                     onFork={archived || forking.busy ? undefined : () => void act(() => fork(transcript.assistants.get(m.id)!.latest.seq, true))} />
                                 : <MessageView m={m} />}
@@ -634,7 +614,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                     ); }} />
                 {transcript.liveTail && (
                     <ChatMessage sender="assistant" density="compact" data-testid="partial"
-                        name={<AssistantIdentity name={assistantName} imageUrl={assistantImage}
+                        name={<AssistantIdentity name="어시스턴트"
                             detail={transcript.liveTail.content.text?.trim() ? "응답 중…" : "작업 중…"} />}>
                         <AssistantResponse content={transcript.liveTail.content} progressStart={transcript.liveTail.start} live showProgress={showProgress} />
                     </ChatMessage>
@@ -741,8 +721,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                             turns.reload();
                         }}><Icon name="stop" size={16} />취소</PendingServerActionButton>
                 </Stack>}
-                sendAccessory={<ContextMeter sessionId={sessionId} profileId={active?.profile_id ?? lastTurn?.profile_id ?? null} activeTurnId={active?.id} busy={!!active || archived || !!serverBlocked} onError={setErr} />}
-                boundProfileId={room.data ? room.data.members.find((m) => m.profile_id)?.profile_id ?? null : s.bot_id ? bots.data?.bots.find((bot) => bot.id === s.bot_id)?.profile_id ?? null : undefined} />
+                sendAccessory={<ContextMeter sessionId={sessionId} profileId={active?.profile_id ?? lastTurn?.profile_id ?? null} activeTurnId={active?.id} busy={!!active || archived || !!serverBlocked} onError={setErr} />} />
             </Stack>
             </Workbench>
         </Stack>
@@ -775,18 +754,18 @@ function TurnEvidence({ e, compact = false }: { e: NonNullable<Turn["evidence"]>
     );
 }
 
-function AssistantTurn({ row, name, image, showProgress, progressOpen, progressActive, onFork }: {
-    row: AssistantRow; name: string; image: string | null; showProgress: boolean; progressOpen: boolean; progressActive: boolean;
+function AssistantTurn({ row, showProgress, progressOpen, progressActive, onFork }: {
+    row: AssistantRow; showProgress: boolean; progressOpen: boolean; progressActive: boolean;
     onFork?: () => void;
 }) {
     const { latest, content, prior, attachments, live } = row;
-    const meta = latest.content as { model?: string; bot?: { name?: string } };
+    const meta = latest.content as { model?: string };
     const { answer } = splitResponse(content);
     const detail = live ? (answer.trim() ? "응답 중…" : "작업 중…")
         : `모델${meta.model ? " · " + meta.model : ""}${content.pending_work ? " · 중간 응답" : ""}`;
     return <ChatMessage sender="assistant" density="compact" data-testid={live ? "partial" : "msg-assistant"}
         name={<GroveText type="inherit" color="secondary" data-testid="msg-who">
-            <AssistantIdentity name={meta.bot?.name || name} imageUrl={meta.bot?.name ? null : image} detail={detail} />
+            <AssistantIdentity name="어시스턴트" detail={detail} />
         </GroveText>}>
         <AssistantResponse content={content} prior={prior} live={live} showProgress={showProgress} progressOpen={progressOpen}
             progressActive={progressActive} progressStart={row.progressStart} />
@@ -804,10 +783,6 @@ function AssistantTurn({ row, name, image, showProgress, progressOpen, progressA
 const MessageView = memo(function MessageView({ m }: { m: Message }) {
     const nt0 = (m.content as { type?: string }).type;
     const c = m.content as { text?: string; attachments?: Attachment[] };
-    if (m.role === "note" && (nt0 === "bot_room_next" || nt0 === "bot_room_stopped")) {
-        return <GroveText as="div" display="block" type="supporting" color={nt0 === "bot_room_stopped" ? "warning" : "secondary"}
-            role={nt0 === "bot_room_stopped" ? "alert" : undefined}>{c.text}</GroveText>;
-    }
     if (m.role === "note" && nt0 === "model_fallback") {
         const r = m.content as {
             original_profile_id: string; reason: string; status: number;

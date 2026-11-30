@@ -32,10 +32,6 @@ export type PushConfig = { public_key: string, subscriptions: Array<PushSubscrip
 
 export type PushSubscription = { endpoint: string, revision: number, last_error: string | null, };
 
-export type RoomMember = { id: string, name: string, profile_id: string | null, status: string, };
-
-export type BotRoom = { session_id: string, project_id: string, name: string, members: Array<RoomMember>, };
-
 export type Project = { id: string, name: string, root_path: string, created_at: string, updated_at: string, revision: number, archived_at: string | null,
 /**
  * root 경로가 현재 접근 가능한 디렉터리인지
@@ -95,10 +91,6 @@ export type Session = { id: string, project_id: string, title: string, created_a
  * 진행 중 턴 상태(없으면 null). 질문 답만 기다리면 awaiting_input(턴 자체 상태는 awaiting_approval, RUN-014).
  */
 active_turn: string | null, pending_approvals: number, unreviewed_unknown: number,
-/**
- * 봇 대화면 봇 ID(모델·persona는 봇 설정을 따른다)
- */
-bot_id: string | null,
 /**
  * 최근 사용자·assistant 메시지 앞부분
  */

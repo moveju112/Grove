@@ -108,10 +108,10 @@ function ModelSummary({ name, protocol, effort, fast, measuring = false }: {
     </GroveStack>;
 }
 
-export function ModelSelect({ profiles, profileId, model, effort, fast = false, ready, bound, save, onChange, onFavorite, children, onExpandedChange }: {
+export function ModelSelect({ profiles, profileId, model, effort, fast = false, ready, save, onChange, onFavorite, children, onExpandedChange }: {
     profiles: ModelProfile[]; profileId: string | null; model?: string | null;
     effort?: SendOptions["effort"]; fast?: boolean;
-    ready: boolean; bound: boolean; save: boolean;
+    ready: boolean; save: boolean;
     onChange: (profileId: string, model: string | null) => void;
     onFavorite: (favorite: ModelFavorite) => void;
     children?: ReactNode;
@@ -128,25 +128,25 @@ export function ModelSelect({ profiles, profileId, model, effort, fast = false, 
     }, [triggerRef]);
     const measurement = useRef<HTMLSpanElement>(null);
     const profile = profiles.find((p) => p.id === profileId);
-    const catalog = useModelCatalog(profile, bound);
+    const catalog = useModelCatalog(profile);
     const automatic = isAutomatic(profile);
     const value = save ? "__save__" : model ? JSON.stringify([profileId, model]) : profileId ?? "";
     const selected = catalog.data?.models.find((m) => m.id === (model ?? profile?.model))
         ?? (automatic && !model ? catalog.data?.models.find((m) => m.is_default) : undefined);
     const summary = save ? "메시지만 저장" : selected?.name ?? model
-        ?? (automatic ? bound ? profile?.name : "모델 선택" : profile?.model)
+        ?? (automatic ? "모델 선택" : profile?.model)
         ?? (profileId ? "선택한 프로필 없음" : "모델 선택");
     const detail = save || !profile || automatic && !selected && !model
         ? summary : `${summary} · ${profile.name}`;
     const shownEffort = save ? undefined : effort;
     const shownFast = !save && fast;
     const shownProtocol = save ? undefined : profile?.protocol;
-    const favorites = useModelFavorites(ready && !bound);
+    const favorites = useModelFavorites(ready);
     const concreteModel = selected?.id ?? model ?? (!automatic ? profile?.model : null);
     const currentFavorite = !save && profile?.enabled && concreteModel
         ? { profile_id: profile.id, model: concreteModel, effort: effort ?? "auto", fast: shownFast } : null;
     // 하위 메뉴를 열기 전, 최근 사용·즐겨찾기 공급자의 모델 목록을 병렬로 받아 둔다.
-    const prefetch = popover.isOpen && !bound && ready
+    const prefetch = popover.isOpen && ready
         ? prefetchProfiles(profiles, profileId, readRecentProfiles(), favorites.state.value.map((item) => item.profile_id)) : [];
     const choose = (id: string, next: string | null) => {
         rememberRecentProfile(id);
@@ -185,9 +185,9 @@ export function ModelSelect({ profiles, profileId, model, effort, fast = false, 
         </Button>
         {prefetch.map((item) => <CatalogPrefetch key={item.id} profile={item} />)}
         {popover.render(<GroveStack gap={1} data-testid="model-settings">
-                {!bound && <FavoriteChips favorites={favorites} current={currentFavorite} profiles={profiles} currentName={summary}
+                <FavoriteChips favorites={favorites} current={currentFavorite} profiles={profiles} currentName={summary}
                     labelFor={(item) => (item.profile_id === profileId ? catalog.data?.models.find((m) => m.id === item.model)?.name : undefined) ?? item.model}
-                    onApply={(favorite) => { rememberRecentProfile(favorite.profile_id); onFavorite(favorite); }} />}
+                    onApply={(favorite) => { rememberRecentProfile(favorite.profile_id); onFavorite(favorite); }} />
                 <GroveStack direction="horizontal" align="center" justify="between" gap={2} minHeight={44}>
                     <GroveText type="inherit" color="secondary">모델</GroveText>
                     <GroveStack direction="horizontal" align="center" justify="end" gap={1} xstyle={composerStyles.modelControl}>
@@ -195,7 +195,7 @@ export function ModelSelect({ profiles, profileId, model, effort, fast = false, 
                         renderTrigger={(props) => <Button {...props} type="button" appearance="disclosure"
                             style={{ minWidth: 0, minHeight: 44, fontSize: "inherit" }} title={detail}
                             aria-label="모델 프로필" data-selected-value={value} data-selected-profile={profileId ?? ""}
-                            disabled={!ready || bound}>
+                            disabled={!ready}>
                             {providerIcon(shownProtocol)}
                             <GroveText type="inherit" maxLines={1}>{summary}</GroveText>
                             {detail !== summary && <GroveStack gap={0} maxWidth="35%" style={{ minWidth: 0, flexShrink: 2 }}>
@@ -205,11 +205,10 @@ export function ModelSelect({ profiles, profileId, model, effort, fast = false, 
                         </Button>}>
                         <ProfileModelMenus profiles={profiles} profileId={profileId} model={model} onChange={choose} />
                     </DropdownMenu>
-                    {!bound && <FavoriteStar favorites={favorites} current={currentFavorite} profiles={profiles} />}
+                    <FavoriteStar favorites={favorites} current={currentFavorite} profiles={profiles} />
                     </GroveStack>
                 </GroveStack>
                 {catalog.error instanceof Error && <GroveText type="supporting" color="error" role="alert">{catalog.error.message}</GroveText>}
-                {bound && <GroveText type="supporting" color="secondary">모델은 봇 설정에서 변경해요.</GroveText>}
                 {children}
             </GroveStack>, {
             placement: "above", alignment: "start",

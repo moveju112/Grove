@@ -32,8 +32,6 @@ pub struct Session {
     pub active_turn: Option<String>,
     pub pending_approvals: i64,
     pub unreviewed_unknown: i64,
-    /// 봇 대화면 봇 ID(모델·persona는 봇 설정을 따른다)
-    pub bot_id: Option<String>,
     /// 최근 사용자·assistant 메시지 앞부분
     pub preview: Option<String>,
     /// 최근 항목에 기록된 읽은 위치보다 새 메시지가 있는지(열어 본 적 없으면 메시지가 있을 때 true)
@@ -90,14 +88,14 @@ const COLS: &str = "s.id, s.project_id, s.title, s.created_at, s.updated_at, s.r
         THEN 'awaiting_input' ELSE t.status END \
         FROM turns t WHERE t.session_id = s.id AND t.status IN ('queued','running','awaiting_approval')), \
     (SELECT COUNT(*) FROM tool_calls c WHERE c.session_id = s.id AND c.status = 'pending_approval'), \
-    (SELECT COUNT(*) FROM tool_calls c WHERE c.session_id = s.id AND c.status = 'unknown' AND c.reviewed_at IS NULL), s.bot_id, \
+    (SELECT COUNT(*) FROM tool_calls c WHERE c.session_id = s.id AND c.status = 'unknown' AND c.reviewed_at IS NULL), \
     (SELECT m.history_preview FROM messages m WHERE m.session_id = s.id AND m.rewound_at IS NULL AND m.role IN ('user','assistant') \
        AND m.history_preview != '' ORDER BY m.seq DESC LIMIT 1), \
     COALESCE((SELECT json_extract(r.view_state, '$.last_seen_seq') FROM recent_items r WHERE r.kind = 'session' AND r.resource_id = s.id), 0), \
     s.worktree_id";
 
 /// COLS 뒤에 붙이는 추가 열의 시작 번호.
-const NCOLS: usize = 19;
+const NCOLS: usize = 18;
 
 fn from_row(r: &Row) -> rusqlite::Result<Session> {
     Ok(Session {
@@ -116,10 +114,9 @@ fn from_row(r: &Row) -> rusqlite::Result<Session> {
         active_turn: r.get(12)?,
         pending_approvals: r.get(13)?,
         unreviewed_unknown: r.get(14)?,
-        bot_id: r.get(15)?,
-        preview: r.get::<_, Option<String>>(16)?.map(|p| p.replace('\n', " ")),
-        unread: r.get::<_, i64>(17)? < r.get::<_, i64>(11)?,
-        worktree_id: r.get(18)?,
+        preview: r.get::<_, Option<String>>(15)?.map(|p| p.replace('\n', " ")),
+        unread: r.get::<_, i64>(16)? < r.get::<_, i64>(11)?,
+        worktree_id: r.get(17)?,
         recent: None,
         last_model: None,
     })
@@ -562,7 +559,6 @@ pub async fn delete_permanently(State(app): State<App>, p: Principal, headers: H
         let blockers = [
             ("forks", count("SELECT COUNT(*) FROM sessions WHERE parent_session_id = ?1")?, "이 대화에서 분기한 대화가 이력을 이어받고 있습니다"),
             ("agent_runs", count("SELECT COUNT(*) FROM agent_runs WHERE parent_session_id = ?1 OR child_session_id = ?1")?, "에이전트 위임 기록과 연결된 대화입니다"),
-            ("bot_home", count("SELECT COUNT(*) FROM bots WHERE home_session_id = ?1")?, "봇의 현재 대화입니다. 봇 대화를 초기화한 뒤 삭제하세요"),
             ("schedules", count("SELECT COUNT(*) FROM schedules WHERE session_id = ?1 AND status != 'deleted'")?, "이 대화로 실행하는 예약이 있습니다"),
         ];
         if let Some((code, n, msg)) = blockers.iter().find(|x| x.1 > 0) {

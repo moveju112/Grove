@@ -16,8 +16,6 @@ mod api;
 mod attachments;
 mod audit;
 mod backup;
-mod bot_rooms;
-mod bots;
 mod browser_refresh;
 mod cli;
 mod cli_pairing;

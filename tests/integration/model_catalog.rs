@@ -232,36 +232,6 @@ async fn empty_and_oversized_catalogs_are_distinguished_and_profile_changes_reje
 }
 
 #[tokio::test]
-async fn bot_readiness_tracks_profile_activation_without_losing_its_configuration() {
-    let s = TestServer::start().await;
-    let fixture = Fixture::start().await;
-    let pid = s.fixture_profile(&fixture.base).await;
-    let project = s.create_project("bot-profile").await;
-    let (status, bot) = s.post("/api/v1/bots", json!({ "name": "activation", "project_id": project["id"], "profile_id": pid })).await;
-    assert_eq!(status, StatusCode::CREATED);
-    assert_eq!(bot["runnable"], true);
-    let (_, disabled) = s.send(Method::PUT, &format!("/api/v1/model-profiles/{pid}"), json!({ "expected_revision": 1, "enabled": false })).await;
-    let (_, list) = s.get("/api/v1/bots").await;
-    let current = list["bots"].as_array().unwrap().iter().find(|entry| entry["id"] == bot["id"]).unwrap();
-    assert_eq!(current["runnable"], false);
-    assert_eq!(current["model_state"], "disabled");
-    assert_eq!(current["profile_id"], pid);
-    s.send(Method::PUT, &format!("/api/v1/model-profiles/{pid}"), json!({ "expected_revision": disabled["revision"], "enabled": true })).await;
-    let (_, list) = s.get("/api/v1/bots").await;
-    let current = list["bots"].as_array().unwrap().iter().find(|entry| entry["id"] == bot["id"]).unwrap().clone();
-    assert_eq!((&current["runnable"], &current["model_state"]), (&json!(true), &json!("ok")));
-    // BOT-002-B: 삭제된 프로필은 미설정과 구분하고 다른 모델로 대체하지 않는다.
-    let (st, _) = s.send(Method::DELETE, &format!("/api/v1/model-profiles/{pid}"), json!({})).await;
-    assert!(st.is_success());
-    let (_, current) = s.get(&format!("/api/v1/bots/{}", bot["id"].as_str().unwrap())).await;
-    assert_eq!((&current["runnable"], &current["model_state"], &current["profile_id"]), (&json!(false), &json!("deleted"), &json!(pid)));
-    let (_, home) = s.post(&format!("/api/v1/bots/{}/home", bot["id"].as_str().unwrap()), json!({})).await;
-    let (st, e) = s.post(&format!("/api/v1/sessions/{}/turns", home["home_session_id"].as_str().unwrap()), json!({ "text": "x", "profile_id": "ignored" })).await;
-    assert_eq!((st, e["error"]["code"].as_str()), (StatusCode::CONFLICT, Some("model_deleted")));
-    assert!(fixture.requests().is_empty());
-}
-
-#[tokio::test]
 async fn doctor_does_not_report_previously_verified_but_disabled_profiles_as_usable() {
     let s = TestServer::start().await;
     let fixture = Fixture::start().await;

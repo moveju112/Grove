@@ -356,12 +356,6 @@ export async function finishSetup(page: Page, allowDaemon = true) {
     }
 }
 
-export async function openBots(page: Page) {
-    await openSettings(page);
-    await page.getByLabel("설정 검색").fill("봇");
-    await expect(page.getByTestId("bots-panel")).toBeVisible();
-}
-
 export async function openSettings(page: Page, area: "local" | "daemon" = "daemon") {
     if (page.viewportSize()!.width <= 760) {
         const trigger = page.getByRole("button", { name: "사이드바", exact: true });

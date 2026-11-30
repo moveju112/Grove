@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { frames } from "./fixture";
-import { splitRecentItem, apiCall, composerOption, ensureProfile, ensureProjects, expectChoice, login, openUsage, openBots, openContext, openDetails, openProjectFiles, openTool, requireToolApproval, script, selectChoice, sessionView, settingsGroupHeader, startProjectConversation, state } from "./helpers";
+import { splitRecentItem, apiCall, composerOption, ensureProfile, ensureProjects, expectChoice, login, openUsage, openContext, openDetails, openProjectFiles, openTool, requireToolApproval, script, selectChoice, sessionView, settingsGroupHeader, startProjectConversation, state } from "./helpers";
 
 test("CSP·보안 헤더와 PWA manifest를 제공한다", async ({ request }) => {
     const r = await request.get("/");
@@ -482,91 +482,6 @@ test("터미널을 열어 입력·출력하고 새로고침으로 복원한 뒤 
     await expect(view).toHaveCount(0);
     const ended = await apiCall<{ terminals: { id: string; status: string }[] }>("GET", `/projects/${a.id}/terminals`);
     expect(ended.terminals.find((item) => item.id === terminal.id)?.status).toBe("exited");
-});
-
-test("봇을 만들고 home 대화에서 답을 받고, 새로고침·분할 뒤에도 같은 대화이며 초기화·삭제·복원을 할 수 있다", async ({ page }) => {
-    await ensureProjects();
-    const profile = await ensureProfile();
-    await login(page);
-    await openBots(page);
-    const panel = page.getByTestId("bots-panel");
-    await panel.getByRole("button", { name: "봇 작업", exact: true }).click();
-    await panel.getByRole("button", { name: "봇 만들기" }).click();
-    const ed = panel.getByTestId("bot-editor");
-    await ed.getByLabel("봇 이름").fill("e2e 봇");
-    await ed.getByLabel("persona").fill("짧게 답한다");
-    await ed.getByRole("button", { name: "봇 만들기" }).click();
-    const item = panel.getByTestId("bot").filter({ hasText: "e2e 봇" });
-    await expect(item).toContainText("모델 없음");
-    // 모델 설정
-    await item.getByRole("button", { name: "e2e 봇 관리", exact: true }).click();
-    await page.getByRole("group", { name: "e2e 봇 관리", exact: true }).getByRole("button", { name: "편집", exact: true }).click();
-    await selectChoice(panel.getByTestId("bot-editor").getByLabel("봇 모델"), profile);
-    await expect(panel.getByTestId("bot-editor")).toContainText("저장됨");
-    await expect(item).not.toContainText("모델 없음");
-    // home 대화
-    await item.getByRole("button", { name: "e2e 봇", exact: false }).first().click();
-    const view = page.getByTestId("session-view").last();
-    await expect(view.getByTestId("bot-chip")).toBeVisible();
-    const sid = await view.getAttribute("data-session");
-    await script({ frames: frames.text(["봇 응답"]) });
-    await composerOption(view, "보내기 방식", "model");
-    await view.getByLabel("메시지 입력").fill("안녕");
-    await view.getByRole("button", { name: "보내기", exact: true }).click();
-    await expect(view.getByTestId("msg-assistant").last()).toContainText("봇 응답", { timeout: 15_000 });
-    // 새로고침 뒤 다시 열어도 같은 대화
-    await page.reload();
-    await openBots(page);
-    await page.getByTestId("bots-panel").getByTestId("bot").filter({ hasText: "e2e 봇" }).getByRole("button", { name: "e2e 봇", exact: false }).first().click();
-    await expect(page.locator(`[data-testid=session-view][data-session="${sid}"]`).first()).toContainText("봇 응답");
-    // 기기별 숨김은 실행·목록 데이터와 무관
-    await openBots(page);
-    const item2 = page.getByTestId("bots-panel").getByTestId("bot").filter({ hasText: "e2e 봇" });
-    await item2.getByRole("button", { name: "e2e 봇 관리", exact: true }).click();
-    await page.getByRole("group", { name: "e2e 봇 관리", exact: true }).getByRole("button", { name: "이 기기에서 숨기기", exact: true }).click();
-    await expect(page.getByTestId("bots-panel").getByTestId("bot").filter({ hasText: "e2e 봇" })).toHaveCount(0);
-    await selectChoice(page.getByTestId("bots-panel").getByLabel("숨긴 봇 보기"), "true");
-    const item3 = page.getByTestId("bots-panel").getByTestId("bot").filter({ hasText: "e2e 봇" });
-    await expect(item3).toBeVisible();
-    // 삭제 → 삭제된 봇 목록에서 복원
-    page.on("dialog", (d) => void d.accept());
-    await item3.getByRole("button", { name: "e2e 봇 관리", exact: true }).click();
-    await page.getByRole("group", { name: "e2e 봇 관리", exact: true }).getByRole("button", { name: "삭제", exact: true }).click();
-    await expect(item3).toHaveCount(0);
-    await selectChoice(page.getByTestId("bots-panel").getByLabel("삭제된 봇"), "true");
-    const del = page.getByTestId("bots-panel").getByTestId("bot").filter({ hasText: "e2e 봇" });
-    await del.getByRole("button", { name: "e2e 봇 관리", exact: true }).click();
-    await page.getByRole("group", { name: "e2e 봇 관리", exact: true }).getByRole("button", { name: "복원", exact: true }).click();
-    await selectChoice(page.getByTestId("bots-panel").getByLabel("삭제된 봇"), "false");
-    await expect(page.getByTestId("bots-panel").getByTestId("bot").filter({ hasText: "e2e 봇" })).toHaveAttribute("data-status", "active");
-});
-
-test("봇 대화 탭을 닫아도 서버 실행은 계속되고 다시 열면 전체 답과 미읽음이 보인다", async ({ page }) => {
-    const { a } = await ensureProjects();
-    const prof = await ensureProfile();
-    const b = await apiCall<{ id: string }>("POST", "/bots", { name: `탭닫기 봇 ${Date.now()}`, project_id: a.id, profile_id: prof });
-    const home = await apiCall<{ home_session_id: string; name: string }>("POST", `/bots/${b.id}/home`);
-    await login(page);
-    await openBots(page);
-    const item = page.getByTestId("bots-panel").getByTestId("bot").filter({ hasText: home.name });
-    await item.getByRole("button", { name: home.name, exact: false }).first().click();
-    const view = page.locator(`[data-testid=session-view][data-session="${home.home_session_id}"]`).first();
-    await script({ frames: frames.text(["느린 ", "봇 ", "끝까지 도착"]), delayMs: 500 });
-    await composerOption(view, "보내기 방식", "model");
-    await view.getByLabel("메시지 입력").fill("천천히");
-    await view.getByRole("button", { name: "보내기", exact: true }).click();
-    await expect(view).toContainText("실행 중");
-    // 탭 닫기: 화면 상태만 바뀌고 서버 턴은 취소되지 않는다
-    await page.getByRole("button", { name: "탭 닫기" }).last().click();
-    await expect(view).toHaveCount(0);
-    await openBots(page);
-    await expect(item).not.toContainText("실행 중", { timeout: 15_000 });
-    await expect(item.getByTestId("bot-unread")).toBeVisible();
-    const turns = await apiCall<{ status: string }[]>("GET", `/sessions/${home.home_session_id}/turns`);
-    expect(turns[0]!.status).toBe("completed");
-    await item.getByRole("button", { name: home.name, exact: false }).first().click();
-    await expect(page.locator(`[data-testid=session-view][data-session="${home.home_session_id}"]`).first()).toContainText("끝까지 도착");
-    await expect(item.getByTestId("bot-unread")).toHaveCount(0);
 });
 
 test("사용량 패널은 기간·묶음별 token과 가격 미설정 상태를 보여 주고 대화에는 마지막 요청 시간이 보인다", async ({ page }) => {

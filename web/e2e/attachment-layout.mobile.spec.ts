@@ -1,7 +1,7 @@
 import { expect, test, type Locator } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { apiCall, composerOption, ensureProjects, login, openBots, openProjectFiles, startProjectConversation } from "./helpers";
+import { apiCall, composerOption, ensureProjects, login, openProjectFiles, startProjectConversation } from "./helpers";
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
@@ -173,18 +173,4 @@ test("파일 화면의 사진은 화면 폭 안에 원래 비율로 그려지고
     await page.keyboard.press("Escape");
     await expect(preview).toHaveCount(0);
     await expect(trigger).toBeFocused();
-});
-
-test("봇 목록의 더보기는 이름과 같은 줄에 남는다", async ({ page }, info) => {
-    const { b } = await ensureProjects();
-    const name = "작업 버튼 배치";
-    await apiCall("POST", "/bots", { name, project_id: b.id });
-    await login(page);
-    await openBots(page);
-    const row = page.getByTestId("bots-panel").getByTestId("bot").filter({ hasText: name });
-    await expectInlineActions(row);
-    await row.getByRole("button", { name: `${name} 관리`, exact: true }).click();
-    await expect(page.getByRole("group", { name: `${name} 관리`, exact: true }).getByRole("button", { name: "편집", exact: true })).toBeVisible();
-    await page.keyboard.press("Escape");
-    await page.screenshot({ path: info.outputPath("bot-actions-390.png") });
 });

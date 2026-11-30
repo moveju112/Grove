@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { apiCall, composerOption, ensureProjects, expectComposerSetting, login, openBots, openDetails, profileAction, script, selectChoice, sessionView, state } from "./helpers";
+import { apiCall, composerOption, ensureProjects, expectComposerSetting, login, openDetails, profileAction, script, selectChoice, sessionView, state } from "./helpers";
 import { frames } from "./fixture";
 
 test("수동 endpoint 프로필의 목록에서 모델을 선택하고 비활성화해도 선택·초안을 보존하며 재활성화 후 실행한다", async ({ page, browser }) => {
@@ -36,8 +36,6 @@ test("수동 endpoint 프로필의 목록에서 모델을 선택하고 비활성
     const profiles = await apiCall<{ id: string; name: string }[]>("GET", "/model-profiles");
     const profile = profiles.find((profile) => profile.name === name)!;
     const { a } = await ensureProjects();
-    const botName = `${name} bot`;
-    const bot = await apiCall<{ id: string }>("POST", "/bots", { name: botName, project_id: a.id, profile_id: profile.id });
     const session = await apiCall<{ id: string }>("POST", `/projects/${a.id}/sessions`, { title: name });
     await apiCall("POST", "/recent/touch", { kind: "session", project_id: a.id, resource_id: session.id });
     const context = await browser.newContext();
@@ -46,11 +44,6 @@ test("수동 endpoint 프로필의 목록에서 모델을 선택하고 비활성
         await login(app);
         await app.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(name) }).click();
         const view = sessionView(app, session.id);
-        const home = await context.newPage();
-        await home.goto("http://127.0.0.1:17741/");
-        await expect(home.getByTestId("conn")).toHaveText("연결됨");
-        await openBots(home);
-        const botCard = home.getByTestId("bot").filter({ hasText: botName });
         await composerOption(view, "보내기 방식", "model");
         await composerOption(view, "모델 프로필", profile.id);
         await view.getByLabel("메시지 입력").fill("catalog user prompt");
@@ -58,14 +51,11 @@ test("수동 endpoint 프로필의 목록에서 모델을 선택하고 비활성
         await row.getByRole("button", { name: `${name} 관리`, exact: true }).click();
         await expect(page.getByRole("group", { name: `${name} 관리`, exact: true }).getByRole("button", { name: "활성화", exact: true })).toBeVisible();
         await expect(view.getByTestId("profile-disabled")).toBeVisible();
-        await expect(botCard).toContainText("모델 비활성");
         await expectComposerSetting(view, "모델 프로필", profile.id);
         await expect(view.getByRole("button", { name: "보내기", exact: true })).toBeDisabled();
         await expect(view.getByLabel("메시지 입력")).toHaveValue("catalog user prompt");
         await profileAction(row, "활성화");
         await expect(view.getByTestId("profile-disabled")).toHaveCount(0);
-        await expect(botCard).not.toContainText("모델 비활성");
-        await expect(botCard).not.toContainText("모델 없음");
         await expectComposerSetting(view, "모델 프로필", profile.id);
         await expect(view.getByRole("button", { name: "보내기", exact: true })).toBeEnabled();
         await script({ frames: frames.text(["catalog reply"]) });
@@ -73,8 +63,6 @@ test("수동 endpoint 프로필의 목록에서 모델을 선택하고 비활성
         await expect(view.getByTestId("msg-assistant").last()).toContainText("catalog reply");
         await expect(view.getByTestId("turn-status")).toHaveCount(0);
         await apiCall("DELETE", `/model-profiles/${profile.id}`);
-        const currentBot = await apiCall<{ revision: number }>("GET", `/bots/${bot.id}`);
-        await apiCall("POST", `/bots/${bot.id}/status`, { expected_revision: currentBot.revision, action: "delete" });
     } finally {
         await context.close();
     }

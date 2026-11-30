@@ -279,7 +279,6 @@ export function applyEvent(e: EventRecord) {
             }
             // 목록은 도착한 스냅샷을 표시하면서 겹친 활동을 후속 조회로 따라잡는다.
             invalidate("recent", true);
-            invalidate("bots");
             invalidate("search");
             break;
         case "session.rewound":
@@ -292,7 +291,6 @@ export function applyEvent(e: EventRecord) {
             }
             if (pid) invalidate(`sessions:${pid}`);
             invalidate("recent");
-            invalidate("bots");
             invalidate("search");
             break;
         case "turn.updated":
@@ -316,7 +314,6 @@ export function applyEvent(e: EventRecord) {
             }
             invalidate("usage-capacity");
             invalidate("recent", true);
-            invalidate("bots");
             invalidate("recovery");
             break;
         case "tool_call.updated":
@@ -341,8 +338,6 @@ export function applyEvent(e: EventRecord) {
             if (sid) invalidate(`session:${sid}`);
             invalidate("recent", true);
             invalidate("search");
-            invalidate("bot-rooms");
-            if (sid) invalidate(`bot-room:${sid}`);
             // 대화 활동이 바뀌면 최근 활동 순 프로젝트 목록 순서도 바뀐다(PROJECT-002).
             invalidate("projects:recent");
             break;
@@ -352,14 +347,12 @@ export function applyEvent(e: EventRecord) {
             if (id) invalidate(`session:${id}`);
             invalidate("recent");
             invalidate("search");
-            invalidate("bot-rooms");
             break;
         }
         case "project.created":
         case "project.updated":
             invalidate("projects");
             invalidate("project-folders");
-            invalidate("bot-rooms");
             // 워크스페이스 모드 등 프로젝트 화면·입력창이 쓰는 단건 조회도 갱신한다(다른 기기의 변경 포함).
             if (pid) invalidate(`project:${pid}`);
             if (pid) invalidate(`setup:${pid}`);
@@ -388,12 +381,10 @@ export function applyEvent(e: EventRecord) {
         case "profile.changed":
             invalidate("profiles");
             invalidate("usage:accounts");
-            invalidate("bots");
             break;
         case "secret.changed":
             invalidate("secrets");
             invalidate("profiles");
-            invalidate("bots");
             break;
         case "device.created":
         case "device.revoked":
@@ -425,17 +416,6 @@ export function applyEvent(e: EventRecord) {
         case "agent_run.changed":
             // 부모 세션 목록과 자식 세션 화면의 부모 표시를 함께 갱신한다.
             invalidate("agent-runs");
-            break;
-        case "bot.changed":
-        case "bot.seen":
-        case "bot.order":
-            invalidate("bots");
-            invalidate("bot-rooms");
-            invalidate("bot-room");
-            break;
-        case "bot_room.changed":
-            invalidate("bot-rooms");
-            if (sid) invalidate(`bot-room:${sid}`);
             break;
         case "schedule.changed":
         case "schedule.run":

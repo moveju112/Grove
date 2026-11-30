@@ -1328,6 +1328,26 @@ pub const MIGRATIONS: &[&str] = &[
           AND CASE WHEN json_valid(content) THEN json_extract(content,'$.type') END='context_clear'
     );
     "#,
+    // 봇·봇 그룹 제거. 봇 home·그룹 대화는 일반 대화로 남기고, 담당 봇 예약은 그 봇의 home 대화(없으면 새 대화)로 이어 간다.
+    // 비활성·삭제된 봇의 예약은 실행되지 않던 상태를 지키도록 일시 정지한다.
+    // bot_id 열은 외래 키라 지우려면 sessions를 재구성해야 해서 빈 열과 빈 bots 테이블만 남긴다.
+    r#"
+    UPDATE schedules SET status='paused', paused_reason='user'
+      WHERE status='active' AND bot_id IS NOT NULL AND (SELECT b.status FROM bots b WHERE b.id=schedules.bot_id) != 'active';
+    UPDATE schedules SET session_id=(SELECT b.home_session_id FROM bots b WHERE b.id=schedules.bot_id),
+      session_mode=CASE WHEN (SELECT b.home_session_id FROM bots b WHERE b.id=schedules.bot_id) IS NULL THEN 'new' ELSE 'same' END
+      WHERE bot_id IS NOT NULL;
+    UPDATE schedules SET bot_id=NULL WHERE bot_id IS NOT NULL;
+    UPDATE sessions SET bot_id=NULL WHERE bot_id IS NOT NULL;
+    DROP TABLE bot_room_dispatches;
+    DROP TABLE bot_rooms;
+    DROP TABLE bot_connections;
+    DROP TABLE bot_avatars;
+    DROP TABLE bot_order;
+    DELETE FROM bots;
+    DROP INDEX IF EXISTS schedules_bot;
+    DROP INDEX IF EXISTS sessions_bot;
+    "#,
 ];
 
 #[cfg(test)]
@@ -1437,6 +1457,43 @@ mod tests {
         assert_eq!(mode("removed"), "single", "제거된 worktree만 있으면 single");
         assert_eq!(mode("linked"), "project", "worktree에 연결된 대화(보관 포함)가 있으면 project");
         assert!(c.execute("UPDATE projects SET workspace_mode = 'multi' WHERE id = 'plain'", []).is_err(), "허용되지 않은 값은 거부");
+    }
+
+    #[test]
+    fn bot_removal_migration_keeps_conversations_and_moves_bot_schedules_to_home() {
+        let c = rusqlite::Connection::open_in_memory().unwrap();
+        c.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        let index = super::MIGRATIONS.iter().position(|sql| sql.contains("DROP TABLE bot_rooms")).unwrap();
+        for sql in &super::MIGRATIONS[..index] { c.execute_batch(sql).unwrap(); }
+        c.execute_batch(
+            "INSERT INTO projects(id,name,root_path,created_at,updated_at) VALUES('p','fixture','/fixture','t','t');
+             INSERT INTO sessions(id,project_id,title,created_at,updated_at) VALUES('home','p','h','t','t'),('room','p','r','t','t'),('off_home','p','o','t','t');
+             INSERT INTO bots(id,name,project_id,avatar_color,status,home_session_id,created_at,updated_at) VALUES
+                ('b','on','p','c','active','home','t','t'),('nohome','x','p','c','active',NULL,'t','t'),('off','y','p','c','disabled','off_home','t','t');
+             UPDATE sessions SET bot_id='b' WHERE id='home';
+             UPDATE sessions SET bot_id='off' WHERE id='off_home';
+             INSERT INTO bot_rooms(session_id,member_ids,created_at) VALUES('room','[\"b\"]','t');
+             INSERT INTO bot_avatars VALUES('b',X'00','s','image/png',1,1,'t');"
+        ).unwrap();
+        let schedule = |id: &str, bot: &str| c.execute(
+            "INSERT INTO schedules(id,project_id,owner_id,name,prompt,profile_id,tools_enabled,kind,at,tz_offset_minutes,session_mode,on_approval,missed_grace_minutes,status,revision,created_at,updated_at,bot_id)
+             VALUES(?1,'p','o','n','x','pr',0,'once','2030-01-01T00:00:00Z',0,'same','fail',60,'active',1,'t','t',?2)", [id, bot]).unwrap();
+        schedule("s1", "b");
+        schedule("s2", "nohome");
+        schedule("s3", "off");
+        c.execute_batch(super::MIGRATIONS[index]).unwrap();
+        let rows: Vec<(String, String, Option<String>, String)> = c.prepare("SELECT id,session_mode,session_id,status FROM schedules ORDER BY id").unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).unwrap().collect::<Result<_, _>>().unwrap();
+        assert_eq!(rows, [
+            ("s1".into(), "same".into(), Some("home".into()), "active".into()),
+            ("s2".into(), "new".into(), None, "active".into()),
+            ("s3".into(), "same".into(), Some("off_home".into()), "paused".into()),
+        ], "비활성 봇의 예약은 실행되지 않던 상태를 지킨다");
+        let count = |sql: &str| c.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
+        assert_eq!(count("SELECT COUNT(*) FROM sessions"), 3, "봇·그룹 대화는 일반 대화로 남는다");
+        assert_eq!(count("SELECT COUNT(*) FROM sessions WHERE bot_id IS NOT NULL") + count("SELECT COUNT(*) FROM schedules WHERE bot_id IS NOT NULL") + count("SELECT COUNT(*) FROM bots"), 0);
+        assert_eq!(count("SELECT COUNT(*) FROM sqlite_master WHERE name IN ('bot_rooms','bot_room_dispatches','bot_connections','bot_avatars','bot_order')"), 0);
+        assert_eq!(count("SELECT COUNT(*) FROM pragma_foreign_key_check"), 0);
     }
 
     #[test]

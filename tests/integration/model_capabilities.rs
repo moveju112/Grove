@@ -78,14 +78,6 @@ async fn unsupported_options_do_not_commit_messages_or_interrupt_other_work() {
     let (_, messages) = s.get(&format!("/api/v1/sessions/{sid}/messages")).await;
     assert!(messages["items"].as_array().unwrap().is_empty());
     assert!(f.requests().is_empty());
-    let unrestricted = profile(&s, &f, json!({})).await;
-    let (_, bot) = s.post("/api/v1/bots", json!({ "name":"bound", "project_id":project["id"], "profile_id":p["id"] })).await;
-    let (_, home) = s.post(&format!("/api/v1/bots/{}/home", bot["id"].as_str().unwrap()), json!({})).await;
-    let home_id = home["home_session_id"].as_str().unwrap();
-    let (status, error) = s.post(&format!("/api/v1/sessions/{home_id}/turns"),
-        json!({ "profile_id":unrestricted["id"], "text":"bot binding", "effort":"high" })).await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{error}");
-    assert_eq!(error["error"]["code"], "unsupported", "요청에 쓴 다른 프로필이 아니라 봇의 실제 프로필로 확인한다");
     let (status, thinking) = s.post("/api/v1/model-profiles", json!({
         "name":"limited thinking", "protocol":"anthropic", "base_url":f.base, "model":"fixture",
         "options":{"capabilities":{"max_output_tokens":512,"effort":true}},

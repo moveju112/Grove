@@ -21,7 +21,6 @@ for (const width of [390, 1280]) {
                 const recentScroll = side.getByTestId("recent-scroll");
                 const emptyRecentHeight = (await recentScroll.boundingBox())!.height;
                 expect(emptyRecentHeight).toBe(144);
-                await expect(side.getByTestId("bots-panel")).toHaveCount(0);
                 await expect(side.getByLabel("최근 검색·필터")).toHaveCount(0);
                 await expect(side.getByRole("combobox", { name: "프로젝트 정렬", exact: true })).toBeHidden();
                 await expect(side.getByTestId("sidebar-usage")).toHaveCount(0);

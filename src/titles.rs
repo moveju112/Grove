@@ -158,14 +158,14 @@ async fn apply(app: &App, session_id: &str, title: String, rev: i64, seq: i64, a
     Ok(if applied { json!({"applied":true,"title":title}) } else { json!({"applied":false,"reason":"changed"}) })
 }
 
-/// 완료된 턴 뒤 갱신 시점이면 최근 목표를 반영한다. 수동 제목·자식·봇은 제외한다.
+/// 완료된 턴 뒤 갱신 시점이면 최근 목표를 반영한다. 수동 제목·자식은 제외한다.
 pub async fn after_turn(app: &App, turn_id: &str) {
     let tid = turn_id.to_string();
     let due = app.db.call(move |c| {
         let t = crate::runner::get_turn(c, &tid)?;
         if t.status != "completed" { return Ok(None); }
         let s = crate::sessions::get(c, &t.session_id)?;
-        if s.bot_id.is_some() || s.archived_at.is_some() || s.parent_session_id.is_some()
+        if s.archived_at.is_some() || s.parent_session_id.is_some()
             || c.query_row("SELECT EXISTS(SELECT 1 FROM agent_runs WHERE child_session_id=?1)",[&s.id],|r|r.get::<_,bool>(0))? { return Ok(None); }
         let on = crate::settings::effective(c, "session.auto_title", Some(&s.project_id), Some(&s.id))?;
         Ok((on == true && refresh_due(c, &s.id)?).then_some(s.id))

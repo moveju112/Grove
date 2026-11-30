@@ -20,7 +20,7 @@ pub async fn tick(app: &App) -> ApiResult<()> {
     let sessions = app.db.call(|c| {
         let mut st = c.prepare("SELECT s.id FROM sessions s JOIN projects p ON p.id=s.project_id \
             LEFT JOIN memory_checkpoints k ON k.session_id=s.id \
-            WHERE s.archived_at IS NULL AND p.archived_at IS NULL AND s.parent_session_id IS NULL AND s.bot_id IS NULL \
+            WHERE s.archived_at IS NULL AND p.archived_at IS NULL AND s.parent_session_id IS NULL \
             AND NOT EXISTS(SELECT 1 FROM agent_runs a WHERE a.child_session_id=s.id) \
             AND EXISTS(SELECT 1 FROM turns t WHERE t.session_id=s.id AND t.status='completed') \
             ORDER BY COALESCE(k.attempted_at,''),s.id")?;

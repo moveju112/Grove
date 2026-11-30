@@ -53,6 +53,7 @@ pub mod storage;
 pub mod labels;
 pub mod project_folders;
 pub mod projects;
+pub mod icon_image;
 pub mod repos;
 pub mod provider;
 pub mod tools;
@@ -64,9 +65,6 @@ pub mod store;
 pub mod tasks;
 mod task_logs;
 pub mod admin;
-pub mod bot_avatars;
-pub mod bots;
-pub mod bot_rooms;
 pub mod notifications;
 pub mod web_push;
 pub mod schedules;
@@ -111,7 +109,6 @@ pub const CAPABILITIES: &[&str] = &[
     "native_skills_v1",
     "project_folders_v1",
     "project_icons_v1",
-    "bot_rooms_v1",
     "agent_auth_v1",
     "agent_backends_v1",
     "e2ee_v1",
@@ -292,21 +289,6 @@ pub fn router(app: App) -> Router {
         .route("/admin/diagnostics", post(admin::diagnostics))
         .route("/admin/update-receipts/import", post(admin::import_receipts))
         .route("/updates", get(admin::list_updates))
-        .route("/bots", get(bots::list).post(bots::create))
-        .route("/bots/order", post(bots::reorder))
-        .route("/bots/{id}", get(bots::show).patch(bots::update))
-        .route(
-            "/bots/{id}/avatar",
-            get(bot_avatars::get)
-                .put(bot_avatars::put)
-                .delete(bot_avatars::remove)
-                .layer(axum::extract::DefaultBodyLimit::max(bot_avatars::MAX_BYTES.div_ceil(3) * 4 + 4096)),
-        )
-        .route("/bots/{id}/home", post(bots::open_home))
-        .route("/bots/{id}/status", post(bots::set_status))
-        .route("/bots/{id}/seen", post(bots::seen))
-        .route("/bot-rooms", get(bot_rooms::list).post(bot_rooms::create))
-        .route("/sessions/{id}/bot-room", get(bot_rooms::show))
         .route("/presence", post(presence::post))
         .route("/web-push", get(web_push::configuration).put(web_push::subscribe).delete(web_push::unsubscribe))
         .route("/notifications", get(notifications::list))
