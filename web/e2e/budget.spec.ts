@@ -29,10 +29,15 @@ test("예산이 없으면 표시하지 않고, 정하면 실행 전과 실행 �
     await expect(live).toContainText("시작 기준");
     await expect(live).toContainText(/남은 1분 \d+초/);
     await expect.poll(async () => (await (await fetch(`http://127.0.0.1:${state().fixturePort}/requests`)).json()).length).toBe(before + 1);
+    page.once("dialog", (dialog) => dialog.accept());
     await view.getByTestId("turn-status").getByRole("button", { name: "취소" }).click();
     await expect(view.getByTestId("turn-status")).toHaveCount(0);
     await expect(view.getByTestId("budget-next")).toBeVisible();
-    // 정리: 공유 시험 서버의 다른 대화에는 영향이 없지만 이 대화 예산도 지운다
+    // 예산 안내와 취소 기록은 입력창과 같은 읽기 폭 안에 둔다.
+    const composer = (await view.getByTestId("composer").boundingBox())!;
+    const note = (await view.getByTestId("budget-next").boundingBox())!;
+    expect(Math.abs(note.x - composer.x)).toBeLessThan(2);
+    await expect(view.getByTestId("msg-turn-ended").last()).toContainText("요청 취소 · 사용자가 중지했습니다");    // 정리: 공유 시험 서버의 다른 대화에는 영향이 없지만 이 대화 예산도 지운다
     await apiCall("PUT", `/settings/session/${s.id}/runs.budget.max_minutes`, { expected_revision: 1, value: null });
     await expect(view.getByTestId("budget-next")).toHaveCount(0);
 });

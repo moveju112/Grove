@@ -11,7 +11,7 @@ import { Button as GroveButton } from "../design/Button";
 import { AttachmentList, OutgoingAttachments, type Attachment } from "./Attachments";
 import { OutgoingMessage } from "./OutgoingMessage";
 import { ActionMenu, DetailDialog, Panel, ToolsTrigger, Workbench } from "./ui/Controls";
-import { Suspense, lazy, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, lazy, memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { FileLinkContext, FileRefContext, Markdown } from "./Markdown";
 import { usePrefs } from "../state/device";
 import { absoluteTime } from "../state/time";
@@ -534,6 +534,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                 </Panel> },
             ]}>
             <ToolsTrigger inlineHeader />
+            {(s.parent_session_id || err || focusMiss || latest.data?.rewind_boundary_seq != null) && <ChatColumn>
             {s.parent_session_id && (
                 <GroveText as="p" display="block" type="supporting" color="secondary">
                     분기된 대화 · {s.fork_inherits_context ? "모델 컨텍스트 계승" : "대화 기록만 표시(새 컨텍스트)"}
@@ -547,6 +548,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                     <HelpTip label="대화 되감기 도움말">압축 구간 이후 사용자 메시지 직전으로만 되감기할 수 있습니다.</HelpTip>
                 </GroveText>
             )}
+            </ChatColumn>}
             <Stack gap={4} width="100%" maxWidth={CHAT_COLUMN_WIDTH} xstyle={chatLayout.messages} aria-live="polite" data-session-msgs={sessionId} ref={msgsRef}>
                 {rangeError && <GroveText color="error" role="alert">{rangeError.message}{" "}
                     <GroveButton appearance="link" onClick={() => void (rangeError.seq == null ? loadOlder() : loadThrough(rangeError.seq))}>다시 불러오기</GroveButton>
@@ -595,6 +597,8 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                                 ? <AssistantTurn row={transcript.assistants.get(m.id)!}
                                     showProgress={showProgress} progressOpen={progressOpen(m.turn_id)} progressActive={isActiveTurn(m.turn_id)}
                                     onFork={archived || forking.busy ? undefined : () => void act(() => fork(transcript.assistants.get(m.id)!.latest.seq, true))} />
+                                : isTurnEnded(m)
+                                ? <TurnEndLine m={m} turn={turns.data?.find((t) => t.id === m.turn_id)} latest={m.turn_id === lastTurn?.id} />
                                 : <MessageView m={m} />}
                             {m.role === "user" && (
                                 <Stack direction="horizontal" align="center" gap={1} xstyle={chatLayout.actions}>
@@ -675,7 +679,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                         {(failedTurn.error as EndErrorData)?.scope && <EndScope s={(failedTurn.error as EndErrorData).scope!} warningsOnly />}
                         {failedTurn.evidence && !("corrupt" in failedTurn.evidence) && failedTurn.evidence.cli_execution_attempted && <TurnEvidenceWarning />}
                         <Stack as="footer" direction="horizontal" align="center" wrap="wrap" gap={1.5}>
-                            {failedTurn.evidence && <TurnEvidence e={failedTurn.evidence} compact />}
+                            {failedTurn.evidence && <TurnEvidence e={failedTurn.evidence} />}
                             <TurnEndRecord status={failedTurn.status} error={(failedTurn.error ?? {}) as EndErrorData} compact />
                             <ServerActionButton type="button" variant="primary" density="compact" disabled={retryDisabled} xstyle={chatLayout.turnErrorRetry}
                                 onClick={() => void retry(failedTurn.id, options)}>
@@ -685,9 +689,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                     </Stack>
                 </Card>
             )}
-            {!active && lastTurn?.status === "cancelled" && lastTurn.evidence && "cli_execution_attempted" in lastTurn.evidence
-                && !!lastTurn.evidence.cli_execution_attempted && <TurnEvidence e={lastTurn.evidence} />}
-            {!active && !failedTurn && timedTurn && <Stack width="100%" maxWidth="48em" align="end" xstyle={chatLayout.centered}><TurnTiming sessionId={sessionId} turn={timedTurn}
+            {!active && !failedTurn && timedTurn && <Stack width="100%" maxWidth={CHAT_COLUMN_WIDTH} align="end" xstyle={chatLayout.centered}><TurnTiming sessionId={sessionId} turn={timedTurn}
                 messagesReady={latest.data?.items.some((m) => m.turn_id === timedTurn.id && m.created_at === timedTurn.finished_at) ?? false} /></Stack>}
             <BudgetNote sessionId={sessionId} active={active} />
             <FollowupsPanel sessionId={sessionId} running={!!active} onError={setErr} />
@@ -735,7 +737,8 @@ function TurnEvidenceWarning() {
 }
 
 /// 확정되지 않은 응답의 중단 증거(REC-010). 답변 목록과 분리해 표시하고 모델 입력에는 쓰지 않는다.
-function TurnEvidence({ e, compact = false }: { e: NonNullable<Turn["evidence"]>; compact?: boolean }) {
+/// 남은 글자가 없으면 열어 볼 내용이 없으므로 진입점을 만들지 않는다.
+function TurnEvidence({ e }: { e: NonNullable<Turn["evidence"]> }) {
     if ("corrupt" in e) {
         return (
             <GroveText as="p" display="block" type="supporting" color="inherit" data-testid="turn-evidence">
@@ -743,13 +746,59 @@ function TurnEvidence({ e, compact = false }: { e: NonNullable<Turn["evidence"]>
             </GroveText>
         );
     }
+    if (!hasEvidenceText(e)) return null;
     return (
-        <Stack gap={1} data-testid="turn-evidence">
-        {!compact && e.cli_execution_attempted && <TurnEvidenceWarning />}
-        <DetailDialog label="중단 전 응답" title={`확정되지 않은 응답 · ${e.text_chars}자`} appearance={compact ? "link" : undefined}>
-            {e.truncated && <GroveText type="supporting" color="secondary">앞부분만 보존했어요.</GroveText>}
-            <CodeBlock code={e.text} maxHeight="12em" />
+        <DetailDialog label="중단 전 응답" title={`확정되지 않은 응답 · ${e.text_chars}자`} appearance="link" data-testid="turn-evidence">
+            <EvidenceText e={e} />
         </DetailDialog>
+    );
+}
+
+function hasEvidenceText(e: NonNullable<Turn["evidence"]>) {
+    return !("corrupt" in e) && (e.text_chars > 0 || e.truncated);
+}
+
+function EvidenceText({ e }: { e: Extract<NonNullable<Turn["evidence"]>, { text: string }> }) {
+    return <>
+        {e.truncated && <GroveText type="supporting" color="secondary">앞부분만 보존했어요.</GroveText>}
+        <CodeBlock code={e.text} maxHeight="12em" />
+    </>;
+}
+
+function isTurnEnded(m: Message) {
+    return m.role === "note" && (m.content as { type?: string }).type === "turn_ended";
+}
+
+function ChatColumn({ children }: { children: ReactNode }) {
+    return <Stack gap={1} width="100%" maxWidth={CHAT_COLUMN_WIDTH} xstyle={chatLayout.centered}>{children}</Stack>;
+}
+
+const END_LABEL: Record<string, string> = { failed: "요청 실패", interrupted: "요청 중단", cancelled: "요청 취소" };
+const END_TONE = { failed: "error", interrupted: "warning", cancelled: "secondary" } as const;
+
+/// 끝난 요청의 종료 기록. 대화 흐름 안의 가운데 구분선 한 줄로 두고, 코드·시각·중단 전 응답은 상세에서 본다.
+/// 파일 변경 가능성 경고는 마지막 요청일 때 숨기지 않고 바로 아래에 둔다.
+function TurnEndLine({ m, turn, latest }: { m: Message; turn?: Turn; latest: boolean }) {
+    const r = m.content as { status: string; error: EndErrorData };
+    const e = r.error ?? {};
+    const evidence = turn?.evidence ?? null;
+    const executed = !!evidence && !("corrupt" in evidence) && evidence.cli_execution_attempted;
+    const tone = END_TONE[r.status as keyof typeof END_TONE] ?? "secondary";
+    return (
+        <Stack gap={1} align="center" data-testid="msg-turn-ended">
+            <Stack direction="horizontal" align="center" gap={2} width="100%">
+                <Stack gap={0} aria-hidden="true" xstyle={chatLayout.endRule} />
+                <GroveText as="div" display="block" type="supporting" color={tone} xstyle={chatLayout.endIcon}>
+                    <Icon name={r.status === "cancelled" ? "stop" : "warning"} size={14} />
+                </GroveText>
+                <GroveText as="div" display="block" type="supporting" color="secondary" xstyle={chatLayout.endText}>
+                    <GroveText type="inherit" color={tone}>{END_LABEL[r.status] ?? r.status}</GroveText>
+                    {e.message && ` · ${e.message}`} · <When at={m.created_at} absolute part="time" titlePart="datetime" />
+                </GroveText>
+                <TurnEndRecord status={r.status} error={e} evidence={evidence} />
+                <Stack gap={0} aria-hidden="true" xstyle={chatLayout.endRule} />
+            </Stack>
+            {latest && executed && <TurnEvidenceWarning />}
         </Stack>
     );
 }
@@ -809,10 +858,6 @@ const MessageView = memo(function MessageView({ m }: { m: Message }) {
     if (m.role === "note" && nt0 === "rewind") {
         const r = m.content as { text: string; removed_count: number };
         return <GroveText as="div" display="block" type="supporting" color="secondary" data-testid="msg-rewind">{r.text} 활성 이력에서 {r.removed_count}개를 제외했습니다. 원문은 보관되며 자동 복원 UI는 없습니다.</GroveText>;
-    }
-    if (m.role === "note" && nt0 === "turn_ended") {
-        const r = m.content as { status: string; error: EndErrorData };
-        return <TurnEndRecord status={r.status} error={r.error} />;
     }
     if (m.role === "note" && (m.content as { type?: string }).type === "context_clear") {
         const r = m.content as { idle_minutes: number };
@@ -874,11 +919,13 @@ type EndErrorData = {
     scope?: EndScopeData;
 };
 
-function TurnEndRecord({ status, error: e, compact = false }: { status: string; error: EndErrorData; compact?: boolean }) {
+/// compact: 실패 카드의 '오류 상세' 링크. 아니면 종료 구분선의 '상세' 링크이며 중단 전 응답도 함께 보인다.
+function TurnEndRecord({ status, error: e, compact = false, evidence = null }: { status: string; error: EndErrorData; compact?: boolean; evidence?: Turn["evidence"] | null }) {
     const prefs = usePrefs("clock", "timeStyle");
     const timeZone = useLive((live) => live.serverTimeZone ?? "UTC");
-    return <DetailDialog surface={compact ? undefined : "orange"} appearance={compact ? "link" : undefined} data-testid="msg-turn-ended" label="요청 종료 기록"
-        title={compact ? "오류 상세" : <>요청 종료 · {e.message} (<code>{e.code}</code>)</>}>
+    return <DetailDialog appearance="link" label="요청 종료 기록" data-testid={compact ? "msg-turn-ended" : undefined}
+        title={compact ? "오류 상세" : <>요청 종료 · {e.message} (<code>{e.code}</code>)</>}
+        trigger={compact ? undefined : "상세"} showExpand={compact}>
         {compact && e.message && <GroveText as="p" display="block" type="inherit">{e.message}</GroveText>}
         <GroveText as="p" display="block" type="inherit">상태: {status} · <code>{e.code}</code></GroveText>
         {e.at && <GroveText as="p" display="block" type="inherit">발생 시각: <time dateTime={e.at} title={e.at}>{absoluteTime(e.at, prefs, "datetime", timeZone)}</time></GroveText>}
@@ -889,6 +936,11 @@ function TurnEndRecord({ status, error: e, compact = false }: { status: string; 
         {e.provider_stream?.incomplete_reason && <GroveText as="p" display="block" type="inherit">미완료 사유: <code>{e.provider_stream.incomplete_reason}</code></GroveText>}
         {e.settings?.provider_timeout_secs != null && <GroveText as="p" display="block" type="inherit">모델 응답 대기 한도(설정): {e.settings.provider_timeout_secs}초</GroveText>}
         {e.scope && <EndScope s={e.scope} />}
+        {evidence && "corrupt" in evidence && <GroveText as="p" display="block" type="inherit">손상된 중단 시점 기록({evidence.kind})은 표시할 수 없으며 원본은 보존합니다.</GroveText>}
+        {evidence && !("corrupt" in evidence) && hasEvidenceText(evidence) && <Stack gap={1} data-testid="turn-evidence">
+            <GroveText as="p" display="block" type="inherit" weight="semibold">확정되지 않은 응답 · {evidence.text_chars}자</GroveText>
+            <EvidenceText e={evidence} />
+        </Stack>}
     </DetailDialog>;
 }
 
@@ -922,7 +974,7 @@ function UnknownCard({ c, act }: { c: ToolCallRow; act: (f: () => Promise<unknow
     const [obs, setObs] = useState<{ fingerprint: string; revision: number; observation: unknown } | null>(null);
     const [outcome, setOutcome] = useState("unsure");
     return (
-        <Card variant="red" padding={2} role="group" aria-label="결과 확인 필요" data-testid="unknown"><Stack gap={2}>
+        <Card variant="red" padding={2} width="100%" maxWidth={CHAT_COLUMN_WIDTH} xstyle={chatLayout.centered} role="group" aria-label="결과 확인 필요" data-testid="unknown"><Stack gap={2}>
             <GroveText as="div" display="block" type="inherit" color="inherit">
                 <strong>{c.name}</strong>의 결과를 알 수 없습니다. 자동으로 다시 실행하지 않습니다.
             </GroveText>
@@ -965,7 +1017,7 @@ function FollowupsPanel({ sessionId, running, onError }: { sessionId: string; ru
         q.reload();
     };
     return (
-        <Card variant="muted" padding={2} width="100%" maxWidth="48em" xstyle={chatLayout.centered}
+        <Card variant="muted" padding={2} width="100%" maxWidth={CHAT_COLUMN_WIDTH} xstyle={chatLayout.centered}
             data-testid="followups" role="region" aria-label="대기 중인 메시지"><Stack gap={2}>
             <GroveText as="div" display="block" type="supporting" color="secondary">
                 {items.some((item) => item.delivery_state === "unknown" || item.delivery_state === "rejected") ? "합치기 전달 결과를 확인해 주세요"
@@ -1031,9 +1083,9 @@ function BudgetNote({ sessionId, active }: { sessionId: string; active?: Turn })
         const base = new Date(active.created_at).getTime();
         const left = Math.max(0, Math.round((base + fixed.max_minutes * 60_000 - now) / 1000));
         return (
-            <GroveText as="p" display="block" type="supporting" color="secondary" role="status" data-testid="budget-live">
+            <ChatColumn><GroveText as="p" display="block" type="supporting" color="secondary" role="status" data-testid="budget-live">
                 예산(접수 시 고정): 시간 {fixed.max_minutes}분 · <When at={active.created_at} absolute part="time" /> 시작 기준 · 남은 {Math.floor(left / 60)}분 {left % 60}초 · 넘으면 남은 작업을 멈춥니다
-            </GroveText>
+            </GroveText></ChatColumn>
         );
     }
     const get = (k: string) => eff.data?.items.find((i) => i.key === k);
@@ -1041,8 +1093,8 @@ function BudgetNote({ sessionId, active }: { sessionId: string; active?: Turn })
     const m = Number(mins?.effective ?? 0);
     if (!mins || !m) return null;
     return (
-        <GroveText as="p" display="block" type="supporting" color="secondary" data-testid="budget-next">
+        <ChatColumn><GroveText as="p" display="block" type="supporting" color="secondary" data-testid="budget-next">
             다음 요청 예산: 시간 {m}분(시작부터, 승인·답변 대기 포함 · {SOURCE[mins.source] ?? mins.source} 설정) · 넘으면 남은 작업을 멈춥니다
-        </GroveText>
+        </GroveText></ChatColumn>
     );
 }

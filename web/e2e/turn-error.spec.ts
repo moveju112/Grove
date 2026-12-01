@@ -77,7 +77,11 @@ test("실패한 요청은 원인과 함께 오류로 표시된다", async ({ pag
     await expect(view.getByTestId("msg-assistant").filter({ hasText: "다시 실행한 답" })).toHaveCount(1, { timeout: 15_000 });
     await expect(view.getByTestId("turn-ended")).toHaveCount(0);
     await expect(view.getByTestId("msg-user").filter({ hasText: "길게 답해" })).toHaveCount(2);
-    await expect(cause).toContainText("bad_request");
+    // 확인한 실패는 대화 흐름 안의 한 줄 구분선으로 남고, 코드는 상세에서 본다.
+    await expect(cause).toContainText("요청 실패 · HTTP 400: fixture rejected request");
+    await openDetails(cause);
+    await expect(cause.getByRole("dialog")).toContainText("bad_request");
+    await page.keyboard.press("Escape");
 
     // 다시 실패시키고 '닫기(포기)': 배너가 닫히고 새로고침 뒤에도 다시 뜨지 않는다
     await script({ frames: [], status: 400, error: "fixture rejected request" });
@@ -95,7 +99,14 @@ test("실패한 요청은 원인과 함께 오류로 표시된다", async ({ pag
     await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(title) }).first().click();
     await expect(page.getByTestId("session-view").getByTestId("msg-user").filter({ hasText: "또 길게" })).toHaveCount(1);
     await expect(page.getByTestId("session-view").getByTestId("turn-ended")).toHaveCount(0);
-    await expect(page.getByTestId("session-view").getByTestId("msg-turn-ended")).toHaveCount(2);
+    const ended = page.getByTestId("session-view").getByTestId("msg-turn-ended");
+    await expect(ended).toHaveCount(2);
+    const column = (await page.getByTestId("session-view").locator("[data-session-msgs]").boundingBox())!;
+    for (const line of await ended.all()) {
+        const box = (await line.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(column.x - 1);
+        expect(box.x + box.width).toBeLessThanOrEqual(column.x + column.width + 1);
+    }
 });
 
 test("다시 실행은 바꾼 프로필과 모델로 원래 메시지를 보내고 작성 중인 초안을 보존한다", async ({ page }) => {

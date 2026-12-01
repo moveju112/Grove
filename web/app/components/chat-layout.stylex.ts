@@ -14,13 +14,17 @@ export const chatLayout = stylex.create({
     turnError: {
         alignSelf: "center",
         width: "100%",
-        maxWidth: "48em",
+        maxWidth: CHAT_COLUMN_WIDTH,
         minWidth: 0,
         boxSizing: "border-box",
         overflowWrap: "anywhere",
         backgroundColor: "var(--raised)",
         borderColor: "var(--line-strong)",
     },
+    // 종료 구분선: 양쪽 선은 남는 폭을 나눠 갖고, 긴 오류 문구는 가운데 글자 영역 안에서 줄바꿈한다.
+    endRule: { flexGrow: 1, flexBasis: 16, minWidth: 16, borderTopWidth: 1, borderTopStyle: "solid", borderTopColor: "var(--line)" },
+    endIcon: { flexShrink: 0, display: "flex" },
+    endText: { flexShrink: 1, minWidth: 0, textAlign: "center", overflowWrap: "anywhere" },
     turnErrorMeta: { flexShrink: 0, whiteSpace: "nowrap" },
     turnErrorRetry: { flexShrink: 0, marginInlineStart: "auto" },
     historyTitle: { maxWidth: "100%", minWidth: 0 },
