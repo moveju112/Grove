@@ -193,7 +193,7 @@ impl Case {
     fn durable(&self) -> Value {
         fn rows(c: &Connection, sql: &str) -> Value {
             let mut st = c.prepare(sql).unwrap();
-            let names: Vec<String> = st.column_names().iter().map(|s| s.to_string()).collect();
+            let names: Vec<String> = st.column_names().map(|s| s.to_string()).collect();
             let values = st.query_map([], |row| {
                 let mut value = serde_json::Map::new();
                 for (i, name) in names.iter().enumerate() {

@@ -238,8 +238,15 @@ fn put_blob(data_dir: &FsPath, sha: &str, bytes: &[u8]) -> std::io::Result<()> {
         return Err(std::io::Error::other("변경 원문 key 또는 크기가 잘못되었습니다"));
     }
     let p = blob_path(data_dir, sha);
+    // 원문에는 .env 같은 비밀 파일의 이전 내용이 들어갈 수 있다. 폴더와 파일 모두 서버 계정만 읽는다.
+    let mut builder = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
     for dir in [data_dir.join("blobs"), p.parent().expect("blob dir").to_path_buf()] {
-        match std::fs::create_dir(&dir) {
+        match builder.create(&dir) {
             Ok(()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(e) => return Err(e),
@@ -265,7 +272,9 @@ fn put_blob(data_dir: &FsPath, sha: &str, bytes: &[u8]) -> std::io::Result<()> {
         Err(e) => return Err(e),
     }
     // 현재 확보한 정상 원문으로 교체한다. 같은 hash의 손상 파일도 복구하고 GC 유예 시각을 갱신한다.
-    atomic_write(&p, bytes).map_err(|e| std::io::Error::other(e.message))
+    atomic_write(&p, bytes).map_err(|e| std::io::Error::other(e.message))?;
+    crate::store::restrict_permissions(&p);
+    Ok(())
 }
 
 fn get_blob(data_dir: &FsPath, sha: &str) -> Option<Vec<u8>> {
@@ -835,5 +844,24 @@ mod tests {
         std::fs::OpenOptions::new().write(true).open(&path).unwrap().set_modified(old).unwrap();
         put_blob(data.path(), &sha, bytes).unwrap();
         assert!(path.metadata().unwrap().modified().unwrap() > old);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn stored_originals_are_readable_only_by_the_server_account() {
+        use std::os::unix::fs::PermissionsExt;
+        let data = tempfile::tempdir().unwrap();
+        let mode = |p: &FsPath| p.metadata().unwrap().permissions().mode() & 0o777;
+        let bytes = b"TOKEN=secret";
+        let sha = sha256_hex(bytes);
+        put_blob(data.path(), &sha, bytes).unwrap();
+        let path = blob_path(data.path(), &sha);
+        assert_eq!(mode(&path), 0o600);
+        assert_eq!(mode(path.parent().unwrap()), 0o700);
+        assert_eq!(mode(&data.path().join("blobs")), 0o700);
+        // 이전 버전이 열어 둔 원문도 다시 저장할 때 닫는다.
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o664)).unwrap();
+        put_blob(data.path(), &sha, bytes).unwrap();
+        assert_eq!(mode(&path), 0o600);
     }
 }

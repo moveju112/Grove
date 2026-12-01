@@ -48,7 +48,11 @@ for (const width of [390, 1280]) for (const theme of ["light", "dark"] as const)
             expect(usage!.height).toBeLessThanOrEqual(88);
             expect(await summary.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
             await page.screenshot({ path: info.outputPath("sidebar-usage.png") });
-            const panel = await openUsage(page);
+            // 요약을 누르면 서버 전체 사용량 창을 연다.
+            await summary.getByRole("progressbar").first().click();
+            const panel = page.getByRole("dialog", { name: "사용량", exact: true }).getByTestId("usage-panel");
+            await expect(panel).toBeVisible();
+            if (width < 760) await expect(page.getByTestId("mobile-drawer-left")).toBeHidden();
             const quotas = panel.getByRole("region", { name: "OAuth 한도", exact: true });
             await expect(quotas.getByRole("img", { name: "Codex CLI 5시간 사용 18.0%", exact: true })).toBeVisible();
             await expect(quotas.getByRole("img", { name: "Codex CLI 주간 사용 61.0%", exact: true })).toBeVisible();

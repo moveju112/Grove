@@ -10,6 +10,7 @@ export const usageStyles = stylex.create({
         borderTopStyle: "solid",
         borderTopColor: "var(--line)",
     },
+    opens: { cursor: "pointer", backgroundColor: { default: null, ":hover": "var(--hover)" } },
     // 계정 사이의 옅은 구분선.
     divided: {
         paddingTop: 4,

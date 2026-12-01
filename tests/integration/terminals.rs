@@ -80,6 +80,15 @@ async fn capture_reads_screen_ranges_and_restores_without_writing_to_the_shell()
     assert_eq!(saved["source"],"saved");
     assert_ne!(saved["status"],"running");
     let capture_path = s.data_dir().join("terminals").join(format!("{tid}.capture.json"));
+    #[cfg(unix)]
+    {
+        // 화면에는 입력한 비밀이 남을 수 있다. 저장본은 서버 계정만 읽는다.
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |p: &std::path::Path| p.metadata().unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&capture_path), 0o600);
+        assert_eq!(mode(&capture_path.with_file_name(format!("{tid}.screen"))), 0o600);
+        assert_eq!(mode(capture_path.parent().unwrap()), 0o700);
+    }
     let original = std::fs::read(&capture_path).unwrap();
     std::fs::write(&capture_path,b"corrupt").unwrap();
     let (status,error) = s.get(&path).await;

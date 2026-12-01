@@ -87,7 +87,7 @@ fn seed(inst: &Install, bundle: &Path) -> Result<(), String> {
 }
 
 pub fn serve(bundle: &Path, cfg: &Config) -> Result<i32, String> {
-    std::fs::create_dir_all(&cfg.data_dir).map_err(|e| e.to_string())?;
+    crate::store::private_dir(&cfg.data_dir).map_err(|e| e.to_string())?;
     let data = cfg.data_dir.canonicalize().map_err(|e| e.to_string())?;
     // 사용자에게서 전달받은 프로젝트·DB 안의 파일을 실행하지 않는다.
     #[cfg(not(windows))]

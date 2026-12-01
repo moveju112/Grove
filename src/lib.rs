@@ -179,7 +179,7 @@ pub struct App {
 
 impl App {
     pub fn new(cfg: config::Config, clock: util::SharedClock) -> Result<Self, store::anyhow_like::Error> {
-        std::fs::create_dir_all(&cfg.data_dir)?;
+        store::private_dir(&cfg.data_dir)?;
         let db = store::Db::open(&cfg.db_path())?;
         // 이전 버전의 평문 비밀정보를 암호화한다(SEC-019).
         db.call_sync(|c| Ok(vault::migrate_plaintext(c)?))?;

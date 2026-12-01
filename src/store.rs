@@ -1257,16 +1257,18 @@ pub const MIGRATIONS: &[&str] = &[
     ALTER TABLE cli_sessions ADD COLUMN assistant_seq INTEGER;
     "#,
     // 프로필 ID와 Grove 이력은 유지하되 API 전환 전에 만들어진 Codex 스레드를 재개하지 않는다.
+    // 서브쿼리 결과는 JSON 표시(subtype)를 잃을 수 있어 json()으로 다시 감싼다. 번들 SQLite 3.54부터는
+    // 감싸지 않으면 후보 목록이 배열이 아닌 문자열로 저장된다. 이전 SQLite에서는 결과가 같다(사용자 승인 예외, 2026-12-01).
     r#"
     DELETE FROM cli_sessions WHERE profile_id IN (SELECT id FROM model_profiles WHERE protocol='codex_oauth');
     DELETE FROM profile_checks WHERE profile_id IN (SELECT id FROM model_profiles WHERE protocol='codex_oauth');
     UPDATE model_profiles
-       SET options=json_set(options, '$.fallback.enabled', json('false'), '$.fallback.candidates', (
+       SET options=json_set(options, '$.fallback.enabled', json('false'), '$.fallback.candidates', json((
            SELECT json_group_array(json(candidate.value))
            FROM json_each(model_profiles.options, '$.fallback.candidates') AS candidate
            WHERE NOT EXISTS (SELECT 1 FROM model_profiles AS target WHERE target.protocol='codex_oauth'
                AND target.id=json_extract(candidate.value, '$.profile_id'))
-       )), revision=revision+1,
+       ))), revision=revision+1,
            updated_at=strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
      WHERE EXISTS (
          SELECT 1 FROM json_each(model_profiles.options, '$.fallback.candidates') AS candidate
@@ -1353,6 +1355,23 @@ pub const MIGRATIONS: &[&str] = &[
 #[cfg(test)]
 mod tests {
     const MIGRATIONS_1_5_SHA16: &str = "40371687b4936aac";
+
+    #[cfg(unix)]
+    #[test]
+    fn private_dir_closes_group_and_other_access_without_adding_owner_access() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        let mode = |p: &std::path::Path| p.metadata().unwrap().permissions().mode() & 0o777;
+        let created = root.path().join("parent").join("data");
+        super::private_dir(&created).unwrap();
+        assert_eq!((mode(&created), mode(created.parent().unwrap())), (0o700, 0o700));
+        for (before, after) in [(0o755, 0o700), (0o775, 0o700), (0o555, 0o500), (0o700, 0o700)] {
+            std::fs::set_permissions(&created, std::fs::Permissions::from_mode(before)).unwrap();
+            super::private_dir(&created).unwrap();
+            assert_eq!(mode(&created), after, "{before:o}");
+        }
+        std::fs::set_permissions(&created, std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
 
     #[test]
     fn removed_tool_mode_migration_clears_only_read_only_overrides() {
@@ -1822,6 +1841,28 @@ pub fn restrict_permissions(path: &Path) {
 }
 #[cfg(not(unix))]
 pub fn restrict_permissions(_path: &Path) {}
+
+/// 데이터 폴더는 서버 계정만 읽는다. 없으면 0700으로 만들고, 이전 버전이 umask대로 열어 둔 이 계정의 폴더는 닫는다.
+/// 폴더 하나를 닫으면 그 아래에 이미 쌓인 파일도 다른 계정이 읽지 못한다.
+pub fn private_dir(path: &Path) -> std::io::Result<()> {
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+        builder.mode(0o700);
+        builder.create(path)?;
+        let meta = std::fs::metadata(path)?;
+        if meta.uid() == unsafe { libc::geteuid() } && meta.mode() & 0o077 != 0 {
+            // 권한을 표현하지 못하는 파일시스템에서는 바꿀 수 없다. 그 경우에도 서버 시작은 막지 않는다.
+            // 소유자 권한은 그대로 둔다(읽기 전용으로 둔 폴더를 쓰기 가능하게 바꾸지 않는다).
+            let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(meta.mode() & 0o700));
+        }
+        Ok(())
+    }
+    #[cfg(not(unix))]
+    builder.create(path)
+}
 
 /// 시작 경로용 경량 오류(anyhow 의존성 없이).
 pub mod anyhow_like {

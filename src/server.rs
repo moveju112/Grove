@@ -21,7 +21,7 @@ pub struct Server {
 
 /// 데이터 디렉터리 단위 단일 실행 잠금. 프로세스가 죽으면 OS가 잠금을 해제하므로 stale lock이 남지 않는다.
 fn acquire_startup_lock(cfg: &Config) -> Result<File, StartupError> {
-    std::fs::create_dir_all(&cfg.data_dir).map_err(|e| StartupError::io(&e, &cfg.data_dir))?;
+    crate::store::private_dir(&cfg.data_dir).map_err(|e| StartupError::io(&e, &cfg.data_dir))?;
     let path = cfg.data_dir.join("grove.lock");
     let f = std::fs::OpenOptions::new()
         .create(true)
@@ -314,5 +314,22 @@ mod tests {
         server.stop().await;
         let _new_lock = acquire_startup_lock(&cfg).expect("종료가 끝나면 같은 디렉터리로 재시작할 수 있어야 한다");
         drop(inherited);
+    }
+
+    /// 터미널 화면·변경 원문처럼 데이터 폴더에 쌓이는 내용을 같은 기기의 다른 계정이 읽지 못해야 한다.
+    #[tokio::test]
+    async fn data_directory_is_private_to_the_server_account() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let existing = dir.path().join("existing");
+        std::fs::create_dir(&existing).unwrap();
+        std::fs::set_permissions(&existing, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // 새로 만드는 폴더와 이전 버전이 열어 둔 폴더 모두 닫는다.
+        for data in [dir.path().join("new").join("data"), existing] {
+            let cfg = Config::from_env(Some(data.clone()), Some("127.0.0.1:0".parse().unwrap())).unwrap();
+            let server = start(cfg, std::sync::Arc::new(crate::util::SystemClock)).await.unwrap();
+            assert_eq!(std::fs::metadata(&data).unwrap().permissions().mode() & 0o777, 0o700, "{}", data.display());
+            server.stop().await;
+        }
     }
 }

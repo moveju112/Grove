@@ -47,8 +47,8 @@ export function remainingTime(ms: number): string {
 }
 
 /** 연결된 Claude·Codex의 공용 5시간·주간 사용률만 두 줄 안에 표시한다. */
-export function UsageSummary({ report, failed = false, now = Date.now(), onAuthenticate }: {
-    report: AccountUsageReport; failed?: boolean; now?: number; onAuthenticate?: (protocol: string) => void;
+export function UsageSummary({ report, failed = false, now = Date.now(), onAuthenticate, onOpen }: {
+    report: AccountUsageReport; failed?: boolean; now?: number; onAuthenticate?: (protocol: string) => void; onOpen?: () => void;
 }) {
     const prefs = usePrefs();
     const connected = accounts.flatMap(({ protocol, name }) => {
@@ -59,7 +59,9 @@ export function UsageSummary({ report, failed = false, now = Date.now(), onAuthe
     });
     if (connected.length === 0) return null;
     return <Stack as="section" gap={1} paddingInline={2}
-        aria-label="사용 한도" data-testid="sidebar-usage" xstyle={usageStyles.summary}>
+        aria-label="사용 한도" data-testid="sidebar-usage" xstyle={[usageStyles.summary, onOpen && usageStyles.opens]}
+        // 요약을 누르면 서버 전체 사용량 창을 연다. 키보드는 상단 사용량 버튼을 쓰고, 안쪽 버튼은 자기 동작만 한다.
+        onClick={onOpen && ((event) => { if (!(event.target as Element).closest("button, a")) onOpen(); })}>
         {failed && <GroveText type="inherit" color="warning">갱신 실패 · 이전 값</GroveText>}
         {connected.map((account, index) => <Stack key={account.protocol} gap={0} data-testid="account-usage"
             xstyle={index > 0 && usageStyles.divided}>
@@ -195,7 +197,7 @@ export function useAccountUsage() {
     return useQuery(accountUsageKey, () => api.getContract("AccountUsageReport", "/usage/accounts"));
 }
 
-export function SidebarUsage({ onAuthenticate, showEmpty = false, presentation = "summary" }: { onAuthenticate: (protocol: string) => void; showEmpty?: boolean; presentation?: "summary" | "cards" }) {
+export function SidebarUsage({ onAuthenticate, onOpen, showEmpty = false, presentation = "summary" }: { onAuthenticate: (protocol: string) => void; onOpen?: () => void; showEmpty?: boolean; presentation?: "summary" | "cards" }) {
     const paneVisible = usePaneVisible();
     const pageVisible = usePageVisible();
     const active = paneVisible && pageVisible;
@@ -212,7 +214,7 @@ export function SidebarUsage({ onAuthenticate, showEmpty = false, presentation =
     if (usage.data && presentation === "cards") return <UsageQuotaCards report={usage.data} failed={failed} now={now} onAuthenticate={onAuthenticate} />;
     if (usage.data) return showEmpty && !usage.data.accounts.some((account) => accounts.some(({ protocol }) => account.protocol === protocol))
         ? <GroveText type="supporting" color="secondary">연결된 CLI 계정이 없어요.</GroveText>
-        : <UsageSummary report={usage.data} failed={failed} now={now} onAuthenticate={onAuthenticate} />;
+        : <UsageSummary report={usage.data} failed={failed} now={now} onAuthenticate={onAuthenticate} onOpen={onOpen} />;
     if (!failed) return presentation === "cards" ? <UsageQuotaPlaceholder /> : null;
     return <Stack as="section" padding={2} aria-label="사용 한도" data-testid="sidebar-usage">
         <GroveText type="supporting" color="warning">사용량 조회 실패</GroveText>

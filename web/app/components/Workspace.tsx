@@ -446,10 +446,11 @@ export function Workspace() {
             <Icon name="settings" />
         </Button>
     );
+    const showUsage = () => { openUsage(); if (narrow) mobile.setPanel(null); };
     const usageControl = (
         <Button type="button" appearance="icon"
             aria-label="사용량" title="사용량" aria-haspopup="dialog" aria-expanded={usageOpen}
-            onClick={() => { openUsage(); if (narrow) mobile.setPanel(null); }}>
+            onClick={showUsage}>
             <Icon name="usage" size={16} />
         </Button>
     );
@@ -679,7 +680,7 @@ export function Workspace() {
                         <RecentPanel warmProject={warmProject} hides={recentHides} open={openRecent} splitGroups={splitGroups} shown={sidebar} />
                         {/* 닫힌 탐색 영역이나 숨김 설정에서는 한도를 조회하지 않는다. */}
                         {showSidebarUsage && <PaneVisibility value={sidebar}>
-                            <SidebarUsage onAuthenticate={(protocol) => open({ kind: "settings", resource_id: `agent-auth:${protocol}`, title: "설정" })} />
+                            <SidebarUsage onOpen={showUsage} onAuthenticate={(protocol) => open({ kind: "settings", resource_id: `agent-auth:${protocol}`, title: "설정" })} />
                         </PaneVisibility>}
                     </Stack>
                     </Stack>

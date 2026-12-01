@@ -28,7 +28,7 @@ pub fn set_password(data_dir: &Path, password: &str) -> io::Result<()> {
     let salt = random_secret(32);
     let mut hash = [0; 32];
     pbkdf2::derive(pbkdf2::PBKDF2_HMAC_SHA256, PASSWORD_ITERATIONS, salt.as_bytes(), password.as_bytes(), &mut hash);
-    std::fs::create_dir_all(data_dir)?;
+    crate::store::private_dir(data_dir)?;
     let file = tempfile::NamedTempFile::new_in(data_dir)?;
     serde_json::to_writer(file.as_file(), &Verifier { salt, hash })?;
     file.as_file().sync_all()?;

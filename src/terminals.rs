@@ -158,10 +158,15 @@ fn save_screen(app: &App, id: &str, live: &Live) {
     };
     let p = screen_path(app, id);
     let result = (|| -> Result<(),()> {
-        std::fs::create_dir_all(p.parent().unwrap_or(&p)).map_err(|_|())?;
+        // 화면에는 입력·출력된 비밀이 남을 수 있다. 저장본은 서버 계정만 읽는다.
+        crate::store::private_dir(p.parent().unwrap_or(&p)).map_err(|_|())?;
         crate::tools::fs::atomic_write(&p, &snap).map_err(|_|())?;
+        crate::store::restrict_permissions(&p);
         let capture = serde_json::to_vec(&crate::terminal_capture::Snapshot::from_screen(capture)).map_err(|_|())?;
-        crate::tools::fs::atomic_write(&capture_path(app,id), &capture).map_err(|_|())
+        let saved = capture_path(app,id);
+        crate::tools::fs::atomic_write(&saved, &capture).map_err(|_|())?;
+        crate::store::restrict_permissions(&saved);
+        Ok(())
     })();
     if result.is_err() {
         live.ring.lock().unwrap_or_else(|e|e.into_inner()).dirty = true;
