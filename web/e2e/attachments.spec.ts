@@ -189,4 +189,19 @@ test("큰 사진은 작은 미리보기로 열고 확대할 때만 원문을 받
     await expect.poll(() => dialog.getByRole("img", { name: "large.png", exact: true }).evaluate(width)).toBe(512);
     await expect(dialog.getByRole("button", { name: "원문 다운로드" })).toBeVisible();
     expect(reads).toEqual(["?preview=image", ""]);
+    // 넓은 화면은 가운데 창으로 열고, 사진은 창의 남은 높이에 그려진다. 전체 화면은 버튼으로 오간다.
+    const viewport = page.viewportSize()!;
+    // 등장 전환 중의 축소된 크기를 재지 않도록 전환이 끝난 뒤 잰다.
+    await dialog.evaluate((node) => Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished)));
+    const windowed = (await dialog.boundingBox())!;
+    expect(windowed.width).toBeLessThan(viewport.width);
+    expect(windowed.height).toBeLessThan(viewport.height);
+    expect((await dialog.getByRole("img", { name: "large.png", exact: true }).boundingBox())!.height).toBeGreaterThan(400);
+    const toggle = dialog.getByRole("button", { name: "전체 화면", exact: true });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(() => dialog.boundingBox()).toEqual({ x: 0, y: 0, width: viewport.width, height: viewport.height });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect.poll(async () => (await dialog.boundingBox())!.width).toBe(windowed.width);
 });

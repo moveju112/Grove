@@ -25,6 +25,8 @@ export const attachmentStyles = stylex.create({
     },
     counter: { marginInlineEnd: "auto", fontVariantNumeric: "tabular-nums" },
     viewer: { flexGrow: 1, minHeight: 0 },
+    // 창 모드도 사진 영역이 남은 높이를 채우도록 높이를 고정한다.
+    previewWindow: { height: "min(720px, calc(100dvh - 24px))" },
     // 확대·이동은 imageZoom이 처리하므로 브라우저의 스크롤·핀치 확대를 이 영역에서 끈다.
     stage: { position: "relative", flexGrow: 1, flexBasis: 0, minWidth: 0, minHeight: 64, overflow: "hidden", touchAction: "none", userSelect: "none", outlineStyle: "none" },
     zoomImage: { display: "block", minWidth: 0, minHeight: 0, maxWidth: "100%", maxHeight: "100%", objectFit: "contain", cursor: "zoom-in" },

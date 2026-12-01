@@ -170,6 +170,7 @@ test("파일 화면의 사진은 화면 폭 안에 원래 비율로 그려지고
     const preview = page.getByRole("dialog", { name: `${name} 미리보기`, exact: true });
     await expect(preview.getByRole("img", { name, exact: true })).toBeVisible();
     expect(await preview.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 });
+    await expect(preview.getByRole("button", { name: "전체 화면", exact: true })).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(preview).toHaveCount(0);
     await expect(trigger).toBeFocused();

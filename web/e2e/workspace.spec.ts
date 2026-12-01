@@ -404,7 +404,7 @@ test("파일 화면에서 열고 고쳐 저장하며, 외부 변경은 충돌로
     const img = files.getByRole("img");
     await expect(img).toHaveAttribute("src", /\/api\/v1\/file-tickets\//);
     await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(1);
-    // 사진을 누르면 같은 주소로 전체 화면 미리보기를 연다.
+    // 사진을 누르면 같은 주소로 미리보기를 연다.
     const src = await img.getAttribute("src");
     await files.getByRole("button", { name: "dot.png 미리보기", exact: true }).click();
     const preview = page.getByRole("dialog", { name: "dot.png 미리보기", exact: true });

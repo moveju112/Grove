@@ -70,11 +70,15 @@ for (const mode of ["desktop", "mobile-light", "mobile-dark"] as const) {
             expect(box.x).toBeGreaterThanOrEqual(0);
             expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
             await page.screenshot({ path: info.outputPath(`markdown-preview-${mode}.png`) });
-            // 미리보기는 화면 전체를 쓰고 사진을 그 안에 맞춘다.
+            // 넓은 화면은 가운데 창, 좁은 화면은 전체 화면으로 열고 사진을 그 안에 맞춘다.
             const screen = page.viewportSize()!;
-            expect(await preview.boundingBox()).toEqual({ x: 0, y: 0, ...screen });
-            expect(box.y).toBeGreaterThanOrEqual(0);
-            expect(box.y + box.height).toBeLessThanOrEqual(screen.height);
+            const frame = (await preview.boundingBox())!;
+            if (mode === "desktop") {
+                expect(frame.width).toBeLessThan(screen.width);
+                expect(frame.height).toBeLessThan(screen.height);
+            } else expect(frame).toEqual({ x: 0, y: 0, ...screen });
+            expect(box.y).toBeGreaterThanOrEqual(frame.y);
+            expect(box.y + box.height).toBeLessThanOrEqual(frame.y + frame.height);
             const photo = preview.getByRole("img");
             const photoBox = async () => (await photo.boundingBox())!;
             const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -97,7 +101,7 @@ for (const mode of ["desktop", "mobile-light", "mobile-dark"] as const) {
                 const moved = await photoBox();
                 expect(moved.width).toBeCloseTo(zoomed.width, 0);
                 expect(moved.y).toBeLessThan(zoomed.y - 50);
-                expect(moved.y + moved.height).toBeGreaterThanOrEqual(screen.height - 80);
+                expect(moved.y + moved.height).toBeGreaterThanOrEqual(frame.y + frame.height - 80);
                 await page.mouse.click(center.x, center.y);
                 await expect.poll(photoBox).toEqual(box);
                 await page.mouse.click(center.x, center.y);

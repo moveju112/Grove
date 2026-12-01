@@ -20,6 +20,13 @@ export function isNarrow(): boolean {
     return typeof window !== "undefined" && window.matchMedia("(max-width: 760px)").matches;
 }
 
+/// `useSyncExternalStore(subscribeNarrow, isNarrow)`로 좁은 화면 전환을 따라간다.
+export function subscribeNarrow(notify: () => void) {
+    const media = window.matchMedia("(max-width: 760px)");
+    media.addEventListener("change", notify);
+    return () => media.removeEventListener("change", notify);
+}
+
 /// 레이아웃은 넓은 화면과 좁은 화면을 따로 저장한다(PC 분할을 폰에 강제로 복사하지 않음).
 export function layoutKey(): string {
     return `${deviceId()}${isNarrow() ? "-narrow" : ""}`;

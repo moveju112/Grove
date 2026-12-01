@@ -6,7 +6,7 @@ import { PaneVisibility, usePaneVisible } from "../../state/paneVisibility";
 import { Stack, type StackProps } from "@astryxdesign/core/Stack";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { Button, type ButtonProps } from "../../design/Button";
-import { isNarrow } from "../../state/device";
+import { isNarrow, subscribeNarrow } from "../../state/device";
 import { Popover } from "@astryxdesign/core/Popover";
 import { Drawer } from "@astryxdesign/core/Drawer";
 import { TabList, Tab } from "@astryxdesign/core/TabList";
@@ -77,12 +77,6 @@ export function ActionMenu({ label, trigger = "⋯", children, xstyle, ...props 
 
 export type DockTool = { id: string; label: string; icon?: "changes" | "file" | "terminal"; activity?: number; lazy?: boolean; content: ReactNode | ((close: () => void) => ReactNode) };
 
-function subscribeCompact(notify: () => void) {
-    const media = window.matchMedia("(max-width: 760px)");
-    media.addEventListener("change", notify);
-    return () => media.removeEventListener("change", notify);
-}
-
 type WorkbenchState = { open: boolean; toggle: () => void; activity: number };
 const WorkbenchContext = createContext<WorkbenchState | null>(null);
 export const PaneToolsTarget = createContext<HTMLElement | null | false>(null);
@@ -104,7 +98,7 @@ export function ToolsTrigger({ inlineHeader = false }: { inlineHeader?: boolean 
 // 각 패널을 숨긴 채 유지해 탭 전환으로 미저장 입력·결과 불명 요청을 잃지 않는다.
 export function Workbench({ children, tools, label }: { children: ReactNode; tools: DockTool[]; label: string }) {
     const visible = usePaneVisible();
-    const compact = useSyncExternalStore(subscribeCompact, isNarrow, () => false);
+    const compact = useSyncExternalStore(subscribeNarrow, isNarrow, () => false);
     const [active, setActive] = useState<string | null>(null);
     const [visited, setVisited] = useState<Set<string>>(() => new Set());
     const last = useRef<string | null>(null);
