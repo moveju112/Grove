@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { frames } from "./fixture";
 import { apiCall, composerCommand, composerOption, ensureProfile, ensureProjects, login, openDetails, script, selectChoice, sessionView } from "./helpers";
 
-test("진행사항 표시만 설정할 수 있고 도구 기록과 추론 요약은 항상 숨긴다", async ({ page }) => {
+test("진행 설명 설정을 유지하고 Grove 도구 기록과 추론 요약은 숨긴다", async ({ page }) => {
     const { a } = await ensureProjects();
     await ensureProfile();
     const title = `표시 설정 대화 ${Date.now()}`;

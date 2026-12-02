@@ -31,6 +31,21 @@ describe("스트리밍 답변 Markdown", () => {
         expect(html).not.toContain("파일을 확인할게.");
     });
 
+    it("상세 설정에서만 활동을 보여주고 종료한 작업의 미확인 상태를 구분한다", () => {
+        const activity = { kind: "command", name: "shell", action: "read", status: "in_progress", paths: ["src/lib.rs"] };
+        const content = { cli_activity: [activity], cli_activity_omitted: 1 };
+        const renderActivity = (showCliActivity: boolean, live: boolean) => renderToStaticMarkup(
+            <AssistantResponse content={content} showCliActivity={showCliActivity} live={live} progressOpen />,
+        );
+        expect(renderActivity(false, true)).not.toContain("CLI 작업");
+        expect(renderActivity(true, true)).toContain("진행 중");
+        const completed = renderActivity(true, false);
+        expect(completed).toContain("파일 읽기");
+        expect(completed).toContain("src/lib.rs");
+        expect(completed).toContain("결과 미확인");
+        expect(completed).toContain("이전 작업 1건");
+    });
+
     it("완료 전에도 제목·굵게·표·닫히지 않은 코드 블록을 렌더링한다", () => {
         const html = render("# 제목\n\n**강조**\n\n| 항목 | 값 |\n|---|---|\n| 상태 | 수신 중 |\n\n```ts\nconst value = 1;");
         expect(html).toContain("응답 중");

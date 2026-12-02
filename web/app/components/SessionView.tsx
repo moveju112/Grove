@@ -274,7 +274,8 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
     const messages = [...older.filter((m) => m.seq < latestFirst), ...(latest.data?.items ?? [])];
     const liveResponse = partial?.text === undefined ? undefined : partial;
     const showProgress = prefs.progressVisibility !== "hidden";
-    const transcript = assistantTranscript(previewing ? targetPage.items : messages, previewing ? undefined : liveResponse, showProgress);
+    const showCliActivity = prefs.progressVisibility === "detailed";
+    const transcript = assistantTranscript(previewing ? targetPage.items : messages, previewing ? undefined : liveResponse, showProgress, showCliActivity);
     // 방금 보낸 글은 서버 응답 전에도 대화 끝에 보인다. 실행 중에 보낸 추가 메시지는 대기 목록에 보인다.
     const outgoing = useOutgoing(`session:${sessionId}`);
     const sendingRows: Message[] = outgoing.filter((entry) => !entry.follow && !acceptedInMessages(entry, messages)).map((entry, index) => ({
@@ -595,7 +596,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                             </ChatMessage>}
                             {m.role === "assistant"
                                 ? <AssistantTurn row={transcript.assistants.get(m.id)!}
-                                    showProgress={showProgress} progressOpen={progressOpen(m.turn_id)} progressActive={isActiveTurn(m.turn_id)}
+                                    showProgress={showProgress} showCliActivity={showCliActivity} progressOpen={progressOpen(m.turn_id)} progressActive={isActiveTurn(m.turn_id)}
                                     onFork={archived || forking.busy ? undefined : () => void act(() => fork(transcript.assistants.get(m.id)!.latest.seq, true))} />
                                 : isTurnEnded(m)
                                 ? <TurnEndLine m={m} turn={turns.data?.find((t) => t.id === m.turn_id)} latest={m.turn_id === lastTurn?.id} />
@@ -620,7 +621,8 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                     <ChatMessage sender="assistant" density="compact" data-testid="partial"
                         name={<AssistantIdentity name="어시스턴트"
                             detail={transcript.liveTail.content.text?.trim() ? "응답 중…" : "작업 중…"} />}>
-                        <AssistantResponse content={transcript.liveTail.content} progressStart={transcript.liveTail.start} live showProgress={showProgress} />
+                        <AssistantResponse content={transcript.liveTail.content} progressStart={transcript.liveTail.start} live
+                            showProgress={showProgress} showCliActivity={showCliActivity} />
                     </ChatMessage>
                 )}
                     </FileLinkContext.Provider>
@@ -803,8 +805,8 @@ function TurnEndLine({ m, turn, latest }: { m: Message; turn?: Turn; latest: boo
     );
 }
 
-function AssistantTurn({ row, showProgress, progressOpen, progressActive, onFork }: {
-    row: AssistantRow; showProgress: boolean; progressOpen: boolean; progressActive: boolean;
+function AssistantTurn({ row, showProgress, showCliActivity, progressOpen, progressActive, onFork }: {
+    row: AssistantRow; showProgress: boolean; showCliActivity: boolean; progressOpen: boolean; progressActive: boolean;
     onFork?: () => void;
 }) {
     const { latest, content, prior, attachments, live } = row;
@@ -816,7 +818,7 @@ function AssistantTurn({ row, showProgress, progressOpen, progressActive, onFork
         name={<GroveText type="inherit" color="secondary" data-testid="msg-who">
             <AssistantIdentity name="어시스턴트" detail={detail} />
         </GroveText>}>
-        <AssistantResponse content={content} prior={prior} live={live} showProgress={showProgress} progressOpen={progressOpen}
+        <AssistantResponse content={content} prior={prior} live={live} showProgress={showProgress} showCliActivity={showCliActivity} progressOpen={progressOpen}
             progressActive={progressActive} progressStart={row.progressStart} />
         {!live && answer.trim() && <Stack direction="horizontal" align="center" gap={2}>
             <CopyButton text={answer} />

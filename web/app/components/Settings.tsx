@@ -10,7 +10,7 @@ import { HelpTip } from "./HelpTip";
 import { ApiError, PROTOCOL, api, logout } from "../api/client";
 import { ServerActionButton } from "./pwa/ServerActionButton";
 import type { Definition, DefinitionDetail, ModelProfile, SecretInfo } from "../api/generated";
-import { activityDisplayOptions, isActivityAnimated, NOTICE_SECONDS, type NoticeSeconds, type Prefs, loadPrefs, savePrefs, themeOptions, topNoticeKinds, usePrefs, VINE_GROUPS } from "../state/device";
+import { activityDisplayOptions, isActivityAnimated, NOTICE_SECONDS, type NoticeSeconds, type Prefs, loadPrefs, progressVisibilityOptions, savePrefs, themeOptions, topNoticeKinds, usePrefs, VINE_GROUPS } from "../state/device";
 import { PushNotifications, PushStatusContext } from "./PushNotifications";
 import { AppNotificationPermission } from "./AppNotificationPermission";
 import { NotificationTests } from "./NotificationTests";
@@ -102,7 +102,7 @@ export const ITEMS: Item[] = [
     { id: "notify", menu: "notifications", label: "알림·소리", keywords: "notification alert sound 알림 소리 완료 승인 예약 업데이트", scope: "이 기기" },
     { id: "top-notice", menu: "notifications", label: "상단 알림", keywords: "top banner toast notice 상단 알림 배너 카드 오류 에러 질문 답변 완료 표시 시간 초 끄기 자동 닫힘", scope: "이 기기" },
     { id: "time", menu: "display", label: "시간 표시", keywords: "time clock 24 12 시계 시각 상대 날짜 턴 경과 소요 대기", scope: "이 기기" },
-    { id: "transcript", menu: "display", label: "대화 표시", keywords: "진행사항 보기 진행 설명 완료 시 접기 progress", scope: "이 기기" },
+    { id: "transcript", menu: "display", label: "대화 표시", keywords: "진행사항 보기 진행 설명 완료 시 접기 도구 작업 CLI progress", scope: "이 기기" },
     { id: "leaves", menu: "display", label: "진행 중 효과", keywords: "대기 중 새싹 표시 잎 애니메이션 정지 표시 숨김 상단 탭 링 잎 무리 수 잎 무리 길이 잎 회전 속도", scope: "이 기기" },
     { id: "devices", menu: "devices", label: "기기·등록 링크", keywords: "device token pair 등록 기기 토큰 QR 링크 페어링 폐기 분실", scope: "서버 전체" },
     { id: "hosts", menu: "devices", label: "데몬 연결", keywords: "host 서버 연결 주소 별명 데몬", scope: "이 기기" },
@@ -397,7 +397,7 @@ function DisplayPrefs({ show }: {
                 <Section item="transcript">
                     <Select label="진행사항 보기" value={p.progressVisibility}
                         onChange={(value) => set({ ...p, progressVisibility: value as Prefs["progressVisibility"] })}
-                        options={[{ value: "expanded", label: "항상 펼치기" }, { value: "collapse", label: "완료 후 접기" }, { value: "hidden", label: "안 보기" }]} />
+                        options={[...progressVisibilityOptions]} />
                 </Section>
             )}
             {show("leaves") && (

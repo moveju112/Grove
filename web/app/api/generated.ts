@@ -282,6 +282,8 @@ evidence: { step: number; text: string; text_chars: number; truncated: boolean; 
  */
 queue?: { ahead: number; active: number; limit: number; reason?: "provider" | "account" }, };
 
+export type CliActivity = { kind: string, name: string, status: string | null, action?: string, program?: string, paths?: Array<string>, };
+
 export type ToolCallRow = { id: string, session_id: string, project_id: string, turn_id: string | null, provider_call_id: string | null, name: string, args: unknown, target: unknown, status: string, needs_approval: boolean, revision: number, result: unknown, expires_at: string | null, created_at: string, updated_at: string, decided_at: string | null, started_at: string | null, finished_at: string | null, reviewed_at: string | null, review: unknown,
 /**
  * 실행을 허락한 범위: once(이번만) | session(이 대화에서 계속) | policy(설정으로 사전 허용) | null(승인 불필요·미결정)

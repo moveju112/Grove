@@ -201,7 +201,7 @@ export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS,
                             xstyle={presentation === "sidebar" && [workspaceStyles.recentRowControl, workspaceStyles.recentTitle]}
                             aria-description={running ? "실행 중" : completed ? "완료 · 확인 안 함" : undefined}
                             onPointerDown={() => warmProject?.(it.project_id)} onFocus={() => warmProject?.(it.project_id)}
-                            onClick={() => openItem(it)} title={`${it.project_name} · ${it.title}${linkedTo ? ` · 분할로 함께 열림: ${linkedTo}` : ""} · 영역이나 가장자리로 끌어서 열 수 있습니다`}
+                            onClick={() => openItem(it)} title={`${it.project_name} · ${it.title}${linkedTo ? ` · 분할로 함께 열림: ${linkedTo}` : ""}`}
                             draggable={["session", "project", "file"].includes(it.kind)}
                             onDragStart={(e) => {
                                 const target = { kind: it.kind, project_id: it.project_id, resource_id: it.resource_id, title: it.title, ...(it.kind === "file" ? { filePath: it.resource_id } : {}) };

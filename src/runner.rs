@@ -944,6 +944,7 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
         let mut fallback_emitted = native_execution;
         let mut part_times = Vec::new();
         let clock = &app.clock;
+        let activity_root = input.request.cli.as_ref().map(|cli| cli.cwd.clone());
         let mut on_delta = |o: &provider::ModelOutput| {
             record_part_times(&mut part_times, o, || crate::util::fmt_time(clock.now()));
             if !o.text.is_empty() || !o.reasoning.is_empty() || !o.tool_calls.is_empty() || !o.activity.is_empty() || !o.generated_images.is_empty() {
@@ -956,15 +957,13 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
                 *evidence.lock().unwrap_or_else(|e| e.into_inner()) = Some(encode_evidence(o, step_now, native_execution));
             }
             // 마지막 조각이 50ms 창 안에 들어와도 버리지 않는다. 재접속 snapshot도 즉시 갱신한다.
-            partials.stage(
-                &sid,
-                json!({ "turn_id": tid2, "text": o.text, "response_parts": o.response_parts,
+            let mut snapshot = json!({ "turn_id": tid2, "text": o.text, "response_parts": o.response_parts,
                         "response_part_times": part_times, "response_steers": o.response_steers,
                         "profile_id": input.profile_id, "context_usage": o.context_usage,
                         "reasoning_chars": o.reasoning.chars().count(), "reasoning": reasoning_stored(&o.reasoning),
-                        "cli_activity": cli_activity(&o.activity),
-                        "tool_calls": o.tool_calls.iter().map(|c| c.name.clone()).collect::<Vec<_>>() }),
-            );
+                        "tool_calls": o.tool_calls.iter().map(|c| c.name.clone()).collect::<Vec<_>>() });
+            add_cli_activity(&mut snapshot, &o.activity, activity_root.as_deref());
+            partials.stage(&sid, snapshot);
             unpublished.store(true, std::sync::atomic::Ordering::Release);
         };
         // 시간 예산(사용자 명시 시만): 남은 시간 안에 응답이 끝나지 않으면 진행 중 응답을 버리고 멈춘다.
@@ -1213,7 +1212,7 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
                 if !images.items.is_empty() { content["attachments"] = json!(images.items); }
                 if completion_pending { content["pending_work"] = pending_work.clone(); }
                 // CLI 내부 활동은 화면에 표시만 한다.
-                if !out.activity.is_empty() { content["cli_activity"] = json!(cli_activity(&out.activity)); }
+                add_cli_activity(&mut content, &out.activity, activity_root.as_deref());
                 let model_input = out.native.map(|native| json!({
                     "text": content["text"], "tool_calls": content["tool_calls"], "native": native,
                 }));
@@ -1391,6 +1390,65 @@ fn cli_activity(activity: &[Value]) -> Vec<Value> {
         "name": item["name"].as_str().unwrap_or("tool").chars().take(100).collect::<String>(),
         "status": item["status"].as_str().map(|s| s.chars().take(100).collect::<String>()),
     })).collect()
+}
+
+/// 대화에 전달하는 CLI 활동. 명령 원문, 도구 인자, 출력, 패치는 포함하지 않는다.
+#[derive(Serialize, ts_rs::TS)]
+pub struct CliActivity {
+    kind: String,
+    name: String,
+    status: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    action: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    program: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    paths: Option<Vec<String>>,
+}
+
+fn add_cli_activity(content: &mut Value, activity: &[Value], root: Option<&std::path::Path>) {
+    const DISPLAY_LIMIT: usize = 512;
+    if activity.is_empty() { return; }
+    let start = activity.len().saturating_sub(DISPLAY_LIMIT);
+    let entries: Vec<_> = activity[start..].iter().map(|item| {
+        let label = |key: &str| item[key].as_str().filter(|s| !s.is_empty() && s.len() <= 100
+            && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))).map(str::to_owned);
+        let paths: Vec<_> = root.map_or_else(Vec::new, |root| {
+            let cwd = item["cwd"].as_str().map(std::path::Path::new).unwrap_or(root);
+            item["paths"].as_array().into_iter().flatten().take(8).filter_map(Value::as_str)
+                .filter_map(|path| cli_project_path(root, cwd, path)).collect()
+        });
+        CliActivity {
+            kind: label("kind").unwrap_or_else(|| "tool".into()),
+            name: label("name").unwrap_or_else(|| "tool".into()),
+            status: label("status"),
+            action: label("action"),
+            program: label("program"),
+            paths: (!paths.is_empty()).then_some(paths),
+        }
+    }).collect();
+    content["cli_activity"] = json!(entries);
+    if start != 0 { content["cli_activity_omitted"] = json!(start); }
+}
+
+fn cli_project_path(root: &std::path::Path, cwd: &std::path::Path, path: &str) -> Option<String> {
+    use std::path::{Component, Path};
+    if path.is_empty() || path.len() > 512 || path.chars().any(char::is_control) { return None; }
+    let absolute = cwd.join(Path::new(path));
+    let relative = absolute.strip_prefix(root).ok()?;
+    if relative.components().any(|component| match component {
+        Component::Normal(name) => {
+            let name = name.to_string_lossy();
+            name == ".env" || name.starts_with(".env.") || matches!(&*name, ".ssh" | ".git" | ".codex" | ".claude" | ".aws")
+        }
+        Component::CurDir => false,
+        _ => true,
+    }) { return None; }
+    let path = relative.to_str()?.replace(std::path::MAIN_SEPARATOR, "/");
+    Some(if path.is_empty() { ".".into() } else { path })
 }
 
 /// 확정 전 응답의 중단 증거(REC). 숨은 추론 원문은 넣지 않고 글자 수만 남긴다.
@@ -2434,5 +2492,22 @@ mod reasoning_tests {
         let before_stdout = read_evidence(Some(encode_evidence(&provider::ModelOutput::default(), 0, true)));
         assert_eq!(before_stdout["cli_execution_attempted"], true, "도구 시작 stdout이 늦어도 변경 가능성을 보존한다");
         assert_eq!(before_stdout["cli_activity_count"], 0, "보고받지 않은 활동 건수는 만들어내지 않는다");
+    }
+
+    #[test]
+    fn cli_activity_transcript_keeps_only_display_fields_and_project_paths() {
+        let root = std::env::current_dir().unwrap();
+        let mut content = json!({});
+        add_cli_activity(&mut content, &[json!({
+            "kind":"command", "name":"shell", "status":"completed", "action":"read",
+            "cwd":root.join("src"), "paths":["lib.rs", root.join("web/app.ts"), "../.env", ".env.local", "invalid\npath"],
+            "input":"raw command arguments", "output":"raw output", "diff":"raw diff",
+        })], Some(&root));
+        assert_eq!(content, json!({"cli_activity":[{
+            "kind":"command", "name":"shell", "status":"completed", "action":"read", "paths":["src/lib.rs", "web/app.ts"],
+        }]}));
+        add_cli_activity(&mut content, &vec![json!({"kind":"tool","name":"Read"}); 513], Some(&root));
+        assert_eq!(content["cli_activity"].as_array().unwrap().len(), 512);
+        assert_eq!(content["cli_activity_omitted"], 1);
     }
 }

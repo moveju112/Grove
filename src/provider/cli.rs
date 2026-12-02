@@ -455,6 +455,33 @@ fn summarize(v: &Value) -> Value {
     if s.chars().count() > 300 { json!(s.chars().take(300).collect::<String>() + "…") } else { v.clone() }
 }
 
+fn display_program(command: &Value) -> Option<&'static str> {
+    const PROGRAMS: &[&str] = &[
+        "bash", "bun", "cargo", "cat", "cmake", "docker", "find", "git", "go", "grep", "head", "ls", "make",
+        "node", "npm", "pnpm", "pytest", "python", "python3", "rg", "rustc", "rustfmt", "sed", "tail", "uv", "yarn",
+    ];
+    let first = command.as_str()?.split_ascii_whitespace().next()?;
+    PROGRAMS.iter().copied().find(|program| *program == first)
+}
+
+fn claude_tool_activity(tool: &Value) -> Value {
+    let mut activity = json!({"kind":"tool","name":tool["name"],"input":summarize(&tool["input"]),"status":"running"});
+    // 편집 본문을 자르기 전에 표시용 경로만 따로 꺼낸다.
+    let input = &tool["input"];
+    if let Some(path) = match tool["name"].as_str() {
+        Some("Read" | "Edit" | "MultiEdit" | "Write") => input["file_path"].as_str(),
+        Some("NotebookEdit") => input["notebook_path"].as_str(),
+        Some("Glob" | "Grep" | "LS") => input["path"].as_str(),
+        _ => None,
+    } {
+        activity["paths"] = json!([path]);
+    }
+    if matches!(tool["name"].as_str(), Some("Bash" | "PowerShell")) && let Some(program) = display_program(&input["command"]) {
+        activity["program"] = json!(program);
+    }
+    activity
+}
+
 /// 제공자별 부분 이벤트와 최종 snapshot을 한 응답으로 정규화한다.
 /// 전송 계층·DB에는 기존 ModelOutput 계약만 넘기고 provider 임시 상태는 저장하지 않는다.
 #[derive(Default)]
@@ -580,7 +607,7 @@ impl CliStream {
                 && let Some(id) = e["content_block"]["id"].as_str()
             {
                 let c = &e["content_block"];
-                self.activity(id, json!({"kind":"tool","name":c["name"],"input":summarize(&c["input"]),"status":"running"}));
+                self.activity(id, claude_tool_activity(c));
             }
             if e["type"] == "message_start" {
                 // 새 조각은 글이 실제로 올 때 만든다. 도구만 부르는 메시지가 직전 설명을 답변과 진행 설명 사이에서 오가게 하지 않는다.
@@ -640,7 +667,7 @@ impl CliStream {
             {
                 for c in content.iter().filter(|c| c["type"] == "tool_use") {
                     if let Some(id) = c["id"].as_str() {
-                        self.activity(id, json!({"kind":"tool","name":c["name"],"input":summarize(&c["input"]),"status":"running"}));
+                        self.activity(id, claude_tool_activity(c));
                     }
                 }
                 content.retain(|c| c["type"] != "tool_use" || !c["id"].is_string());

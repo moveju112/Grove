@@ -84,6 +84,9 @@ def package(archive, output_dir, target, upstream, revision):
                                  "# Package-owned; customize with systemctl --user edit grove.service.")
                         .replace("@EXEC_START@", "/usr/bin/grove serve"))
         # dpkg-shlibdeps는 source control과 대상 아키텍처의 shlibs/symbols DB를 사용한다.
+        # DEBIAN이 있는 상위 폴더를 패키지 루트로 보므로 먼저 만들어야 설치 위치 경고가 나지 않는다.
+        metadata = root / "DEBIAN"
+        metadata.mkdir()
         source_control = work / "debian/control"
         source_control.parent.mkdir()
         source_control.write_text(
@@ -94,8 +97,6 @@ def package(archive, output_dir, target, upstream, revision):
             ["dpkg-shlibdeps", "-O", f"-e{lib / 'grove'}"], cwd=work, text=True).strip()
         dependencies = next(line.removeprefix("shlibs:Depends=")
                             for line in dependencies.splitlines() if line.startswith("shlibs:Depends="))
-        metadata = root / "DEBIAN"
-        metadata.mkdir()
         size = (sum(path.stat().st_size for path in root.rglob("*") if path.is_file()) + 1023) // 1024
         (metadata / "control").write_text(
             f"Package: grove\nVersion: {deb_version}\nArchitecture: {ARCHITECTURES[target]}\n"

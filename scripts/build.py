@@ -53,6 +53,16 @@ NOTICE_FILES = ["assets/licenses/agent-baseline-LICENSE", "assets/licenses/agent
 
 # ---------- 공통 ----------
 
+def load_json(path):
+    with open(path) as stream:
+        return json.load(stream)
+
+
+def dump_json(path, data, **options):
+    with open(path, "w") as stream:
+        json.dump(data, stream, **options)
+
+
 def env():
     e = dict(os.environ)
     # 공통 환경을 source한 worktree에서는 공유 툴체인을 덮어쓰지 않는다.
@@ -333,7 +343,7 @@ def cmd_bench(a):
         shutil.rmtree(cold_dir, ignore_errors=True)
     os.makedirs(os.path.join(ROOT, "dist", "perf"), exist_ok=True)
     out_p = os.path.join(ROOT, "dist", "perf", time.strftime("build-%Y%m%dT%H%M%SZ.json", time.gmtime()))
-    json.dump({"jobs": default_jobs(), "cpu": os.cpu_count(), "steps": res}, open(out_p, "w"), indent=2, ensure_ascii=False)
+    dump_json(out_p, {"jobs": default_jobs(), "cpu": os.cpu_count(), "steps": res}, indent=2, ensure_ascii=False)
     print(f"저장: {os.path.relpath(out_p, ROOT)}")
 
 
@@ -345,7 +355,7 @@ def build_web(dist, dry):
     h = tree_hash(WEB_INPUTS)
     cache = os.path.join(dist, "web", h)
     if os.path.isfile(os.path.join(cache, "receipt.json")):
-        r = json.load(open(os.path.join(cache, "receipt.json")))
+        r = load_json(os.path.join(cache, "receipt.json"))
         if r.get("tree") == dir_hash(os.path.join(cache, "client")):
             print(f"웹: 재사용 {h[:12]}")
             return cache, h, True
@@ -354,7 +364,7 @@ def build_web(dist, dry):
     run("web build", ["npm", "run", "build"], cwd=os.path.join(ROOT, "web"))
     shutil.rmtree(cache, ignore_errors=True)
     shutil.copytree(os.path.join(ROOT, "web", "build", "client"), os.path.join(cache, "client"))
-    json.dump({"inputs": h, "tree": dir_hash(os.path.join(cache, "client"))}, open(os.path.join(cache, "receipt.json"), "w"))
+    dump_json(os.path.join(cache, "receipt.json"), {"inputs": h, "tree": dir_hash(os.path.join(cache, "client"))})
     return cache, h, False
 
 
@@ -408,7 +418,8 @@ def scan(stage):
             if f.endswith((".map", ".log", ".db", ".db-wal", ".env")) or f.startswith(".env"):
                 bad.append(f"{rel}: 개발 파일")
                 continue
-            data = open(p, "rb").read()
+            with open(p, "rb") as handle:
+                data = handle.read()
             for s in personal:
                 if s in data:
                     bad.append(f"{rel}: 개인 경로 {s.decode()}")
@@ -507,11 +518,11 @@ def add_deb(receipt, rdir, name, revision):
         print(f"{name}: .deb hash 일치 → 재사용")
         return
     result = debian.package(os.path.join(rdir, receipt["archive"]), rdir, name, receipt["version"], revision)
-    manifest = json.load(open(os.path.join(rdir, "manifest.json")))
+    manifest = load_json(os.path.join(rdir, "manifest.json"))
     result["verify"] = verify_package(name, os.path.join(rdir, result["file"]), manifest, deb=True)
     result["inputs"] = inputs
     receipt["deb"] = result
-    json.dump(receipt, open(os.path.join(rdir, "receipt.json"), "w"), indent=2, ensure_ascii=False)
+    dump_json(os.path.join(rdir, "receipt.json"), receipt, indent=2, ensure_ascii=False)
     sums = [receipt["archive"], "manifest.json", "sbom.cdx.json", result["file"]]
     with open(os.path.join(rdir, "SHA256SUMS"), "w") as stream:
         for filename in sorted(sums):
@@ -530,7 +541,8 @@ def cmd_package(a):
             raise SystemExit(f"알 수 없는 target: {n} (가능: {', '.join(TARGETS)})")
     if a.deb:
         debian.validate(names, a.deb_revision)
-    version = next(l.split('"')[1] for l in open(os.path.join(ROOT, "Cargo.toml")) if l.startswith("version"))
+    with open(os.path.join(ROOT, "Cargo.toml")) as manifest:
+        version = next(l.split('"')[1] for l in manifest if l.startswith("version"))
     toolchain = out(["rustc", "-V"])
     node = out(["node", "-v"])
     server_h = tree_hash(SERVER_INPUTS, toolchain)
@@ -545,7 +557,7 @@ def cmd_package(a):
         receipt = os.path.join(rdir, "receipt.json")
         reuse = False
         if os.path.isfile(receipt):
-            r = json.load(open(receipt))
+            r = load_json(receipt)
             arch = os.path.join(rdir, r.get("archive", ""))
             reuse = r.get("inputs") == inputs and os.path.isfile(arch) and sha256(arch) == r.get("archive_sha256")
         plan.append({"target": n, "rust_target": TARGETS[n][0], "inputs": inputs, "action": "reuse" if reuse else "build", "dir": os.path.relpath(rdir, ROOT)})
@@ -560,7 +572,7 @@ def cmd_package(a):
         if a.deb:
             for p in plan:
                 rdir = os.path.join(ROOT, p["dir"])
-                receipt = json.load(open(os.path.join(rdir, "receipt.json")))
+                receipt = load_json(os.path.join(rdir, "receipt.json"))
                 add_deb(receipt, rdir, p["target"], a.deb_revision)
         print("압축본 재사용: .deb 준비 완료" if a.deb else "변경 없음: 빌드·패키징을 하지 않습니다(BUILD-026)")
         return
@@ -577,7 +589,7 @@ def cmd_package(a):
         n = p["target"]
         if p["action"] == "reuse":
             print(f"{n}: 입력·artifact hash 일치 → 재사용")
-            results.append(json.load(open(os.path.join(ROOT, p["dir"], "receipt.json"))))
+            results.append(load_json(os.path.join(ROOT, p["dir"], "receipt.json")))
             if a.deb:
                 add_deb(results[-1], os.path.join(ROOT, p["dir"]), n, a.deb_revision)
             continue
@@ -617,7 +629,7 @@ def cmd_package(a):
             "source_hash": source_h, "server_inputs": server_h, "web_inputs": web_inputs, "toolchain": toolchain, "node": node,
             "commit": None, "built_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "files": sorted(files, key=lambda x: x["path"]),
         }
-        json.dump(manifest, open(os.path.join(stage, "manifest.json"), "w"), indent=2, ensure_ascii=False)
+        dump_json(os.path.join(stage, "manifest.json"), manifest, indent=2, ensure_ascii=False)
         os.makedirs(rdir)
         archive = os.path.join(rdir, f"grove-{version}-{n}.{TARGETS[n][3]}")
         if TARGETS[n][3] == "zip":
@@ -629,8 +641,8 @@ def cmd_package(a):
         else:
             write_tarball(archive, stage)
         shutil.rmtree(stage_parent)
-        json.dump(manifest, open(os.path.join(rdir, "manifest.json"), "w"), indent=2, ensure_ascii=False)
-        json.dump(sbom(TARGETS[n][0]), open(os.path.join(rdir, "sbom.cdx.json"), "w"), indent=1)
+        dump_json(os.path.join(rdir, "manifest.json"), manifest, indent=2, ensure_ascii=False)
+        dump_json(os.path.join(rdir, "sbom.cdx.json"), sbom(TARGETS[n][0]), indent=1)
         verify = verify_package(n, archive, manifest)
         print(f"{n}: 실행 검증 {verify}")
         require_unchanged_sources(server_h, web_h, toolchain, node)
@@ -639,12 +651,12 @@ def cmd_package(a):
             f.writelines(f"{h}  {k}\n" for k, h in sorted(sums.items()))
         receipt = {"target": n, "inputs": p["inputs"], "archive": os.path.basename(archive), "archive_sha256": sums[os.path.basename(archive)],
                    "size": os.path.getsize(archive), "verify": verify, "version": version, "protocol": manifest["protocol"], "schema": manifest["schema"]}
-        json.dump(receipt, open(os.path.join(rdir, "receipt.json"), "w"), indent=2, ensure_ascii=False)
+        dump_json(os.path.join(rdir, "receipt.json"), receipt, indent=2, ensure_ascii=False)
         if a.deb:
             add_deb(receipt, rdir, n, a.deb_revision)
         results.append(receipt)
     log = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "jobs": jobs, "steps": LOG, "results": results}
-    json.dump(log, open(os.path.join(dist, "build-log.json"), "w"), indent=2, ensure_ascii=False)
+    dump_json(os.path.join(dist, "build-log.json"), log, indent=2, ensure_ascii=False)
     print(json.dumps([{k: r[k] for k in ("target", "archive", "size", "archive_sha256")} | {"executed": r["verify"]["executed"]} for r in results], ensure_ascii=False, indent=2))
 
 

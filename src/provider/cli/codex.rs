@@ -2,7 +2,7 @@
 
 use super::{
     MAX_ACTIVITY, ChatMsg, ContextUsage, ModelOutput, ModelRequest, OnDelta, Profile, ProviderError, Usage,
-    summarize,
+    display_program, summarize,
 };
 use crate::provider::MessageGeneration;
 use serde_json::{Value, json};
@@ -337,13 +337,27 @@ impl State {
                     "inProgress" => "in_progress",
                     other => other,
                 };
-                let value = match kind {
+                let mut value = match kind {
                     "commandExecution" => {
+                        let actions: Vec<_> = item["commandActions"].as_array().into_iter().flatten().collect();
+                        let action = actions.first().and_then(|first| first["type"].as_str())
+                            .filter(|kind| matches!(*kind, "read" | "search" | "listFiles") && actions.iter().all(|a| a["type"] == *kind));
+                        let paths: Vec<_> = actions.iter().filter(|a| matches!(a["type"].as_str(), Some("read" | "search" | "listFiles")))
+                            .filter_map(|a| a["path"].as_str()).take(8).collect();
+                        let program = match actions.as_slice() {
+                            [action] => display_program(&action["command"]),
+                            [] => display_program(&item["command"]),
+                            _ => None,
+                        };
                         json!({"kind":"command","name":"shell","input":item["command"],
-                        "status":status,"exit_code":item["exitCode"]})
+                            "status":status,"exit_code":item["exitCode"],"action":action,"paths":paths,"cwd":item["cwd"],"program":program})
                     }
-                    "fileChange" => json!({"kind":"file_change","name":"file_change",
-                        "input":summarize(&item["changes"]),"status":status}),
+                    "fileChange" => {
+                        let paths: Vec<_> = item["changes"].as_array().into_iter().flatten()
+                            .filter_map(|change| change["path"].as_str()).take(8).collect();
+                        json!({"kind":"file_change","name":"file_change","input":summarize(&item["changes"]),
+                            "status":status,"paths":paths})
+                    }
                     "mcpToolCall" | "dynamicToolCall" => json!({"kind":"mcp_tool_call","name":item["tool"],
                         "input":summarize(&item["arguments"]),"status":status}),
                     "webSearch" => {
@@ -353,6 +367,13 @@ impl State {
                     _ => return Ok(()),
                 };
                 if let Some((_, previous)) = self.activity.iter_mut().find(|(key, _)| key == id) {
+                    if value["paths"].as_array().is_some_and(Vec::is_empty) && previous["paths"].is_array() {
+                        value["paths"] = previous["paths"].clone();
+                        value["cwd"] = previous["cwd"].clone();
+                    }
+                    for key in ["action", "program"] {
+                        if value[key].is_null() && !previous[key].is_null() { value[key] = previous[key].clone(); }
+                    }
                     *previous = value;
                 } else {
                     self.activity.push((id.into(), value));

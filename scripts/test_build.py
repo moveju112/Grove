@@ -1,5 +1,6 @@
 """변경 영향 규칙 시험(BUILD-042). 실행: python3 -m unittest scripts/test_build.py"""
 import os
+from pathlib import Path
 import json
 import subprocess
 import sys
@@ -80,13 +81,13 @@ class Scan(unittest.TestCase):
         import tempfile
 
         d = tempfile.mkdtemp()
-        open(os.path.join(d, "ok.txt"), "w").write("hello")
-        open(os.path.join(d, "leak.js"), "w").write(f"x='{build.ROOT}/src'")
-        open(os.path.join(d, "key.txt"), "w").write("-----BEGIN PRIVATE KEY-----")
-        open(os.path.join(d, "app.js.map"), "w").write("{}")
+        Path(d, "ok.txt").write_text("hello")
+        Path(d, "leak.js").write_text(f"x='{build.ROOT}/src'")
+        Path(d, "key.txt").write_text("-----BEGIN PRIVATE KEY-----")
+        Path(d, "app.js.map").write_text("{}")
         # 형식 정의(접두어·파일 이름)는 비밀이 아니다
-        open(os.path.join(d, "login.js"), "w").write("if(t.startsWith('grv_'))x(); see owner-token file")
-        open(os.path.join(d, "tok.txt"), "w").write("grv_01a1aaaf-f2b4-7207.abcdefghijklmnopqrstuvwxyz012345")
+        Path(d, "login.js").write_text("if(t.startsWith('grv_'))x(); see owner-token file")
+        Path(d, "tok.txt").write_text("grv_01a1aaaf-f2b4-7207.abcdefghijklmnopqrstuvwxyz012345")
         bad = "\n".join(build.scan(d))
         self.assertNotIn("login.js", bad)
         self.assertIn("tok.txt: 비밀정보", bad)

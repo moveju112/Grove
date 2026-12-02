@@ -82,6 +82,12 @@ async function followupBoundary(text) {
 const responseReasoning = () => "링크 대상을 확인한다.\n" + "추론 내용을 생략하지 않고 표시한다.\n".repeat(120);
 const responseProgress = "심볼릭 링크인지, 실제로 어느 파일을 가리키는지 확인할게.";
 const responseAnswer = "맞아. 확인 결과 심볼릭 링크야.";
+const activityPath = "src/components/project-session-workspace-editor.tsx";
+async function finishActivityFixture() {
+    await pauseResponse("activity-release", "activity-ready");
+    await mkdir(join(process.cwd(), "src/components"), { recursive: true });
+    await writeFile(join(process.cwd(), activityPath), `export const editor = ${JSON.stringify(provider)};\n`);
+}
 function scheduleAnswer(input) {
     if (!input.includes("fixture-schedule-")) return undefined;
     const action = /fixture-schedule-(read|write|denied|off)/.exec(input)?.[1];
@@ -124,6 +130,16 @@ async function claudeAnswer(input) {
         const tools = ["fixture-read", "fixture-search"].map((id) => ({ type: "tool_use", id, name: "Read", input: {} }));
         emit({ type: "assistant", message: { content: tools } });
         emit({ type: "user", message: { content: tools.map(({ id }) => ({ type: "tool_result", tool_use_id: id })) } });
+    }
+    if (input.includes("fixture-detailed-activity")) {
+        const tools = [
+            { type: "tool_use", id: "read", name: "Read", input: { file_path: join(process.cwd(), "README.md") } },
+            { type: "tool_use", id: "check", name: "Bash", input: { command: "cargo fixture raw command" } },
+            { type: "tool_use", id: "edit", name: "Write", input: { file_path: join(process.cwd(), activityPath), content: "raw patch ".repeat(80) } },
+        ];
+        emit({ type: "assistant", message: { content: tools } });
+        await finishActivityFixture();
+        emit({ type: "user", message: { content: tools.map(({ id }) => ({ type: "tool_result", tool_use_id: id, content: "fixture raw output" })) } });
     }
     emit({ type: "assistant", message: { content: [{ type: "text", text: answer }], ...(context ? { usage } : {}) } });
     emit({ type: "result", subtype: "success", session_id: id, result: answer,
@@ -254,6 +270,20 @@ if (args[0] === "app-server" || args.includes("--input-format")) {
             const turnId = randomUUID();
             emit({ id: request.id, result: { turn: { id: turnId } } });
             emit({ method: "turn/started", params: { threadId, turn: { id: turnId, status: "inProgress", items: [] } } });
+            if (text.includes("fixture-detailed-activity")) {
+                const tools = [
+                    { id: "read", type: "commandExecution", cwd: process.cwd(), command: "fixture raw command",
+                        commandActions: [{ type: "read", command: "fixture raw command", name: "README.md", path: "README.md" }] },
+                    { id: "check", type: "commandExecution", command: "cargo fixture raw command" },
+                    { id: "edit", type: "fileChange", changes: [{ path: activityPath, kind: { type: "add" }, diff: "raw patch ".repeat(80) }] },
+                ];
+                for (const item of tools) emit({ method: "item/started", params: { threadId, turnId, item: { ...item, status: "inProgress" } } });
+                await finishActivityFixture();
+                for (const { id, type } of tools) emit({ method: "item/completed", params: { threadId, turnId, item: { id, type, status: "completed" } } });
+                emit({ method: "item/completed", params: { threadId, turnId, item: { id: "answer", type: "agentMessage", text: answer } } });
+                emit({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed", items: [] } } });
+                continue;
+            }
             if (text.endsWith("fixture-native-question")) {
                 const id = `question-${turnId}`;
                 pendingQuestion = { id, turnId };

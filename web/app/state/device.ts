@@ -48,6 +48,13 @@ export const activityDisplayOptions = [
     { value: "hidden", label: "숨김" },
 ] as const;
 
+export const progressVisibilityOptions = [
+    { value: "expanded", label: "항상 펼치기" },
+    { value: "collapse", label: "완료 후 접기" },
+    { value: "detailed", label: "도구 작업까지 보기" },
+    { value: "hidden", label: "안 보기" },
+] as const;
+
 export function isActivityAnimated(display: Prefs["activityDisplay"]): boolean {
     return display === "animated" || display === "animatedAll";
 }
@@ -70,7 +77,7 @@ export type Prefs = {
     confirmTerminalPaste: boolean;
     keyboardShortcuts: KeyboardShortcuts;
     runningSendMode: FollowKind;
-    progressVisibility: "expanded" | "collapse" | "hidden";
+    progressVisibility: (typeof progressVisibilityOptions)[number]["value"];
     activityDisplay: (typeof activityDisplayOptions)[number]["value"];
     sessionVineLength: "short" | "medium" | "long";
     sessionVineSpeed: "slow" | "normal" | "fast";
@@ -146,7 +153,7 @@ export function loadPrefs(): Prefs {
         if (!CLOCKS.includes(prefs.clock)) prefs.clock = defaultPrefs.clock;
         if (!TIME_STYLES.includes(prefs.timeStyle)) prefs.timeStyle = defaultPrefs.timeStyle;
         if (!RUNNING_SEND_MODES.includes(prefs.runningSendMode)) prefs.runningSendMode = defaultPrefs.runningSendMode;
-        if (!["expanded", "collapse", "hidden"].includes(prefs.progressVisibility)) prefs.progressVisibility = defaultPrefs.progressVisibility;
+        if (!progressVisibilityOptions.some(({ value }) => value === prefs.progressVisibility)) prefs.progressVisibility = defaultPrefs.progressVisibility;
         prefs.keyboardShortcuts = normalizeShortcuts(prefs.keyboardShortcuts);
         if (typeof prefs.confirmTerminalPaste !== "boolean") prefs.confirmTerminalPaste = defaultPrefs.confirmTerminalPaste;
         if (typeof prefs.notifyPush !== "boolean") prefs.notifyPush = defaultPrefs.notifyPush;

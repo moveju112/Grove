@@ -68,6 +68,7 @@ fn generate() -> String {
         decl::<grove::native_commands::NativeCommand>(),
         decl::<grove::native_commands::NativeCommandCatalog>(),
         decl::<grove::runner::Turn>(),
+        decl::<grove::runner::CliActivity>(),
         decl::<grove::approvals::ToolCallRow>(),
         decl::<grove::changes::FileChange>(),
         decl::<grove::changes::FileChangeGroup>(),

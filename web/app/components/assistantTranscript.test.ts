@@ -50,6 +50,8 @@ describe("한 요청의 어시스턴트 화면", () => {
         }, "activity-only");
         const projection = assistantTranscript([...messages, other, reasoningOnly, activityOnly]);
         expect(projection.rows.map((m) => m.seq)).toEqual([1, 2, 7]);
+        const detailed = assistantTranscript([...messages, other, reasoningOnly, activityOnly], undefined, true, true);
+        expect(detailed.rows.map((m) => m.seq)).toEqual([1, 2, 7, 9]);
     });
 
     it("진행 설명을 가리면 진행 설명만 있는 카드는 남기지 않는다", () => {
