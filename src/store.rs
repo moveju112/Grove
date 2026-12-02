@@ -1350,6 +1350,17 @@ pub const MIGRATIONS: &[&str] = &[
     DROP INDEX IF EXISTS schedules_bot;
     DROP INDEX IF EXISTS sessions_bot;
     "#,
+    // 서버 CLI 계정의 마지막 인증 관측. 상태가 바뀔 때만 알려 재시작 뒤에도 같은 알림을 되풀이하지 않는다.
+    r#"
+    CREATE TABLE agent_auth_alerts (
+        protocol TEXT PRIMARY KEY,
+        state TEXT NOT NULL CHECK (state IN ('signed_in','expiring','signed_out','rejected')),
+        expires_at TEXT,
+        -- 알린 상태만 상단 배너로 다시 보여 준다. 직접 로그아웃한 상태는 0이다.
+        notified INTEGER NOT NULL DEFAULT 0 CHECK (notified IN (0,1)),
+        updated_at TEXT NOT NULL
+    );
+    "#,
 ];
 
 #[cfg(test)]

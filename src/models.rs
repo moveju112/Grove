@@ -665,6 +665,7 @@ pub async fn update_profile(
             "UPDATE model_profiles SET name = ?2, base_url = ?3, model = ?4, secret_id = ?5, options = ?6, revision = revision + 1, updated_at = ?7, enabled = ?8 WHERE id = ?1",
             params![id, b.name.unwrap_or(cur.name.clone()), base_url, model, secret, options.to_string(), now, b.enabled.unwrap_or(cur.enabled)],
         )?;
+        crate::agent_auth_watch::forget_disconnected(tx)?;
         let prof = get_profile(tx, &id)?;
         events::append(tx, now, "profile.changed", None, None, &serde_json::to_value(&prof)?)?;
         Ok((StatusCode::OK, serde_json::to_value(prof)?))
@@ -678,6 +679,7 @@ pub async fn delete_profile(State(app): State<App>, p: Principal, headers: Heade
         get_profile(tx, &id)?;
         ensure_profile_idle(tx, &id)?;
         tx.execute("UPDATE model_profiles SET deleted_at = ?2 WHERE id = ?1", params![id, now])?;
+        crate::agent_auth_watch::forget_disconnected(tx)?;
         events::append(tx, now, "profile.changed", None, None, &json!({ "id": id, "deleted": true }))?;
         Ok((StatusCode::OK, json!({ "deleted": true })))
     })

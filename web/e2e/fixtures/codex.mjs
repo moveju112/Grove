@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // E2E 전용 CLI: 실제 child process·stdin·JSONL·resume·취소 경로를 쓰되 외부 모델은 호출하지 않는다.
 import { randomUUID } from "node:crypto";
-import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { watch } from "node:fs";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -19,8 +19,13 @@ if (authIndex >= 0 || args[0] === "login" || args[0] === "logout") {
         let authenticated = false;
         try { authenticated = (await readFile(authPath, "utf8")) === "in"; }
         catch (error) { if (error.code !== "ENOENT") throw error; }
+        // 만료 임박 시험은 claude-expires에 시각을 쓴다. 없으면 먼 미래로 둔다.
+        let loginExpiresAt = "2100-01-01T00:00:00.000Z";
+        try { loginExpiresAt = (await readFile(join(directory, "claude-expires"), "utf8")).trim(); }
+        catch (error) { if (error.code !== "ENOENT") throw error; }
         console.log(provider === "claude" ? JSON.stringify({ loggedIn: authenticated, authMethod: authenticated ? "claude.ai" : "none",
-            apiProvider: "firstParty", subscriptionType: authenticated ? "max" : null, email: "must-not-be-returned@fixture.invalid" })
+            apiProvider: "firstParty", subscriptionType: authenticated ? "max" : null, email: "must-not-be-returned@fixture.invalid",
+            ...(authenticated ? { loginExpiresAt } : {}) })
             : authenticated ? "Logged in using ChatGPT" : "Not logged in");
         process.exit(authenticated ? 0 : 1);
     }
@@ -44,6 +49,8 @@ if (authIndex >= 0 || args[0] === "login" || args[0] === "logout") {
             break;
         }
     }
+    // 새 로그인은 새 만료 시각을 받는다.
+    if (provider === "claude") await rm(join(directory, "claude-expires"), { force: true });
     await writeFile(authPath, "in");
     process.exit(0);
 }

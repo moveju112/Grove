@@ -10,8 +10,6 @@ import { api } from "../api/client";
 import { useQuery } from "../state/store";
 import * as L from "../state/layout";
 import { PaneVisibility, usePageVisible } from "../state/paneVisibility";
-import { FilesView } from "./FilesView";
-import { ProjectView } from "./ProjectView";
 import type { Opener } from "./Workspace";
 import { LoadingBar } from "./LoadingScreen";
 import { Icon } from "./icons";
@@ -26,6 +24,8 @@ import { ServerActionButton } from "./pwa/ServerActionButton";
 
 const TerminalView = lazy(async () => ({ default: (await import("./TerminalView")).TerminalView }));
 const SessionView = lazy(async () => ({ default: (await import("./SessionView")).SessionView }));
+const ProjectView = lazy(async () => ({ default: (await import("./ProjectView")).ProjectView }));
+const FilesView = lazy(async () => ({ default: (await import("./FilesView")).FilesView }));
 
 export type RecentPaneReveal = { leafId: string; tabId: string; request: number };
 type Props = { layout: L.Layout; update: (f: (l: L.Layout) => L.Layout) => void; open: Opener; narrow: boolean; visible: boolean; projects: Project[];

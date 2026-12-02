@@ -152,6 +152,9 @@ self.addEventListener("fetch", (event) => {
 });
 
 const notificationId = (value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
+// 로그인 만료 예정·로그인 필요 알림이 가리키는 서버 CLI 계정.
+const ACCOUNTS = { claude_code: "Claude Code", codex_cli: "Codex" };
+const accountOf = (value) => typeof value === "string" && Object.hasOwn(ACCOUNTS, value) ? value : null;
 // 폐기된 실제 Push 시험의 기기 안 진단 기록. 새 worker가 활성화될 때 지운다.
 const RETIRED_PUSH_TEST_CACHE = `grove-push-tests-${encodeURIComponent(SCOPE.href)}`;
 
@@ -160,9 +163,20 @@ self.addEventListener("push", (event) => {
         let data;
         try { data = event.data?.json(); } catch { return; }
         if (!data || data.scope !== SCOPE.href || !/^[0-9a-f]{64}$/.test(data.server)
-            || typeof data.tag !== "string" || data.tag.length > 200
-            || !notificationId(data.projectId) || !notificationId(data.sessionId)) return;
+            || typeof data.tag !== "string" || data.tag.length > 200) return;
         const body = typeof data.body === "string" && data.body.trim();
+        const account = accountOf(data.account);
+        if (account) {
+            await self.registration.showNotification(`${ACCOUNTS[account]} ${data.expiring ? "로그인 만료 예정" : "로그인 필요"}`, {
+                body: body || "Grove에서 다시 로그인하세요.",
+                tag: `${data.server}:${data.tag}`,
+                data: { account, server: data.server },
+                icon: new URL("icon-192.png", SCOPE).href,
+                vibrate: data.vibrate ? [180, 80, 180] : [],
+            });
+            return;
+        }
+        if (!notificationId(data.projectId) || !notificationId(data.sessionId)) return;
         await self.registration.showNotification(data.question ? "질문" : data.failed ? "작업 실패" : "작업 완료", {
             body: data.question ? body || "대화에서 답을 기다립니다."
                 : data.failed ? "대화의 요청 처리가 실패하거나 중단됐습니다." : body || "대화의 요청 처리가 끝났습니다.",
@@ -176,19 +190,24 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
     event.notification.close();
     const data = event.notification.data;
-    if (!data || !/^[0-9a-f]{64}$/.test(data.server) || !notificationId(data.projectId) || !notificationId(data.sessionId)) return;
+    const account = accountOf(data?.account);
+    if (!data || !/^[0-9a-f]{64}$/.test(data.server) || (!account && (!notificationId(data.projectId) || !notificationId(data.sessionId)))) return;
     event.waitUntil((async () => {
         // The app validates the server fingerprint before opening an identifier.
         const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
         const client = clients.find((c) => c.url.startsWith(SCOPE.href));
         if (client) {
-            client.postMessage({ type: "open-session", projectId: data.projectId, sessionId: data.sessionId, server: data.server });
+            client.postMessage(account ? { type: "open-agent-auth", protocol: account, server: data.server }
+                : { type: "open-session", projectId: data.projectId, sessionId: data.sessionId, server: data.server });
             await client.focus();
             return;
         }
         const url = new URL(SCOPE);
-        url.searchParams.set("notify_project", data.projectId);
-        url.searchParams.set("notify_session", data.sessionId);
+        if (account) url.searchParams.set("notify_auth", account);
+        else {
+            url.searchParams.set("notify_project", data.projectId);
+            url.searchParams.set("notify_session", data.sessionId);
+        }
         url.searchParams.set("notify_server", data.server);
         await self.clients.openWindow(url.href);
     })());

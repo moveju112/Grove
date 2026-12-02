@@ -28,7 +28,7 @@
   - ✅ `failed_attempts`·`locked_at` 저장과 재발급 경로. `evidence: src/pairing.rs`, `evidence: tests/integration/pairing.rs`.
 - **MUST** CLI 로그인 비밀과 원문 출력을 DB·이벤트·로그에 복제하지 않는다.
   - why: 외부 CLI가 보관하는 자격의 사본과 비밀 유출 경로를 만들지 않는다.
-  - ✅ 공식 challenge만 노출하고 종료 시 URL·코드를 제거한다. `evidence: src/agent_auth.rs:230`, `evidence: src/agent_auth.rs:321`.
+  - ✅ 공식 challenge만 노출하고 종료 시 URL·코드를 제거한다. Claude 일회용 코드는 대기 중인 로그인의 표준 입력에만 한 번 쓰고 응답·오류에 되돌려 주지 않는다. `evidence: src/agent_auth.rs:24`, `evidence: src/agent_auth.rs:225`, `evidence: src/agent_auth.rs:279`.
 
 응답은 [RESPONSE_KEYS.md](RESPONSE_KEYS.md), commit 경계는 [DB_RULES.md](DB_RULES.md)를 따른다.
 

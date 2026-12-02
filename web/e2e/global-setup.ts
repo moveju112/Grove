@@ -31,7 +31,9 @@ export default async function globalSetup() {
         chmodSync(join(cliDir, "codex"), 0o700);
         copyFileSync(join(root, "web/e2e/fixtures/codex.mjs"), join(cliDir, "claude"));
         chmodSync(join(cliDir, "claude"), 0o700);
+        // 두 CLI 모두 로그인된 상태가 기본이다. 로그인 시험은 각자 로그아웃 상태를 만든다.
         writeFileSync(join(cliDir, "claude-auth"), "in");
+        writeFileSync(join(cliDir, "codex-auth"), "in");
     }
     const child = spawn(bin, ["serve", "--listen", `127.0.0.1:${PORT}`, "--data-dir", data], {
         // 원격 감시 시험은 loopback 평문 fixture를 쓴다(그 밖의 대상은 여전히 HTTPS만).

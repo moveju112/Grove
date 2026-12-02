@@ -27,7 +27,8 @@ describe("탐색 하단 사용 한도", () => {
         }
         expect(html).not.toContain("남음");
         for (const text of ["Spark", "Opus", "크레딧", "12.5"]) expect(html).not.toContain(text);
-        expect(html).not.toContain("codex_cli");
+        // 아이콘의 시험용 표식 속성 밖에서는 내부 protocol 이름을 노출하지 않는다.
+        expect(html.replace(/ data-provider-mark="[^"]*"/g, "")).not.toContain("codex_cli");
         expect(html).not.toContain("토큰");
         expect(html.match(/role="progressbar"/g)).toHaveLength(4);
         expect(html).toContain('aria-valuenow="100"');
@@ -129,6 +130,23 @@ describe("탐색 하단 사용 한도", () => {
         // 5시간 중 2시간 46분이 지났다.
         expect(html).toMatch(/55\.33\d*%/);
         expect(html.match(/<span aria-hidden="true"/g)).toHaveLength(1);
+    });
+
+    it("Claude 모델 전용 주간 한도는 이름·숫자 없이 주간 막대 아래 얇은 막대로만 덧붙인다", () => {
+        const claude = report.accounts[1]!;
+        const fable = { label: "Fable 주간", remaining_percent: 20, remaining: null, resets_at: null, model: "Fable" };
+        const html = renderToStaticMarkup(createElement(UsageSummary, { report: { accounts: [{ ...claude, limits: [...claude.limits, fable] }] } }));
+        expect(html.match(/data-testid="account-usage-model"/g)).toHaveLength(1);
+        // 모델 필드가 없는 Opus 주간은 덧붙이지 않는다.
+        expect(html.match(/role="progressbar"/g)).toHaveLength(3);
+        expect(html).toContain('aria-valuenow="80"');
+        expect(html).not.toContain(">80%<");
+        expect(html.indexOf('aria-label="Claude 주간 사용 92%"')).toBeLessThan(html.indexOf('data-testid="account-usage-model"'));
+        // 주간 한도가 없거나 모델 한도의 초기화 시각이 지났으면 막대를 두지 않는다.
+        const now = Date.parse("2026-01-02T00:00:00Z");
+        for (const limits of [[claude.limits[0]!, fable], [...claude.limits.slice(0, 2), { ...fable, resets_at: "2026-01-01T00:00:00Z" }]]) {
+            expect(renderToStaticMarkup(createElement(UsageSummary, { now, report: { accounts: [{ ...claude, limits }] } }))).not.toContain("account-usage-model");
+        }
     });
 
     it("남은 시간을 큰 두 단위로 줄인다", () => {

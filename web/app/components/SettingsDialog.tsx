@@ -6,6 +6,7 @@ import { CreationDialog } from "./create/CreationDialog";
 import { Icon } from "./icons";
 import { LoadingBar } from "./LoadingScreen";
 import type { OpenTarget } from "./Workspace";
+import { ACCOUNT_NAMES } from "../state/accountPanels";
 
 const Settings = lazy(async () => ({ default: (await import("./Settings")).Settings }));
 const AgentLogin = lazy(async () => ({ default: (await import("./AgentLogin")).AgentLogin }));
@@ -13,8 +14,9 @@ const AgentLogin = lazy(async () => ({ default: (await import("./AgentLogin")).A
 export function SettingsDialog({ target, projectName, onClose }: {
     target: OpenTarget; projectName?: string; onClose: () => void;
 }) {
-    const agent = target.resource_id === "agent-auth:claude_code" ? { protocol: "claude_code", name: "Claude Code" }
-        : target.resource_id === "agent-auth:codex_cli" ? { protocol: "codex_cli", name: "Codex" } : null;
+    // agent-login: 로그인 알림의 `로그인`으로 열면 바로 로그인을 시작한다. agent-auth: 계정 상태만 연다.
+    const [, opener, protocol] = /^(agent-auth|agent-login):(claude_code|codex_cli)$/.exec(target.resource_id ?? "") ?? [];
+    const agent = protocol ? { protocol, name: ACCOUNT_NAMES[protocol]!, autoStart: opener === "agent-login" } : null;
     const label = agent ? `${agent.name} 로그인` : target.title || "설정";
     return <CreationDialog label={label} onClose={onClose} width={agent ? "36em" : "76em"}>
         <Stack as="header" direction="horizontal" align="center" justify="between" gap={2}>
@@ -25,7 +27,7 @@ export function SettingsDialog({ target, projectName, onClose }: {
         </Stack>
         <Stack height={agent ? undefined : "min(48em, calc(100dvh - 9em))"} isScrollable={Boolean(agent)}>
             <Suspense fallback={<LoadingBar label="설정 여는 중…" />}>
-                {agent ? <AgentLogin key={agent.protocol} protocol={agent.protocol} name={agent.name} disabled={false} showName={false} />
+                {agent ? <AgentLogin key={agent.protocol} protocol={agent.protocol} name={agent.name} disabled={false} showName={false} autoStart={agent.autoStart} />
                     : <Settings projectId={target.project_id} projectName={projectName}
                     sessionId={target.resource_id?.startsWith("session:") ? target.resource_id.slice(8) : undefined}
                     initialMenu={target.resource_id === "shortcuts" ? "shortcuts" : undefined} />}

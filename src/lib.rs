@@ -46,6 +46,7 @@ pub mod model_headers;
 pub mod model_fallback;
 pub mod models;
 pub mod agent_auth;
+pub mod agent_auth_watch;
 pub mod changes;
 pub mod procs;
 pub mod project_resources;
@@ -110,6 +111,8 @@ pub const CAPABILITIES: &[&str] = &[
     "project_folders_v1",
     "project_icons_v1",
     "agent_auth_v1",
+    "claude_login_v1",
+    "agent_auth_alerts_v1",
     "agent_backends_v1",
     "e2ee_v1",
     "e2ee_request_body_chunks_v1",
@@ -418,7 +421,9 @@ pub fn router(app: App) -> Router {
         .route("/agent-backends", get(models::agent_backends))
         .route("/agent-backends/{protocol}/connect", post(models::connect_agent_backend))
         .route("/agent-backends/{protocol}/auth", get(agent_auth::status))
+        .route("/agent-auth/alerts", get(agent_auth_watch::list))
         .route("/agent-backends/{protocol}/login", post(agent_auth::start))
+        .route("/agent-backends/{protocol}/login/code", post(agent_auth::submit))
         .route("/agent-backends/{protocol}/login/cancel", post(agent_auth::cancel))
         .route("/agent-backends/{protocol}/logout", post(agent_auth::logout))
         .route("/model-profiles/{id}", axum::routing::put(models::update_profile).delete(models::delete_profile))

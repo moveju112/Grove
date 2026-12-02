@@ -22,6 +22,8 @@ export const usageStyles = stylex.create({
     label: { minWidth: 0, whiteSpace: "nowrap" },
     value: { flexShrink: 0, whiteSpace: "nowrap" },
     track: { position: "relative" },
+    // 주간 막대 아래 모델 전용 한도 막대. 두께는 global.css에서 정한다.
+    model: { marginBlockStart: 1 },
     // 한도 기간 중 지난 시간. 사용률 바가 이 눈금보다 앞서면 빨리 쓰는 중이다.
     pace: (elapsed: number) => ({
         position: "absolute",

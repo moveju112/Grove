@@ -19,6 +19,10 @@ describe("이 기기 알림 판단", () => {
         expect(attentionFor(event("turn.updated", { id: "t", status: "interrupted" }), defaultPrefs)?.kind).toBe("failed");
         expect(attentionFor(event("turn.updated", { id: "t", status: "awaiting_approval" }), defaultPrefs)?.tag).toBe("approval:t");
         expect(attentionFor(event("notification.created", { id: "n", title: "예약 완료" }), defaultPrefs)).toMatchObject({ kind: "server", title: "예약 완료" });
+        // 계정 로그인 알림은 본문과 계정을 함께 넘기고, 모르는 계정은 일반 알림으로 둔다.
+        const auth = { id: "a", kind: "agent_auth", title: "Claude Code 로그인 필요", body: "로그인이 풀려 새 요청을 실행할 수 없어요.", ref_id: "claude_code" };
+        expect(attentionFor(event("notification.created", auth), defaultPrefs)).toMatchObject({ tag: "notification:a", body: auth.body, account: "claude_code" });
+        expect(attentionFor(event("notification.created", { ...auth, ref_id: "../x" }), defaultPrefs)).toMatchObject({ body: "Grove 알림을 확인하세요.", account: null });
         expect(JSON.stringify(attentionFor(event("turn.updated", { id: "t", status: "completed", error: "secret" }), defaultPrefs))).not.toContain("secret");
     });
     it("답을 기다리는 질문은 질문 문구로 알리고 답한 질문·다른 도구는 알리지 않는다", () => {

@@ -88,11 +88,13 @@ for (const typing of [true, false]) {
             const { revision } = await apiCall<{ revision: number }>("GET", `/layouts/${key}`);
             await apiCall("PUT", `/layouts/${key}`, { expected_revision: revision, layout: value });
         };
+        // 로그인한 앱 문서가 남아 있으면 앞선 시험의 공유 탭을 복원해 같은 기기 사본을 덮어쓸 수 있다.
+        // 앱을 실행하지 않는 같은 origin 응답으로 옮긴 뒤 이 기기의 저장소를 준비한다.
+        await page.goto("/api/v1/health");
         await page.evaluate(({ base, id, device, local }) => {
             localStorage.setItem(`grove.layout.selected.${base}`, id);
             localStorage.setItem(`grove.layout.${device}`, JSON.stringify(local));
         }, { base, id: a.id, device, local });
-        await page.goto("about:blank");
         await put(device, local);
         await put(shared, remote);
 

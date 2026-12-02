@@ -381,6 +381,11 @@ export function applyEvent(e: EventRecord) {
         case "profile.changed":
             invalidate("profiles");
             invalidate("usage:accounts");
+            invalidate("agent-auth-alerts");
+            break;
+        case "agent_auth.changed":
+            invalidate("agent-auth-alerts");
+            invalidate("usage:accounts");
             break;
         case "secret.changed":
             invalidate("secrets");

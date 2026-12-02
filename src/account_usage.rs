@@ -13,6 +13,10 @@ pub struct AccountUsageLimit {
     pub remaining_percent: Option<f64>,
     pub remaining: Option<String>,
     pub resets_at: Option<String>,
+    /// 한 모델에만 걸리는 한도(예: Claude Fable 주간)의 모델 이름. 계정 공용 한도에는 없다.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub model: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, ts_rs::TS)]
@@ -97,7 +101,13 @@ pub(crate) fn account_protocols(c: &rusqlite::Connection) -> ApiResult<Vec<Strin
 pub async fn get(State(app): State<App>, _p: Principal) -> ApiResult<Response> {
     let protocols = app.db.call(|c| account_protocols(c)).await?;
     let now = app.now();
-    let accounts = futures_util::future::join_all(protocols.iter().map(|protocol| app.account_usage.read(protocol, &now))).await;
+    let mut accounts = futures_util::future::join_all(protocols.iter().map(|protocol| app.account_usage.read(protocol, &now))).await;
+    // 실행이 로그인 거절로 실패한 계정은 한도 조회가 다른 이유로 실패해도 로그인이 필요하다고 표시한다.
+    let signed_out = app.db.call(|c| crate::agent_auth_watch::signed_out(c)).await.unwrap_or_default();
+    for account in accounts.iter_mut().filter(|account| account.status != "available" && signed_out.contains(&account.protocol)) {
+        account.status = "authentication_required".into();
+        account.limits.clear();
+    }
     Ok(([("cache-control", "no-store")], Json(AccountUsageReport { accounts })).into_response())
 }
 
@@ -143,22 +153,22 @@ pub(crate) fn codex_limits(value: &Value) -> Result<Vec<AccountUsageLimit>, &'st
             limits.push(AccountUsageLimit {
                 label: label(&window_name(window["windowDurationMins"].as_u64(), fallback)),
                 remaining_percent: Some(percent(&window["usedPercent"])?),
-                remaining: None, resets_at: timestamp(&window["resetsAt"])?,
+                remaining: None, resets_at: timestamp(&window["resetsAt"])?, model: None,
             });
         }
         let individual = &bucket["individualLimit"];
         if !individual.is_null() {
             let remaining = individual["remainingPercent"].as_f64().filter(|v| v.is_finite()).ok_or("invalid")?;
             limits.push(AccountUsageLimit { label: label("개인 한도"), remaining_percent: Some(remaining.clamp(0.0, 100.0)),
-                remaining: None, resets_at: timestamp(&individual["resetsAt"])? });
+                remaining: None, resets_at: timestamp(&individual["resetsAt"])?, model: None });
         }
         let credits = &bucket["credits"];
         if credits["unlimited"] == true {
-            limits.push(AccountUsageLimit { label: label("크레딧"), remaining_percent: None, remaining: Some("무제한".into()), resets_at: None });
+            limits.push(AccountUsageLimit { label: label("크레딧"), remaining_percent: None, remaining: Some("무제한".into()), resets_at: None, model: None });
         } else if let Some(balance) = credits["balance"].as_str() {
             // 숫자만 반환한다. 공급자 원문을 임의의 UI 문자열로 전달하지 않는다.
             let number = balance.parse::<f64>().ok().filter(|v| v.is_finite() && *v >= 0.0).ok_or("invalid")?;
-            limits.push(AccountUsageLimit { label: label("크레딧"), remaining_percent: None, remaining: Some(number.to_string()), resets_at: None });
+            limits.push(AccountUsageLimit { label: label("크레딧"), remaining_percent: None, remaining: Some(number.to_string()), resets_at: None, model: None });
         }
     }
     Ok(limits)
@@ -172,22 +182,32 @@ async fn read_claude() -> Result<Vec<AccountUsageLimit>, &'static str> {
 fn claude_limits(report: &Value) -> Result<Vec<AccountUsageLimit>, &'static str> {
     let rows = report["rate_limits"]["limits"].as_array().ok_or("unavailable")?;
     let mut limits = Vec::new();
-    // 모델·제품 전용 한도가 아니라 전체 계정의 두 창만 사용한다.
+    // 계정 공용 5시간·주간 창을 먼저 두고, 모델 전용 주간 한도는 모델 이름과 함께 뒤에 둔다.
+    // 제품(surface) 전용 한도는 사용하지 않는다.
     for (kind, label) in [("session", "5시간"), ("weekly_all", "주간")] {
-        for row in rows.iter().filter(|row| row["kind"] == kind && row["scope"].is_null()) {
-            let Some(used) = row["percent"].as_f64().filter(|v| (0.0..=100.0).contains(v)) else { continue; };
-            let resets_at = match &row["resets_at"] {
-                Value::Null => None,
-                value => {
-                    let Some(time) = value.as_str().and_then(crate::util::parse_time) else { continue; };
-                    Some(crate::util::fmt_time(time.to_offset(time::UtcOffset::UTC)))
-                }
-            };
-            limits.push(AccountUsageLimit { label: label.into(), remaining_percent: Some(100.0 - used), remaining: None, resets_at });
-            break;
-        }
+        if let Some(limit) = rows.iter().filter(|row| row["kind"] == kind && row["scope"].is_null())
+            .find_map(|row| claude_limit(row, label.into(), None)) { limits.push(limit); }
+    }
+    for row in rows.iter().filter(|row| row["kind"] == "weekly_scoped" && row["scope"]["surface"].is_null()) {
+        let name = safe_label(row["scope"]["model"]["display_name"].as_str());
+        let name = name.trim();
+        if name.is_empty() || limits.iter().any(|limit| limit.model.as_deref() == Some(name)) { continue; }
+        if let Some(limit) = claude_limit(row, format!("{name} 주간"), Some(name.into())) { limits.push(limit); }
     }
     Ok(limits)
+}
+
+/// 사용률이나 초기화 시각이 잘못된 행은 0%·초기화 없음으로 꾸미지 않고 버린다.
+fn claude_limit(row: &Value, label: String, model: Option<String>) -> Option<AccountUsageLimit> {
+    let used = row["percent"].as_f64().filter(|v| (0.0..=100.0).contains(v))?;
+    let resets_at = match &row["resets_at"] {
+        Value::Null => None,
+        value => {
+            let time = value.as_str().and_then(crate::util::parse_time)?;
+            Some(crate::util::fmt_time(time.to_offset(time::UtcOffset::UTC)))
+        }
+    };
+    Some(AccountUsageLimit { label, remaining_percent: Some(100.0 - used), remaining: None, resets_at, model })
 }
 
 #[cfg(test)]

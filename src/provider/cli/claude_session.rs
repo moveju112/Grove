@@ -48,6 +48,11 @@ impl std::fmt::Debug for Handle {
 }
 
 impl Sessions {
+    /// 로그인·로그아웃 전에 이전 계정으로 열린 대기 프로세스를 버린다. 실행 중인 턴은 끝난 뒤 반납하지 않는다.
+    pub(crate) fn clear(&self) {
+        self.0.lock().expect("Claude sessions").idle.clear();
+    }
+
     pub(crate) fn close(&self) {
         let mut state = self.0.lock().expect("Claude sessions");
         state.closed = true;

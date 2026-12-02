@@ -41,16 +41,29 @@ pub(crate) fn settings(mut settings: Value) -> String {
 
 /// 공식 CLI가 선택한 인증 방식을 확인한다. 구독 한도 조회는 구독 인증에만 해당한다.
 /// 계정 정보가 포함된 원문은 반환하거나 기록하지 않는다.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Account {
     SignedOut,
     Subscription,
     OtherProvider,
 }
 
+/// 인증 방식과 구독 로그인의 만료 시각(`loginExpiresAt`, UTC RFC3339).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Status {
+    pub account: Account,
+    pub expires_at: Option<String>,
+}
+
 pub(crate) async fn account(
     executable: &Path, cwd: Option<&Path>, settings: &str, setting_sources: Option<&str>,
 ) -> Result<Option<Account>, ProviderError> {
+    Ok(status(executable, cwd, settings, setting_sources).await?.map(|status| status.account))
+}
+
+pub(crate) async fn status(
+    executable: &Path, cwd: Option<&Path>, settings: &str, setting_sources: Option<&str>,
+) -> Result<Option<Status>, ProviderError> {
     let mut cmd = command(executable);
     cmd.args(["--settings", settings]);
     if let Some(sources) = setting_sources { cmd.args(["--setting-sources", sources]); }
@@ -76,14 +89,15 @@ pub(crate) async fn account(
         let exit = child.wait().await.ok()?;
         if !exit.success() && exit.code() != Some(1) { return None; }
         let report: Value = serde_json::from_slice(&bytes).ok()?;
-        if !report["loggedIn"].as_bool()? { return Some(Account::SignedOut); }
+        if !report["loggedIn"].as_bool()? { return Some(Status { account: Account::SignedOut, expires_at: None }); }
         if !exit.success() { return None; }
         if report["authMethod"] == "claude.ai" && report["apiProvider"] == "firstParty"
             && report["subscriptionType"].as_str().is_some_and(|plan| !plan.is_empty() && plan != "free")
         {
-            Some(Account::Subscription)
+            let expires_at = report["loginExpiresAt"].as_str().and_then(crate::util::parse_time).map(crate::util::fmt_time);
+            Some(Status { account: Account::Subscription, expires_at })
         } else {
-            Some(Account::OtherProvider)
+            Some(Status { account: Account::OtherProvider, expires_at: None })
         }
     }).await.ok().flatten();
     Ok(report)

@@ -46,6 +46,26 @@ describe("앱 종료 후 Push worker", () => {
         expect(url.searchParams.get("notify_session")).toBe("s");
         expect(url.searchParams.get("notify_server")).toBe(payload.server);
     });
+    it("계정 로그인 알림은 계정 이름과 본문을 표시하고 누르면 그 계정의 로그인 창을 연다", async () => {
+        const w = worker();
+        const account = { scope, server: payload.server, tag: "notification:n", account: "claude_code", expiring: true, body: "2일 안에 로그인이 만료돼요.", vibrate: false };
+        await w.dispatch("push", { data: { json: () => account } });
+        expect(w.showNotification).toHaveBeenCalledWith("Claude Code 로그인 만료 예정", expect.objectContaining({
+            body: "2일 안에 로그인이 만료돼요.", tag: `${payload.server}:notification:n`, data: { account: "claude_code", server: payload.server } }));
+        await w.dispatch("push", { data: { json: () => ({ ...account, account: "codex_cli", expiring: false, body: "" }) } });
+        expect(w.showNotification).toHaveBeenLastCalledWith("Codex 로그인 필요", expect.objectContaining({ body: "Grove에서 다시 로그인하세요." }));
+        // 모르는 계정은 대화 알림 검사로 넘어가 거부된다.
+        await w.dispatch("push", { data: { json: () => ({ ...account, account: "../other" }) } });
+        expect(w.showNotification).toHaveBeenCalledTimes(2);
+        const close = vi.fn();
+        await w.dispatch("notificationclick", { notification: { data: { account: "claude_code", server: payload.server }, close } });
+        expect(w.client.postMessage).toHaveBeenCalledWith({ type: "open-agent-auth", protocol: "claude_code", server: payload.server });
+        w.matchAll.mockResolvedValue([]);
+        await w.dispatch("notificationclick", { notification: { data: { account: "codex_cli", server: payload.server }, close } });
+        const url = new URL(w.openWindow.mock.calls[0]![0]);
+        expect([url.searchParams.get("notify_auth"), url.searchParams.get("notify_server"), url.searchParams.has("notify_session")])
+            .toEqual(["codex_cli", payload.server, false]);
+    });
     it("폐기된 실제 Push 시험 payload는 표시하거나 앱을 열지 않는다", async () => {
         const w = worker();
         const data = { scope, server: payload.server, test: true, testId: "test-id", tag: "test:test-id", vibrate: true };

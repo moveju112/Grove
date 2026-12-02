@@ -8,6 +8,9 @@ import * as stylex from "@stylexjs/stylex";
 import { ApiError, api, newKey } from "../api/client";
 import type { AgentAuthStatus, LoginAttempt } from "../api/generated";
 import { ServerActionButton } from "./pwa/ServerActionButton";
+import { TextInput } from "../design/Fields";
+import { useCapability } from "../state/capabilities";
+import { ACCOUNT_NAMES, useAccountPanel, useAccountPanelShown } from "../state/accountPanels";
 import { invalidate } from "../state/store";
 import { Heading } from "@astryxdesign/core/Text";
 import { HelpTip, SentenceText } from "./HelpTip";
@@ -32,6 +35,7 @@ const styles = stylex.create({
         clip: "rect(0 0 0 0)", whiteSpace: "nowrap", borderWidth: 0,
     },
     codeBox: { border: "1px solid var(--line-strong)", backgroundColor: "var(--raised)", borderRadius: "var(--radius-element)" },
+    form: { display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "end" },
 });
 
 const active = (status: AgentAuthStatus | null) =>
@@ -67,8 +71,10 @@ function useAgentAuth(protocol: string, name: string, disabled: boolean) {
     const pending = useRef<{ id: string; previous_id: string | null } | null>(null);
     const mounted = useRef(false);
     const base = `/agent-backends/${protocol}`;
-    const terminalOnly = protocol === "claude_code";
-    const requirements = { requires: ["agent_auth_v1"] };
+    // Claude 로그인 중계가 없는 이전 서버는 서버 터미널 인증만 안내한다.
+    const relay = useCapability("claude_login_v1");
+    const terminalOnly = protocol === "claude_code" && relay === false;
+    const requirements = { requires: protocol === "claude_code" ? ["agent_auth_v1", "claude_login_v1"] : ["agent_auth_v1"] };
     const recheck = () => setRefresh((n) => n + 1);
     useEffect(() => {
         if (status && !active(status)) invalidate("usage:accounts");
@@ -97,16 +103,17 @@ function useAgentAuth(protocol: string, name: string, disabled: boolean) {
         return () => { mounted.current = false; controller.abort(); clearTimeout(timer); };
     }, [base, refresh]);
 
-    const act = async (action: "login" | "login/cancel" | "logout") => {
-        if (busy || disabled || terminalOnly) return;
-        if (action === "logout" && !confirm(`${name}의 서버 계정에서 로그아웃할까요? 같은 OS 계정을 사용하는 CLI와 모든 기기의 새 대화에 영향을 줍니다.`)) return;
+    const act = async (action: "login" | "login/code" | "login/cancel" | "logout", code = ""): Promise<boolean> => {
+        if (busy || disabled || terminalOnly) return false;
+        if (action === "logout" && !confirm(`${name}의 서버 계정에서 로그아웃할까요? 같은 OS 계정을 사용하는 CLI와 모든 기기의 새 대화에 영향을 줍니다.`)) return false;
         setBusy(true);
         setError(null);
         let body: unknown = {};
         if (action === "login") {
             pending.current ??= { id: newKey(), previous_id: status?.attempt?.id ?? null };
             body = pending.current;
-        } else if (action === "login/cancel") body = { id: status?.attempt?.id };
+        } else if (action === "login/code") body = { id: status?.attempt?.id, code };
+        else if (action === "login/cancel") body = { id: status?.attempt?.id };
         else if (action === "logout") body = { attempt_id: status?.attempt?.id ?? null };
         try {
             const value = await api.post<AgentAuthStatus>(`${base}/${action}`, body, requirements);
@@ -114,12 +121,14 @@ function useAgentAuth(protocol: string, name: string, disabled: boolean) {
             if (mounted.current) setStatus(value);
             inflight.delete(authKey(protocol));
             window.dispatchEvent(new CustomEvent(AUTH_CHANGED, { detail: authKey(protocol) }));
+            return true;
         } catch (cause) {
             if (cause instanceof ApiError && (cause.status === 400 || cause.status === 409)) {
                 pending.current = null;
                 if (mounted.current) recheck();
             }
             if (mounted.current) setError(cause instanceof Error ? cause.message : "인증 요청 실패");
+            return false;
         } finally {
             if (mounted.current) setBusy(false);
         }
@@ -131,10 +140,18 @@ function useAgentAuth(protocol: string, name: string, disabled: boolean) {
     return { status, error, busy, act, recheck, terminalOnly, attempt, isActive, label };
 }
 
-export function AgentLogin({ protocol, name, disabled, signInOnly = false, showName = true }: {
-    protocol: string; name: string; disabled: boolean; signInOnly?: boolean; showName?: boolean;
+/// autoStart: 로그인 알림의 `로그인`으로 열었을 때 진행 중인 로그인이 없으면 한 번만 바로 시작한다.
+export function AgentLogin({ protocol, name, disabled, signInOnly = false, showName = true, autoStart = false }: {
+    protocol: string; name: string; disabled: boolean; signInOnly?: boolean; showName?: boolean; autoStart?: boolean;
 }) {
     const { status, error, busy, act, recheck, terminalOnly, attempt, isActive, label } = useAgentAuth(protocol, name, disabled);
+    useAccountPanel(protocol, "login");
+    const started = useRef(false);
+    useEffect(() => {
+        if (!autoStart || started.current || !status || active(status) || terminalOnly) return;
+        started.current = true;
+        void act("login");
+    }, [autoStart, status, terminalOnly]);
     return <GroveStack as="section" gap={2} paddingBlock={2} aria-label={`${name} 계정`}>
         <GroveStack direction="horizontal" align="center" wrap="wrap" gap={1.5}>
             {showName && <strong>{name}</strong>}
@@ -149,7 +166,7 @@ export function AgentLogin({ protocol, name, disabled, signInOnly = false, showN
             </>}
         </GroveStack>
         {terminalOnly && <GroveText type="supporting" color="secondary">서버 터미널의 <code>claude auth login</code> 또는 Claude Code의 API 키 설정을 사용하세요.</GroveText>}
-        {attempt?.url && <LoginSteps attempt={attempt} url={attempt.url} />}
+        {attempt?.url && <LoginSteps protocol={protocol} attempt={attempt} url={attempt.url} busy={disabled || busy} onCode={(code) => act("login/code", code)} />}
         {isActive && <GroveStack direction="horizontal" justify="end">
             <ServerActionButton variant="secondary" density="compact" disabled={disabled || busy}
                 onClick={() => void act("login/cancel")}>인증 취소</ServerActionButton>
@@ -161,21 +178,47 @@ export function AgentLogin({ protocol, name, disabled, signInOnly = false, showN
     </GroveStack>;
 }
 
-function LoginSteps({ attempt, url }: { attempt: LoginAttempt; url: string }) {
+function LoginSteps({ protocol, attempt, url, busy, onCode }: {
+    protocol: string; attempt: LoginAttempt; url: string; busy: boolean; onCode: (code: string) => Promise<boolean>;
+}) {
     return <GroveStack gap={3} xstyle={styles.steps}>
-                {attempt.code && <LoginStep number={1} label="기기 코드 복사">
-                    <DeviceCode key={attempt.id} code={attempt.code} />
-                </LoginStep>}
-                <LoginStep number={attempt.code ? 2 : 1} label="OpenAI 페이지에 코드 입력">
-                    <AuthLink url={url} provider="OpenAI" />
-                </LoginStep>
-        </GroveStack>;
+        {protocol === "claude_code" ? <>
+            <LoginStep number={1} label="Claude에서 계정 인증">
+                <AuthLink url={url} provider="Claude" />
+            </LoginStep>
+            <LoginStep number={2} label="Grove에 코드 붙여넣기">
+                <CodeForm key={attempt.id} busy={busy || attempt.state !== "waiting"} onCode={onCode} />
+            </LoginStep>
+        </> : <>
+            {attempt.code && <LoginStep number={1} label="기기 코드 복사">
+                <DeviceCode key={attempt.id} code={attempt.code} />
+            </LoginStep>}
+            <LoginStep number={attempt.code ? 2 : 1} label="OpenAI 페이지에 코드 입력">
+                <AuthLink url={url} provider="OpenAI" />
+            </LoginStep>
+        </>}
+    </GroveStack>;
+}
+
+/// 일회용 코드는 이 입력에만 두고 서버의 로그인 표준 입력으로 한 번 보낸다.
+function CodeForm({ busy, onCode }: { busy: boolean; onCode: (code: string) => Promise<boolean> }) {
+    const [code, setCode] = useState("");
+    return <GroveStack as="form" gap={2} xstyle={styles.form}
+        onSubmit={(event) => { event.preventDefault(); void onCode(code.trim()).then((sent) => { if (sent) setCode(""); }); }}>
+        <TextInput label="일회용 인증 코드" type="password" autoComplete="off" hasSpellCheck={false}
+            width="100%" value={code} onChange={setCode} placeholder="Claude에서 받은 코드" isDisabled={busy} />
+        <ServerActionButton type="submit" disabled={busy || !code.trim()}>인증 완료</ServerActionButton>
+    </GroveStack>;
 }
 
 /// 모델 프로필 행에 붙는 한 줄 계정 상태. 기기 코드 단계는 행을 늘리지 않도록 대화상자로 연다.
 export function AgentAccount({ protocol, name, disabled }: { protocol: string; name: string; disabled: boolean }) {
     const { status, error, busy, act, recheck, terminalOnly, attempt, isActive, label } = useAgentAuth(protocol, name, disabled);
     const [dismissed, setDismissed] = useState<string | null>(null);
+    // 같은 계정을 쓰는 프로필 행이 여럿이면 첫 행만, 로그인 칸이 이미 단계를 보이면 어느 행도 대화상자를 열지 않는다.
+    const lead = useAccountPanel(protocol, "row");
+    const loginShown = useAccountPanelShown(protocol, "login");
+    const account = ACCOUNT_NAMES[protocol] ?? name;
     // 확인 중에는 조용히 기다리고, 결과나 실패가 생긴 뒤에만 표시한다.
     if (!status && !error) return null;
     const hidden = isActive && attempt !== null && dismissed === attempt.id;
@@ -196,13 +239,13 @@ export function AgentAccount({ protocol, name, disabled }: { protocol: string; n
                 disabled={busy} onClick={recheck}>상태 확인</GroveButton>}
         </GroveStack>
         {error && <GroveText as="p" display="block" type="supporting" color="error" role="alert">{error}</GroveText>}
-        {isActive && attempt && !hidden && <CreationDialog label={`${name} 로그인`} onClose={() => setDismissed(attempt.id)}>
+        {isActive && attempt && !hidden && lead && !loginShown && <CreationDialog label={`${account} 로그인`} onClose={() => setDismissed(attempt.id)}>
             <GroveStack as="header" direction="horizontal" align="center" justify="between" gap={3}>
-                <Heading level={2}>{name} 로그인</Heading>
+                <Heading level={2}>{account} 로그인</Heading>
                 <GroveButton type="button" variant="secondary" appearance="icon" aria-label="닫기" onClick={() => setDismissed(attempt.id)}><Icon name="close" /></GroveButton>
             </GroveStack>
             <GroveText type="supporting" color="secondary" role="status">{label}</GroveText>
-            {attempt.url && <LoginSteps attempt={attempt} url={attempt.url} />}
+            {attempt.url && <LoginSteps protocol={protocol} attempt={attempt} url={attempt.url} busy={disabled || busy} onCode={(code) => act("login/code", code)} />}
             <GroveStack direction="horizontal" justify="end">
                 <ServerActionButton variant="secondary" density="compact" disabled={disabled || busy}
                     onClick={() => void act("login/cancel")}>인증 취소</ServerActionButton>

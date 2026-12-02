@@ -50,12 +50,13 @@ impl Exhausted {
 }
 
 /// 남은 사용률이 0인 창이 아직 초기화되지 않았고, 남은 크레딧·무제한 크레딧도 없으면 소진으로 본다.
+/// 모델 전용 한도(예: Fable 주간)는 그 모델만 막으므로 계정 소진으로 보지 않는다.
 pub(crate) fn exhausted(usage: &AccountUsage, now: &str) -> bool {
     if usage.status != "available" { return false; }
     let now = crate::util::parse_time(now);
     let credits = usage.limits.iter().any(|limit| limit.remaining.as_deref()
         .is_some_and(|value| value == "무제한" || value.parse::<f64>().is_ok_and(|n| n > 0.0)));
-    !credits && usage.limits.iter().any(|limit| {
+    !credits && usage.limits.iter().filter(|limit| limit.model.is_none()).any(|limit| {
         let reset = limit.resets_at.as_deref().and_then(crate::util::parse_time);
         limit.remaining_percent.is_some_and(|left| left <= 0.0)
             && !matches!((reset, now), (Some(reset), Some(now)) if reset <= now)
@@ -120,7 +121,7 @@ mod tests {
         AccountUsage { protocol: "codex_cli".into(), name: "Codex".into(), status: status.into(), limits, checked_at: "t".into() }
     }
     fn limit(left: Option<f64>, remaining: Option<&str>, resets_at: Option<&str>) -> AccountUsageLimit {
-        AccountUsageLimit { label: "5시간".into(), remaining_percent: left, remaining: remaining.map(str::to_string), resets_at: resets_at.map(str::to_string) }
+        AccountUsageLimit { label: "5시간".into(), remaining_percent: left, remaining: remaining.map(str::to_string), resets_at: resets_at.map(str::to_string), model: None }
     }
 
     #[test]
@@ -133,6 +134,9 @@ mod tests {
         assert!(!exhausted(&usage("available", vec![limit(Some(0.0), None, None), limit(None, Some("무제한"), None)]), now));
         assert!(exhausted(&usage("available", vec![limit(Some(0.0), None, None), limit(None, Some("0"), None)]), now));
         assert!(!exhausted(&usage("unavailable", vec![]), now));
+        let model = AccountUsageLimit { label: "Fable 주간".into(), model: Some("Fable".into()), ..limit(Some(0.0), None, None) };
+        assert!(!exhausted(&usage("available", vec![limit(Some(40.0), None, None), model.clone()]), now), "모델 전용 한도만 소진");
+        assert!(exhausted(&usage("available", vec![limit(Some(0.0), None, None), model]), now));
     }
 
     fn database() -> Connection {

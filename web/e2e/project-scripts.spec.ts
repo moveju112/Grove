@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { apiCall, ensureProjects, login, openDetails } from "./helpers";
+import { apiCall, ensureProjects, login, openDetails, showProjectView } from "./helpers";
 import type { ProjectScript } from "../app/state/projectScripts";
 
 async function setup(page: Page) {
@@ -14,6 +14,7 @@ async function setup(page: Page) {
     const command = `printf '%s\\n' "$PWD"; printf x >> '${counter}'`;
     await login(page);
     await page.getByTestId("project-row").getByRole("button", { name: a.name, exact: true }).click();
+    await showProjectView(page);
     const panel = page.getByTestId("project-scripts");
     await openDetails(panel, "스크립트");
     return { a, name, counter, command, root: project.root_path, other: other.root_path, panel };
@@ -79,6 +80,7 @@ test("초기 설정 script를 지정하고 실패한 설정을 다시 실행해 
         const back = async () => {
             await expect(page.getByTestId("session-view")).toBeVisible();
             await page.getByTestId("project-row").getByRole("button", { name: f.a.name, exact: true }).click();
+            await showProjectView(page);
             await openDetails(f.panel, "스크립트");
         };
         await review.getByRole("button", { name: "이 명령 실행", exact: true }).click();

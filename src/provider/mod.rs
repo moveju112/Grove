@@ -316,6 +316,21 @@ mod error_tests {
     }
 
     #[test]
+    fn cli_login_rejections_are_auth_failures() {
+        for rejected in ["Failed to authenticate: OAuth token revoked. Please log in again or contact your administrator.",
+            "Failed to authenticate: OAuth session expired and could not be refreshed",
+            "Failed to authenticate. API Error: 401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\"}}",
+            "Invalid API key · Please run /login",
+            "Your access token could not be refreshed because your refresh token was revoked. Please log out and sign in again."] {
+            assert_eq!(cli_failure_code(rejected), "auth_failed", "{rejected}");
+        }
+        for other in ["MCP server github failed to authenticate", "fixture error", "Configured values could not be refreshed"] {
+            assert_eq!(cli_failure_code(other), "cli_failed", "{other}");
+        }
+        assert_eq!(cli_failure_code("You've hit your 5-hour limit · resets 3pm"), USAGE_LIMIT);
+    }
+
+    #[test]
     fn retry_delay_respects_retry_after_and_cap() {
         let mut e = ProviderError::new("rate_limited", "x");
         e.retry_after_secs = Some(3);
@@ -630,6 +645,20 @@ pub(crate) fn mentions_usage_limit(text: &str) -> bool {
     text.chars().count() <= 400 && (text.contains("usage limit")
         || ((text.contains("you've hit your") || text.contains("you've reached your")) && text.contains("limit"))
         || ["limit reached ∙", "limit reached ·", "limit reached |", "limit reached, resets", "limit reached. resets"].iter().any(|p| text.contains(p)))
+}
+
+/// CLI가 문구로만 알리는 계정 로그인 거절. 짧은 오류 문구만 보고 MCP 서버 인증 문구는 제외한다.
+/// Claude Code 원문: `Failed to authenticate: OAuth token revoked. Please log in again…`, `Failed to authenticate: OAuth session expired and could not be refreshed`.
+/// Codex 원문: `Your access token could not be refreshed … Please log out and sign in again.`
+pub(crate) fn mentions_auth_failure(text: &str) -> bool {
+    let text = text.to_lowercase();
+    text.chars().count() <= 400 && !text.contains("mcp")
+        && ["failed to authenticate", "please log out and sign in again", "please run /login"].iter().any(|p| text.contains(p))
+}
+
+/// CLI 오류 문구의 분류. 구조화된 원인이 없을 때만 쓴다.
+pub(crate) fn cli_failure_code(text: &str) -> &'static str {
+    if mentions_usage_limit(text) { USAGE_LIMIT } else if mentions_auth_failure(text) { "auth_failed" } else { "cli_failed" }
 }
 
 /// HTTP 오류 정규화(MODEL-015). 상태 코드만으로 구분되지 않는 context 초과·모델 미지원은 provider 오류 code·본문으로 가린다.

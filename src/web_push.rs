@@ -209,6 +209,18 @@ fn enqueue_question(
     Ok(())
 }
 
+/// CLI 계정 로그인 만료 예정·로그인 필요 알림. 대화가 없으므로 계정만 가리키고, 알림 ID로 같은 사건을 한 번만 보낸다.
+pub(crate) fn enqueue_account(c: &Connection, now: &str, notification: &str, account: &str, expiring: bool, body: &str) -> ApiResult<()> {
+    let seconds = crate::util::parse_time(now)
+        .map(|v| v.unix_timestamp())
+        .unwrap_or(0);
+    let key = format!("notification:{notification}");
+    let data = json!({"account":account,"tag":key,"expiring":expiring,"body":body.chars().take(120).collect::<String>()});
+    c.execute("INSERT OR IGNORE INTO web_push_outbox(endpoint,event_key,payload,created_at,next_attempt)
+        SELECT endpoint,?1,grove_encrypt(?2),?3,?3 FROM web_push_subscriptions",params![key,data.to_string(),seconds])?;
+    Ok(())
+}
+
 pub(crate) fn enqueue(
     c: &Connection,
     now: &str,

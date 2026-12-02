@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { writeFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { frames } from "./fixture";
-import { apiCall, composerOption, ensureProfile, ensureProjects, login, openDetails, openProjectFiles, script, selectChoice } from "./helpers";
+import { apiCall, composerOption, ensureProfile, ensureProjects, login, openDetails, openProjectFiles, requireToolApproval, script, selectChoice } from "./helpers";
 
 const html = `<!doctype html><html><head>
 <meta http-equiv="refresh" content="0;url=/artifact-probe?refresh">
@@ -52,6 +52,8 @@ async function openFile(page: Page, extension: string, content: string) {
 test("모델 HTML 산출물을 승인 후 현재 프로젝트에서 미리 보고 원문 그대로 내려받는다", async ({ page }) => {
     const boundary = await guard(page);
     const { a, b } = await ensureProjects();
+    // 승인 카드를 거치는 흐름이므로 앞선 spec의 권한 상태에 기대지 않는다.
+    await requireToolApproval(a.id);
     const profile = await ensureProfile();
     const title = `artifact-turn-${randomUUID()}`;
     const name = `${title}.html`;

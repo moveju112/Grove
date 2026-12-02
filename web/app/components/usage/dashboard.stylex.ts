@@ -28,6 +28,10 @@ export const dashboardStyles = stylex.create({
     text: { fontSize: "calc(14rem / 14)", lineHeight: 1.4 },
     baseline: { alignItems: "baseline" },
     quotaWindow: { gap: "calc(5rem / 14)" },
+    // 모델 전용 한도(예: Fable 주간) 줄은 공용 한도보다 낮게 붙인다.
+    quotaModel: { gap: "calc(2rem / 14)", marginBlockStart: "calc(-4rem / 14)" },
+    quotaModelText: { fontSize: "calc(11rem / 14)", lineHeight: 1.3 },
+    quotaModelHint: { fontSize: "calc(10rem / 14)", lineHeight: 1.3 },
     chartCaption: { paddingBlockEnd: "calc(10rem / 14)" },
     labelGroup: (size: number) => ({ flexGrow: size, flexBasis: 0 }),
     small: { fontSize: "calc(12rem / 14)", lineHeight: 1.4 },

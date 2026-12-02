@@ -48,21 +48,35 @@ fn missing_windows_are_not_full_or_zero_and_durations_are_not_assumed() {
 }
 
 #[test]
-fn claude_uses_only_unscoped_session_and_weekly_meters() {
+fn claude_puts_shared_windows_first_and_keeps_model_weekly_limits_apart() {
     let report = json!({"rate_limits":{"limits":[
-        {"kind":"weekly_scoped","percent":72,"scope":{"model":{"display_name":"Opus"}}},
+        {"kind":"weekly_scoped","percent":80,"resets_at":"2026-12-02T07:00:00.491307+00:00",
+            "scope":{"model":{"id":null,"display_name":"Fable"},"surface":null}},
+        {"kind":"weekly_scoped","percent":30,"scope":{"model":{"display_name":"Fable"},"surface":null}},
+        {"kind":"weekly_scoped","percent":55,"scope":{"model":null,"surface":{"display_name":"CLI"}}},
+        {"kind":"weekly_scoped","percent":66,"scope":{"model":{"display_name":"Opus"},"surface":{"display_name":"CLI"}}},
+        {"kind":"weekly_scoped","percent":101,"scope":{"model":{"display_name":"Sonnet"}}},
         {"kind":"session","percent":91,"scope":{"surface":{"display_name":"CLI"}}},
         {"kind":"weekly_all","percent":100,"resets_at":null},
         {"kind":"session","percent":12.5,"resets_at":"2026-11-20T14:00:00+09:00"},
     ]}, "session":{"private":"must-not-be-returned"}});
     let limits = claude_limits(&report).unwrap();
-    assert_eq!(limits.len(), 2);
+    assert_eq!(limits.len(), 3);
     assert_eq!(limits[0].label, "5시간");
     assert_eq!(limits[0].remaining_percent, Some(87.5));
     assert_eq!(limits[0].resets_at.as_deref(), Some("2026-11-20T05:00:00Z"));
     assert_eq!(limits[1].label, "주간");
     assert_eq!(limits[1].remaining_percent, Some(0.0));
-    assert!(!serde_json::to_string(&limits).unwrap().contains("must-not-be-returned"));
+    assert!(limits[..2].iter().all(|limit| limit.model.is_none()));
+    // 제품 전용·사용률이 잘못된 모델 행은 버리고, 같은 모델은 처음 행만 쓴다.
+    assert_eq!(limits[2].label, "Fable 주간");
+    assert_eq!(limits[2].model.as_deref(), Some("Fable"));
+    assert_eq!(limits[2].remaining_percent, Some(20.0));
+    assert_eq!(limits[2].resets_at.as_deref(), Some("2026-12-02T07:00:00.491307Z"));
+    let json = serde_json::to_value(&limits).unwrap();
+    assert!(json[0].get("model").is_none(), "공용 한도에는 model 필드를 보내지 않는다");
+    assert_eq!(json[2]["model"], "Fable");
+    assert!(!json.to_string().contains("must-not-be-returned"));
 }
 
 #[test]

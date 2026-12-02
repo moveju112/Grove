@@ -73,10 +73,20 @@ export async function splitRecentItem(row: Locator) {
 
 // 승인 대기 시험은 기본 전체 권한에 기대지 않고 격리된 시험 프로젝트의 정책을 명시한다.
 export async function requireToolApproval(projectId: string) {
+    await setProjectToolPermission(projectId, "ask", false);
+}
+
+/// 프로젝트 덮어쓰기를 지워 서버 기본 도구 권한으로 되돌린다. 시험 서버는 spec 사이에 상태를 공유한다.
+export async function resetToolPermission(projectId: string) {
+    await setProjectToolPermission(projectId, null, null);
+}
+
+async function setProjectToolPermission(projectId: string, mode: "ask" | null, fullAccess: boolean | null) {
     const settings = await apiCall<{ items: { key: string; layers: { project?: { revision: number } } }[] }>(
         "GET", `/settings/effective?project_id=${projectId}`);
-    for (const [key, value] of [["tools.mode", "ask"], ["tools.full_access", false]] as const) {
+    for (const [key, value] of [["tools.mode", mode], ["tools.full_access", fullAccess]] as const) {
         const permission = settings.items.find((item) => item.key === key)!;
+        if (value === null && !permission.layers.project) continue;
         await apiCall("PUT", `/settings/project/${projectId}/${key}`, {
             expected_revision: permission.layers.project?.revision ?? 0, value,
         });
@@ -145,9 +155,20 @@ export async function openContext(view: Locator) {
     return panel;
 }
 
+/// 사이드바에서 고른 프로젝트가 복원된 대화 탭을 보이면 현재 위치의 프로젝트 화면으로 돌아간다.
+/// 시험 서버는 spec 사이에 프로젝트별 공유 탭을 남기므로 프로젝트 화면이 바로 열린다고 가정하지 않는다.
+export async function showProjectView(page: Page) {
+    const view = page.getByTestId("project-view").filter({ visible: true }).first();
+    const back = page.getByTestId("navigation-context").getByRole("button", { name: /프로젝트 화면으로$/ }).filter({ visible: true }).first();
+    await expect(view.or(back).first()).toBeVisible();
+    if (!await view.isVisible()) await back.click();
+    await expect(view).toBeVisible();
+    return view;
+}
+
 /// 프로젝트 도구에서 파일을 별도 탭으로 연다.
 export async function openProjectFiles(page: Page) {
-    const head = page.getByTestId("project-view").filter({ visible: true }).first();
+    const head = await showProjectView(page);
     await openTool(head, "파일");
     await page.getByRole("button", { name: "파일 탭으로 열기", exact: true }).filter({ visible: true }).click();
 }

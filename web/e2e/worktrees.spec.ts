@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { finishSetup, apiCall, expectChoice, login, openDetails, openTool, registerBrowser, selectChoice, sessionView, state, useWorkspaces } from "./helpers";
+import { finishSetup, apiCall, expectChoice, login, openDetails, openTool, registerBrowser, selectChoice, sessionView, showProjectView, state, useWorkspaces } from "./helpers";
 
 /// 다른 시험과 저장소를 공유하지 않도록 새 프로젝트 폴더에 저장소를 만든다.
 async function freshRepo(tag: string) {
@@ -83,6 +83,8 @@ test("worktree를 변경 처리 선택 후 만들고, 대화를 그 위치에서
 
     // 대화가 들어가 있는 동안 제거 버튼은 막혀 있다. 복귀하면 제거할 수 있다(GIT-010).
     await page.getByTestId("sidebar").getByTestId("projects").getByRole("button", { name: new RegExp(p.name) }).first().click();
+    // 프로젝트를 다시 고르면 마지막 대화 탭이 복원되므로 프로젝트 화면으로 돌아간다.
+    await showProjectView(page);
     await openDetails(panel, "워크스페이스");
     await expect(row).toContainText("대화 1개");
     await expect(row.getByRole("button", { name: "제거" })).toBeDisabled();
@@ -92,6 +94,7 @@ test("worktree를 변경 처리 선택 후 만들고, 대화를 그 위치에서
     await expectChoice(where, "");
     await page.keyboard.press("Escape");
     await page.getByTestId("sidebar").getByTestId("projects").getByRole("button", { name: new RegExp(p.name) }).first().click();
+    await showProjectView(page);
     await openDetails(panel, "워크스페이스");
     await expect(row.getByRole("button", { name: "제거" })).toBeEnabled();
     // 변경이 있는 worktree는 서버가 센 변경 개수로 다시 확인받은 뒤에만 강제 제거한다.

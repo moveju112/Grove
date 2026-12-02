@@ -80,14 +80,27 @@ async fn connect_uses_runtime_catalog_and_replays_without_duplicates() {
 }
 
 #[tokio::test]
-async fn subscriptions_are_not_relayed_through_grove() {
+async fn codex_api_profiles_stay_cli_and_login_codes_need_a_claude_login() {
     let server = TestServer::start().await;
     let (status, _) = server.post("/api/v1/model-profiles", json!({
         "name":"Codex", "protocol":"codex_oauth", "base_url":"", "model":"default",
     })).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-    for (path, body) in [("login", json!({"id":uuid::Uuid::new_v4().to_string()})), ("logout", json!({}))] {
-        let (status, _) = server.post(&format!("/api/v1/agent-backends/claude_code/{path}"), body).await;
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let id = uuid::Uuid::new_v4().to_string();
+    // 일회용 코드는 진행 중인 Claude 로그인의 표준 입력에만 전달한다.
+    for (protocol, code) in [("claude_code", "fixture-code"), ("codex_cli", "fixture-code"), ("claude_code", "two words")] {
+        let (status, body) = server.post(&format!("/api/v1/agent-backends/{protocol}/login/code"), json!({"id":id, "code":code})).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{protocol} {code}");
+        assert!(!body.to_string().contains(code));
     }
+}
+
+#[tokio::test]
+async fn account_auth_alerts_need_a_device_and_start_empty() {
+    let server = TestServer::start().await;
+    let anonymous = server.raw(Method::GET, "/api/v1/agent-auth/alerts", None, None, Some("")).await;
+    assert_eq!(anonymous.status(), StatusCode::UNAUTHORIZED);
+    let (status, alerts) = server.get("/api/v1/agent-auth/alerts").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(alerts, json!({"items":[]}));
 }

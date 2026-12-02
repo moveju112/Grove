@@ -49,6 +49,8 @@ fn generate() -> String {
         decl::<grove::models::AgentBackendCatalog>(),
         decl::<grove::agent_auth::LoginAttempt>(),
         decl::<grove::agent_auth::AgentAuthStatus>(),
+        decl::<grove::agent_auth_watch::AgentAuthAlert>(),
+        decl::<grove::agent_auth_watch::AgentAuthAlerts>(),
         decl::<grove::account_usage::AccountUsageLimit>(),
         decl::<grove::account_usage::AccountUsage>(),
         decl::<grove::account_usage::AccountUsageReport>(),

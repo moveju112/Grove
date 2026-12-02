@@ -1358,6 +1358,7 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
 async fn fail(app: &App, turn_id: &str, error: Value) {
     let tid = turn_id.to_string();
     let limited = error["code"] == provider::USAGE_LIMIT;
+    let code = error["code"].as_str().map(str::to_owned);
     let protocol = app
         .db
         .call(move |c| {
@@ -1372,6 +1373,8 @@ async fn fail(app: &App, turn_id: &str, error: Value) {
         })
         .await;
     app.notify_events().await;
+    // CLI 계정 로그인이 거절됐으면 로그인 필요 알림을 확인한다.
+    if let (Some(code), Ok(Some(protocol))) = (code.as_deref(), &protocol) { crate::agent_auth_watch::note_failure(app, protocol, code); }
     if limited {
         // 계정 한도 소진을 보조 작업이 바로 알도록 기록하고, 대체 모델로 다시 접수한 보조 역할 턴을 시작한다.
         if let Ok(Some(protocol)) = protocol { crate::usage_fallback::note_failure(app, &protocol, provider::USAGE_LIMIT); }

@@ -94,8 +94,7 @@ for (const width of [390, 1280]) for (const theme of ["light", "dark"] as const)
             await expect(dialog).toBeVisible();
             if (width < 760) await expect(page.getByTestId("mobile-drawer-left")).toHaveJSProperty("open", false);
             const account = dialog.getByRole("region", { name: "Claude Code 계정", exact: true });
-            await expect(account.getByText("claude auth login", { exact: true })).toBeVisible();
-            await expect(account.getByRole("button", { name: "로그인", exact: true })).toHaveCount(0);
+            await expect(account.getByRole("button", { name: "로그인", exact: true })).toBeEnabled();
             await expect(dialog.getByRole("region", { name: "Codex 계정", exact: true })).toHaveCount(0);
             expect(mutations).toEqual([]);
             expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
@@ -158,6 +157,50 @@ for (const width of [390, 1280]) test(`${width}px 사이드바는 초기화까�
     expect((await summary.boundingBox())!.height).toBeLessThanOrEqual(92);
     expect(await summary.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
     await summary.screenshot({ path: info.outputPath("sidebar-usage-reset.png") });
+});
+
+for (const [width, theme] of [[390, "dark"], [1280, "light"]] as const) test(`${width}px ${theme} Claude 모델 전용 주간 한도는 사이드바 주간 막대 아래 같은 폭의 얇은 막대와 사용량 창의 작은 줄로 표시한다`, async ({ page }, info) => {
+    const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+    const hour = 3_600_000;
+    const week = at(4 * 24 * hour + 16.5 * hour);
+    await page.setViewportSize({ width, height: 844 });
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+    await page.route("**/api/v1/usage/accounts", (route) => route.fulfill({ json: { accounts: [
+        { ...report.accounts[1], status: "available", limits: [{ ...limit("5시간", 86), resets_at: at(2 * hour) },
+            { ...limit("주간", 38), resets_at: week }, { ...limit("Fable 주간", 20), resets_at: week, model: "Fable" }] },
+        { ...report.accounts[0], limits: [{ ...limit("5시간", 82), resets_at: at(3 * hour) }, { ...limit("주간", 61), resets_at: at(5 * 24 * hour) }] },
+    ] } }));
+    await login(page);
+    if (width < 760) await page.getByRole("button", { name: "사이드바", exact: true }).click();
+    const summary = page.getByRole("complementary", { name: "탐색" }).getByRole("region", { name: "사용 한도", exact: true });
+    const fable = summary.getByRole("progressbar", { name: "Claude Fable 주간 사용", exact: true });
+    await expect(fable).toBeVisible();
+    await expect(summary.getByTestId("account-usage-model")).toHaveCount(1);
+    // 모델 이름과 사용률은 글자로 표시하지 않는다.
+    await expect(summary.getByText("80%", { exact: true })).toHaveCount(0);
+    expect(await summary.getByText(/Fable/).evaluateAll((nodes) => nodes.every((node) => node.getBoundingClientRect().width <= 1))).toBe(true);
+    const weekly = summary.getByTestId("account-usage-limit").filter({ has: page.getByRole("progressbar", { name: "Claude Fable 주간 사용", exact: true }) });
+    const [main, thin] = await weekly.locator(".astryx-progress-bar-track").evaluateAll((nodes) => nodes.map((node) => {
+        const rect = node.getBoundingClientRect();
+        return { x: rect.x, width: rect.width, height: rect.height };
+    }));
+    expect([main!.height, thin!.height]).toEqual([6, 3]);
+    expect([thin!.x, thin!.width]).toEqual([main!.x, main!.width]);
+    expect((await summary.boundingBox())!.height).toBeLessThanOrEqual(97);
+    expect(await summary.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    await summary.screenshot({ path: info.outputPath("sidebar-usage-model.png") });
+    await summary.getByRole("progressbar").first().click();
+    const quotas = page.getByRole("dialog", { name: "사용량", exact: true }).getByTestId("usage-panel")
+        .getByRole("region", { name: "OAuth 한도", exact: true });
+    const fableBar = quotas.getByRole("img", { name: "Claude Fable 주간 사용 80.0%", exact: true });
+    const weekBar = quotas.getByRole("img", { name: "Claude 주간 사용 62.0%", exact: true });
+    await expect(fableBar).toBeVisible();
+    const [fableBox, weekBox] = await Promise.all([fableBar.boundingBox(), weekBar.boundingBox()]);
+    expect([fableBox!.height, weekBox!.height]).toEqual([4, 6]);
+    expect([fableBox!.x, fableBox!.width]).toEqual([weekBox!.x, weekBox!.width]);
+    const fontSize = (text: string) => quotas.getByText(text, { exact: true }).first().evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
+    expect(await fontSize("Fable 주간")).toBeLessThan(await fontSize("주간"));
+    await quotas.screenshot({ path: info.outputPath("usage-model.png") });
 });
 
 test("설정에서 탐색 영역 사용량을 숨기면 요약과 조회를 멈추고 새로고침 뒤에도 유지한다", async ({ page }, info) => {
@@ -254,6 +297,7 @@ test("Claude는 서버 CLI 인증의 두 구독 한도를 표시하고 캐시한
         await writeFile(auth, "in");
         await expect.poll(quota).toMatchObject({ status: "available", limits: [
             limit("5시간", 87.5), { ...limit("주간", 30), resets_at: "2100-01-02T00:00:00Z" },
+            { ...limit("Opus 주간", 12), resets_at: null, model: "Opus" },
         ] });
         await page.keyboard.press("Escape");
         await page.unroute("**/api/v1/usage/accounts");

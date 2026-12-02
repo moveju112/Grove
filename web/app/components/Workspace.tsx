@@ -10,11 +10,12 @@ import { Center } from "@astryxdesign/core/Center";
 import { workspaceStyles } from "./workspace.stylex";
 import { Text as GroveText } from "@astryxdesign/core/Text";
 import { Heading } from "@astryxdesign/core/Heading";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from "react";
+import { Suspense, lazy, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { ApiError, api, isTransportError } from "../api/client";
 import { EventStream } from "../api/events";
 import type { Project, RecentPage } from "../api/generated";
-import { notifyAttention, onOpenSession, watchReadNotifications } from "../state/attention";
+import { notifyAttention, onOpenAgentAuth, onOpenSession, watchReadNotifications } from "../state/attention";
+import { AccountNotices } from "./AccountNotices";
 import { watchDeviceActivity } from "../state/deviceActivity";
 import { applyPrefs, isNarrow, layoutKey, loadPrefs, usePrefs } from "../state/device";
 import { applyTabShortcut } from "../state/shortcuts";
@@ -64,7 +65,6 @@ import { createPortal } from "react-dom";
 import { useRecentHides } from "../state/useRecentHides";
 import { prepareSessionHide } from "../state/recentPatch";
 import { LoadingBar } from "./LoadingScreen";
-import { UsagePanel } from "./UsagePanel";
 import { dashboardStyles } from "./usage/dashboard.stylex";
 import { CreationDialog } from "./create/CreationDialog";
 import { useUsageNavigation } from "./usage/useUsageNavigation";
@@ -74,6 +74,8 @@ import { serverStorage } from "../state/serverStorage";
 
 export type OpenTarget = Omit<L.Tab, "id">;
 export type Opener = (t: OpenTarget, how?: "here" | "right" | "down") => void;
+
+const UsagePanel = lazy(async () => ({ default: (await import("./UsagePanel")).UsagePanel }));
 
 const NO_PROJECTS: Project[] = [];
 
@@ -401,6 +403,8 @@ export function Workspace() {
     }, [baseKey, focusAt, geometry.panes.length, projectAt, projectGroup, projectSplits.update]);
     // OS 알림을 누르면 해당 대화를 현재 배치에 연다(SETTINGS-014).
     useEffect(() => onOpenSession((projectId, sessionId) => open({ kind: "session", project_id: projectId, resource_id: sessionId, title: "대화" })), [open]);
+    // 기기 알림은 계정 로그인 창만 열고, 로그인은 사용자가 그 창에서 시작한다.
+    useEffect(() => onOpenAgentAuth((protocol) => open({ kind: "settings", resource_id: `agent-auth:${protocol}`, title: "설정" })), [open]);
     useEffect(() => watchReadNotifications(async () => (await api.get<RecentPage>("/recent?filter=all&limit=200")).items), []);
     // 이 기기를 쓰는 동안 다른 기기의 Push 알림을 생략하도록 서버에 알린다.
     useEffect(() => watchDeviceActivity(), []);
@@ -594,6 +598,8 @@ export function Workspace() {
             endContent={op.uncertain && <ServerActionButton variant="secondary" onClick={() => recentHides.retry(op)}>같은 요청 결과 확인</ServerActionButton>} />);
     const drawer = narrow ? mobile.panel : null;
     const noticeHost = closeNotices.length && !drawer ? document.getElementById("app-notices") : null;
+    // 서랍을 연 동안에는 가려지므로 닫은 뒤 띄운다.
+    const accountHost = drawer ? null : document.getElementById("app-notices");
     return (
         <Stack direction="horizontal" gap={0} height="100%" data-testid="workspace" data-viewport-mode={narrow ? "narrow" : "wide"}>
             {!narrow && !wideSidebar && <LayoutPanel width={48} padding={0} isScrollable={false}
@@ -725,12 +731,16 @@ export function Workspace() {
             {closeError && <ErrorNotice key={closeError} title={closeError} data-testid="tab-close-error" onDismiss={() => setCloseError(null)}
                 endContent={<Button variant="secondary" onClick={() => setCloseError(null)}>닫기</Button>} />}
             {noticeHost && createPortal(closeNotices, noticeHost)}
+            {accountHost && createPortal(<AccountNotices
+                onLogin={(protocol) => open({ kind: "settings", resource_id: `agent-login:${protocol}`, title: "설정" })} />, accountHost)}
             {openingTerminal && <LoadingBar label="터미널 여는 중…" />}
             {usageVisited && <CreationDialog label="사용량" isOpen={usageOpen} onClose={closeUsage} width="88em" xstyle={dashboardStyles.dialog}
                 // 모바일은 바깥을 눌러 닫으므로 위아래에 누를 수 있는 여백을 남긴다.
                 maxHeight={narrow ? "82dvh" : undefined}>
-                <PaneVisibility value={usageOpen}><UsagePanel onClose={closeUsage}
-                    onAuthenticate={(protocol) => { leaveUsage(); open({ kind: "settings", resource_id: `agent-auth:${protocol}`, title: "설정" }); }} /></PaneVisibility>
+                <Suspense fallback={<LoadingBar label="사용량 여는 중…" />}>
+                    <PaneVisibility value={usageOpen}><UsagePanel onClose={closeUsage}
+                        onAuthenticate={(protocol) => { leaveUsage(); open({ kind: "settings", resource_id: `agent-auth:${protocol}`, title: "설정" }); }} /></PaneVisibility>
+                </Suspense>
             </CreationDialog>}
             <StackItem size="fill">
                 <Stack as="main" ref={projectContainer} direction="horizontal" gap={0} height="100%" xstyle={splitStyles.projectRoot}>

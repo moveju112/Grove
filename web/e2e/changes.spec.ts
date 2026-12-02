@@ -2,9 +2,12 @@ import { expect, test } from "@playwright/test";
 import { readFileSync, existsSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { execFileSync } from "node:child_process";
-import { apiCall, ensureProjects, login, openTool, state } from "./helpers";
+import { apiCall, ensureProjects, login, openTool, resetToolPermission, state } from "./helpers";
 
 type Call = { id: string; status: string };
+
+// 직접 도구 요청이 승인 없이 끝나야 하므로 앞선 spec이 남긴 프로젝트 권한 덮어쓰기를 지운다.
+test.beforeEach(async () => { await resetToolPermission((await ensureProjects()).a.id); });
 
 /// 기본 전체 권한으로 자동 실행되는 직접 도구 요청이 끝날 때까지 기다린다(모델 없이).
 async function runTool(sid: string, name: string, args: object) {

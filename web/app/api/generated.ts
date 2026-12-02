@@ -211,7 +211,19 @@ export type LoginAttempt = { id: string, state: string, url: string | null, code
 
 export type AgentAuthStatus = { authenticated: boolean | null, attempt: LoginAttempt | null, };
 
-export type AccountUsageLimit = { label: string, remaining_percent: number | null, remaining: string | null, resets_at: string | null, };
+export type AgentAuthAlert = { protocol: string,
+/**
+ * `expiring`·`signed_out`·`rejected`. 로그인 상태와 직접 로그아웃한 상태는 목록에 넣지 않는다.
+ */
+state: string, expires_at: string | null, };
+
+export type AgentAuthAlerts = { items: Array<AgentAuthAlert>, };
+
+export type AccountUsageLimit = { label: string, remaining_percent: number | null, remaining: string | null, resets_at: string | null,
+/**
+ * 한 모델에만 걸리는 한도(예: Claude Fable 주간)의 모델 이름. 계정 공용 한도에는 없다.
+ */
+model?: string, };
 
 export type AccountUsage = { protocol: string, name: string,
 /**

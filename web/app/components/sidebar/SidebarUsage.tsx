@@ -46,7 +46,13 @@ export function remainingTime(ms: number): string {
     return small > 0 ? `${big}${unit} ${small}${smallUnit}` : `${big}${unit}`;
 }
 
-/** 연결된 Claude·Codex의 공용 5시간·주간 사용률만 두 줄 안에 표시한다. */
+/** 사용률을 줄여 표시한다. 다 쓰지 않은 한도를 100%로, 쓰기 시작한 한도를 0%로 반올림하지 않는다. */
+function usedText(used: number): string {
+    return used > 0 && used < 0.1 ? "<0.1%" : used > 99.9 && used < 100 ? ">99.9%"
+        : `${used.toLocaleString(undefined, { maximumFractionDigits: 1 })}%`;
+}
+
+/** 연결된 Claude·Codex의 공용 5시간·주간 사용률을 계정마다 한 줄로 표시하고, 모델 전용 주간 한도는 주간 막대 아래 얇은 막대로만 덧붙인다. */
 export function UsageSummary({ report, failed = false, now = Date.now(), onAuthenticate, onOpen }: {
     report: AccountUsageReport; failed?: boolean; now?: number; onAuthenticate?: (protocol: string) => void; onOpen?: () => void;
 }) {
@@ -83,18 +89,23 @@ export function UsageSummary({ report, failed = false, now = Date.now(), onAuthe
                     // 다 쓰지 않은 한도를 100%로, 쓰기 시작한 한도를 0%로 반올림하지 않는다.
                     // 요금제에 없는 기간은 자리만 비워 다른 기간의 열을 유지한다.
                     if (used === null) return <Stack key={period} aria-hidden="true" />;
-                    const value = expired ? "갱신 대기"
-                        : used > 0 && used < 0.1 ? "<0.1%" : used > 99.9 && used < 100 ? ">99.9%"
-                        : `${used.toLocaleString(undefined, { maximumFractionDigits: 1 })}%`;
+                    const value = expired ? "갱신 대기" : usedText(used);
                     const label = `${account.name} ${period}`;
                     const reset = limit?.resets_at ? ` · 초기화 ${absoluteTime(limit.resets_at, prefs)}` : "";
+                    // 모델 전용 주간 한도(예: Fable)는 이름·숫자 없이 주간 막대 아래 같은 폭의 얇은 막대로만 표시하고, 값은 툴팁에 둔다.
+                    const models = period === "주간" && !expired ? account.limits.flatMap((item) => {
+                        const ended = item.resets_at != null && Date.parse(item.resets_at) <= now;
+                        return item.model == null || item.remaining_percent === null || ended ? []
+                            : [{ label: item.label, used: Math.max(0, Math.min(100, 100 - item.remaining_percent)) }];
+                    }) : [];
+                    const detail = models.map((item) => ` · ${item.label} ${usedText(item.used)}`).join("");
                     const left = limit?.resets_at && !expired ? Date.parse(limit.resets_at) - now : null;
                     const span = windows[period];
                     // 서버 값이 기간보다 먼 초기화를 알리면 경과 위치를 꾸며내지 않는다.
                     const elapsed = left !== null && left <= span ? (1 - left / span) * 100 : null;
                     return <Stack gap={0.5} key={period} data-testid="account-usage-limit">
                         <Stack direction="horizontal" justify="between" align="center" gap={1}>
-                            <HintText type="inherit" color="secondary" hint={`${label} 사용${reset}`} xstyle={usageStyles.label}>
+                            <HintText type="inherit" color="secondary" hint={`${label} 사용${reset}${detail}`} xstyle={usageStyles.label}>
                                 <ProviderMark protocol={account.protocol} /><VisuallyHidden>{account.name} </VisuallyHidden>{period}
                             </HintText>
                             <HintText type="inherit" hasTabularNumbers hint={`조회 ${absoluteTime(account.checked_at, prefs)}${reset}`}
@@ -107,6 +118,8 @@ export function UsageSummary({ report, failed = false, now = Date.now(), onAuthe
                             <ProgressBar label={`${label} 사용`} isLabelHidden value={used} max={100} variant="accent" />
                             {elapsed !== null && <span aria-hidden="true" {...stylex.props(usageStyles.pace(elapsed))} />}
                         </Stack>}
+                        {models.map((item) => <ProgressBar key={item.label} data-testid="account-usage-model" label={`${account.name} ${item.label} 사용`}
+                            isLabelHidden value={item.used} max={100} variant="accent" xstyle={usageStyles.model} />)}
                         {left !== null && left > 0 && <GroveText type="inherit" color="secondary" hasTabularNumbers xstyle={usageStyles.reset}>
                             {remainingTime(left)} 남음
                         </GroveText>}
@@ -137,18 +150,22 @@ function UsageQuotaCards({ report, failed, now, onAuthenticate }: {
                 const expired = limit.resets_at != null && Date.parse(limit.resets_at) <= now;
                 const used = limit.remaining_percent === null || expired ? null : Math.max(0, Math.min(100, 100 - limit.remaining_percent));
                 const tone = used !== null && used >= 90 ? "var(--err)" : used !== null && used >= 70 ? "var(--warn)" : "var(--accent)";
+                // 모델 전용 한도(예: Fable 주간)는 같은 폭을 유지하고 글자·막대·간격만 줄여 공용 한도의 보조 줄로 둔다.
+                const model = limit.model != null;
+                const bar = model ? 4 : 6;
+                const text = model ? dashboardStyles.quotaModelText : dashboardStyles.small;
                 const value = expired ? "갱신 대기" : used === null ? limit.remaining ?? "—"
                     : account.protocol === "codex_cli" ? `${Number(used.toFixed(1))}% 사용 · ${Number(limit.remaining_percent!.toFixed(1))}% 남음`
                     : `${Number(used.toFixed(1))}% 사용`;
-                return <Stack key={index} xstyle={dashboardStyles.quotaWindow}>
+                return <Stack key={index} xstyle={[dashboardStyles.quotaWindow, model && dashboardStyles.quotaModel]}>
                     <Stack direction="horizontal" justify="between" gap={2}>
-                        <GroveText xstyle={dashboardStyles.small}>{limit.label}</GroveText>
-                        <GroveText xstyle={[dashboardStyles.small, dashboardStyles.quotaValue(used === null ? "var(--muted)" : tone)]} weight="semibold">{value}</GroveText>
+                        <GroveText xstyle={text}>{limit.label}</GroveText>
+                        <GroveText xstyle={[text, dashboardStyles.quotaValue(used === null ? "var(--muted)" : tone)]} weight="semibold">{value}</GroveText>
                     </Stack>
-                    {used !== null && <svg height={6} width="100%" role="img" aria-label={`${providerName(account.protocol)} ${limit.label} 사용 ${used.toFixed(1)}%`}>
-                        <rect width="100%" height={6} rx={3} fill="var(--raised)" /><rect width={`${used}%`} height={6} rx={3} fill={tone} />
+                    {used !== null && <svg height={bar} width="100%" role="img" aria-label={`${providerName(account.protocol)} ${limit.label} 사용 ${used.toFixed(1)}%`}>
+                        <rect width="100%" height={bar} rx={bar / 2} fill="var(--raised)" /><rect width={`${used}%`} height={bar} rx={bar / 2} fill={tone} />
                     </svg>}
-                    {limit.resets_at && <GroveText color="secondary" xstyle={dashboardStyles.hint}>초기화 {absoluteTime(limit.resets_at, prefs)}</GroveText>}
+                    {limit.resets_at && <GroveText color="secondary" xstyle={model ? dashboardStyles.quotaModelHint : dashboardStyles.hint}>초기화 {absoluteTime(limit.resets_at, prefs)}</GroveText>}
                 </Stack>;
             }) : account.status === "authentication_required" && <Button type="button" appearance="link" xstyle={usageStyles.authAction} aria-label={`${providerName(account.protocol)} 인증 설정 열기`} onClick={() => onAuthenticate(account.protocol)}>인증 설정 열기</Button>}
             {account.limits.length === 0 && account.protocol !== "claude_code" && <GroveText color="secondary" xstyle={dashboardStyles.small}>현재 사용량 결과 없음</GroveText>}

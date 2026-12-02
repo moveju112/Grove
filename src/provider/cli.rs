@@ -325,8 +325,7 @@ fn codex_config(req: &ModelRequest) -> Vec<(String, Value)> {
 
 /// Codex 실패 문구. 계정 한도 소진은 보조 작업이 대체 모델로 넘길 수 있게 따로 분류한다.
 fn codex_failure(message: &str) -> ProviderError {
-    let code = if super::mentions_usage_limit(message) { super::USAGE_LIMIT } else { "cli_failed" };
-    ProviderError::new(code, format!("codex: {message}"))
+    ProviderError::new(super::cli_failure_code(message), format!("codex: {message}"))
 }
 
 /// 한 줄(JSONL 이벤트)을 누적기에 반영한다.
@@ -392,8 +391,7 @@ pub fn apply_event(protocol: &str, e: &Value, out: &mut ModelOutput, final_text:
                 let result = e["result"].as_str().unwrap_or("");
                 // 예전 Claude Code는 한도 소진을 정상 결과 글로 돌려줬다.
                 if e["is_error"] == true || result.starts_with("Claude AI usage limit reached") {
-                    let code = if super::mentions_usage_limit(result) { super::USAGE_LIMIT } else { "cli_failed" };
-                    return Err(ProviderError::new(code, format!("claude: {}", if result.is_empty() { "오류" } else { result })));
+                    return Err(ProviderError::new(super::cli_failure_code(result), format!("claude: {}", if result.is_empty() { "오류" } else { result })));
                 }
                 if let Some(r) = e["result"].as_str().filter(|r| !r.is_empty()) {
                     *final_text = Some(r.to_string());

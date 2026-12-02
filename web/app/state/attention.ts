@@ -5,9 +5,13 @@ import { dismissDoneNotice, dismissSessionNotice, showSessionNotice, type Sessio
 
 // 화면을 보고 있지 않을 때 받은 이벤트를 기기 알림으로 표시한다.
 export type AttentionKind = "done" | "failed" | "approval" | "question" | "server";
-export type Attention = { kind: AttentionKind; tag: string; title: string; body: string; projectId: string | null; sessionId: string | null };
+export type Attention = { kind: AttentionKind; tag: string; title: string; body: string; projectId: string | null; sessionId: string | null; account?: string | null };
 
 const OPEN_EVENT = "grove-open-session";
+const OPEN_AUTH_EVENT = "grove-open-agent-auth";
+// 로그인 알림이 가리킬 수 있는 서버 CLI 계정.
+const ACCOUNTS = ["claude_code", "codex_cli"];
+const isAccount = (value: unknown): value is string => typeof value === "string" && ACCOUNTS.includes(value);
 const CLAIM_KEY = "grove.attention.claims";
 const CLAIM_TTL = 10 * 60_000;
 
@@ -45,9 +49,12 @@ function describeAttention(e: EventRecord): Attention | null {
         return { ...base, kind: "question", tag: `question:${call.id}`, title: "질문", body: question || "대화에서 답을 기다립니다." };
     }
     if (e.kind === "notification.created") {
-        const n = e.payload as { id?: string; title?: string };
+        const n = e.payload as { id?: string; title?: string; body?: string; kind?: string; ref_id?: string | null };
         if (!n?.id) return null;
-        return { ...base, kind: "server", tag: `notification:${n.id}`, title: n.title || "알림", body: "Grove 알림을 확인하세요." };
+        // 계정 로그인 알림은 만료 시점·해야 할 일을 본문으로 보여 주고 누르면 그 계정의 로그인 창을 연다.
+        const account = n.kind === "agent_auth" && isAccount(n.ref_id) ? n.ref_id : null;
+        return { ...base, kind: "server", tag: `notification:${n.id}`, title: n.title || "알림",
+            body: account ? n.body?.trim() || "Grove에서 다시 로그인하세요." : "Grove 알림을 확인하세요.", account };
     }
     return null;
 }
@@ -114,7 +121,8 @@ export async function showAttention(a: Attention, sound: boolean, vibrate = fals
         if (registration?.active) {
             const server = await pushServerId();
             const options: NotificationOptions & { vibrate: number[] } = {
-                body: a.body, tag: `${server}:${a.tag}`, data: { projectId: a.projectId, sessionId: a.sessionId, server },
+                body: a.body, tag: `${server}:${a.tag}`,
+                data: a.account ? { account: a.account, server } : { projectId: a.projectId, sessionId: a.sessionId, server },
                 vibrate: vibrate ? [180, 80, 180] : [],
             };
             await registration.showNotification(a.title, options);
@@ -124,7 +132,8 @@ export async function showAttention(a: Attention, sound: boolean, vibrate = fals
         if (vibrate) navigator.vibrate?.([180, 80, 180]);
         n.onclick = () => {
             window.focus();
-            if (a.projectId && a.sessionId) requestOpenSession(a.projectId, a.sessionId);
+            if (a.account) window.dispatchEvent(new CustomEvent(OPEN_AUTH_EVENT, { detail: { protocol: a.account } }));
+            else if (a.projectId && a.sessionId) requestOpenSession(a.projectId, a.sessionId);
             n.close();
         };
         return true;
@@ -234,4 +243,25 @@ export function onOpenSession(open: (projectId: string, sessionId: string) => vo
         history.replaceState(history.state, "", url);
     }
     return () => { active = false; window.removeEventListener(OPEN_EVENT, handler); navigator.serviceWorker?.removeEventListener("message", message); };
+}
+
+/// 로그인 알림을 누르면 그 계정의 로그인 창을 연다. 열린 앱은 service worker 메시지로, 닫힌 앱은 시작 주소로 받는다.
+export function onOpenAgentAuth(open: (protocol: string) => void): () => void {
+    let active = true;
+    const receive = async (d: { protocol?: unknown; server?: unknown }) => {
+        if (!isAccount(d?.protocol)) return;
+        if (d.server && d.server !== await pushServerId()) return;
+        if (active) open(d.protocol);
+    };
+    const handler = (e: Event) => { void receive((e as CustomEvent).detail); };
+    const message = (e: MessageEvent) => { if (e.data?.type === "open-agent-auth") void receive(e.data); };
+    window.addEventListener(OPEN_AUTH_EVENT, handler);
+    navigator.serviceWorker?.addEventListener("message", message);
+    const url = new URL(location.href);
+    if (url.searchParams.has("notify_auth")) {
+        void receive({ protocol: url.searchParams.get("notify_auth") ?? undefined, server: url.searchParams.get("notify_server") ?? undefined });
+        for (const name of ["notify_auth", "notify_server"]) url.searchParams.delete(name);
+        history.replaceState(history.state, "", url);
+    }
+    return () => { active = false; window.removeEventListener(OPEN_AUTH_EVENT, handler); navigator.serviceWorker?.removeEventListener("message", message); };
 }

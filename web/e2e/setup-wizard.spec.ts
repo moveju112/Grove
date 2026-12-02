@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -17,6 +17,9 @@ async function signIn(page: Page, url: string, token: string) {
 test("새 데몬의 5단계, 재접속, 추가 브라우저의 로컬 전용 설정", async ({ page, browser }, info) => {
     const data = mkdtempSync(join(tmpdir(), "grove-setup-e2e-"));
     const cliDir = state().cliDir;
+    // 계정 단계의 로그인 버튼은 로그인하지 않은 계정에만 보인다.
+    const cliAuth = (value: "in" | "out") => { if (cliDir) for (const name of ["claude-auth", "codex-auth"]) writeFileSync(join(cliDir, name), value); };
+    cliAuth("out");
     configurePairing(process.env.GROVE_BIN!, data);
     const child = spawn(process.env.GROVE_BIN!, ["serve", "--json", "--listen", "127.0.0.1:0", "--data-dir", data], {
         env: { ...process.env, GROVE_WEB_DIR: join(state().work, "web"), GROVE_LOG: "off",
@@ -100,5 +103,6 @@ test("새 데몬의 5단계, 재접속, 추가 브라우저의 로컬 전용 설
         await exited;
         read.close();
         rmSync(data, { recursive: true, force: true });
+        cliAuth("in");
     }
 });

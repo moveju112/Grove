@@ -492,13 +492,9 @@ test("사용량 패널은 기간·묶음별 token과 가격 미설정 상태를 
     await login(page);
     await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: /사용량 대화/ }).first().click();
     const view = page.getByTestId("session-view").first();
-    // 의도적인 조회 지연도 수신 이후 화면 반영 시간에 포함된다.
+    // 종료 이벤트 수신 뒤 다시 읽는 턴 시간 조회의 의도적 지연도 화면 반영 시간에 포함된다.
+    // 메시지는 이벤트로 바로 붙으므로 메시지 조회 지연은 이 경로에 들어오지 않는다.
     await page.route("**/api/v1/turns/*", async (route) => {
-        const response = await route.fetch();
-        await new Promise((resolve) => setTimeout(resolve, 250));
-        await route.fulfill({ response });
-    });
-    await page.route(`**/api/v1/sessions/${s.id}/messages?*`, async (route) => {
         const response = await route.fetch();
         await new Promise((resolve) => setTimeout(resolve, 500));
         await route.fulfill({ response });
