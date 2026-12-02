@@ -281,7 +281,7 @@ pub(super) async fn run(
                 // Claude 입력은 이미지를 base64로 담아 보냈으므로 임시 파일을 유지할 필요가 없다.
                 live.as_ref().expect("합치기 연결").acknowledge(delivery, true).await
                     .map_err(|e| ProviderError::new(e.code, e.message))?;
-                stream.output.response_steers.push(boundary);
+                stream.output.record_steer(boundary);
                 on_delta(&stream.output);
                 continue;
             }

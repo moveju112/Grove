@@ -306,11 +306,28 @@ fn get_blob(data_dir: &FsPath, sha: &str) -> Option<Vec<u8>> {
     (b.len() as u64 <= MAX_STORED && sha256_hex(&b) == sha).then_some(b)
 }
 
-/// 도구 결과 확정과 같은 transaction에서 기록한다.
-pub fn insert(tx: &Connection, now: &str, session_id: &str, turn_id: Option<&str>, call_id: Option<&str>, tool: &str, recs: &[Rec]) -> ApiResult<()> {
-    if recs.is_empty() {
-        return Ok(());
+/// 대화 작업 기록에서 같은 변경의 diff를 열기 위한 참조.
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+pub struct FileChangeRef {
+    pub id: String,
+    pub path: String,
+    pub op: String,
+}
+
+fn change_op(before: bool, after: bool) -> &'static str {
+    match (before, after) {
+        (false, _) => "created",
+        (_, false) => "deleted",
+        _ => "modified",
     }
+}
+
+/// 도구 결과 확정과 같은 transaction에서 기록한다.
+pub fn insert(tx: &Connection, now: &str, session_id: &str, turn_id: Option<&str>, call_id: Option<&str>, tool: &str, recs: &[Rec]) -> ApiResult<Vec<FileChangeRef>> {
+    if recs.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut refs = Vec::with_capacity(recs.len());
     let mut seq: i64 = tx.query_row("SELECT COALESCE(MAX(seq), 0) FROM file_changes WHERE session_id = ?1", params![session_id], |r| r.get(0))?;
     for r in recs {
         seq += 1;
@@ -320,11 +337,12 @@ pub fn insert(tx: &Connection, now: &str, session_id: &str, turn_id: Option<&str
                 tx.execute("INSERT INTO blobs (sha, size, created_at) VALUES (?1, ?2, ?3) ON CONFLICT(sha) DO NOTHING", params![s.sha, b.len() as i64, now])?;
             }
         }
+        let id = crate::util::new_id();
         tx.execute(
             "INSERT INTO file_changes (id, session_id, turn_id, call_id, tool, path, before_sha, after_sha, stored, created_at, seq, before_mode, after_mode) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             params![
-                crate::util::new_id(),
+                id,
                 session_id,
                 turn_id,
                 call_id,
@@ -339,9 +357,10 @@ pub fn insert(tx: &Connection, now: &str, session_id: &str, turn_id: Option<&str
                 r.after.as_ref().and_then(|s| s.mode),
             ],
         )?;
+        refs.push(FileChangeRef { id, path: r.path.clone(), op: change_op(r.before.is_some(), r.after.is_some()).into() });
     }
     events::append(tx, now, "file_changes.updated", None, Some(session_id), &json!({ "session_id": session_id }))?;
-    Ok(())
+    Ok(refs)
 }
 
 #[derive(Debug, Clone, Serialize, ts_rs::TS)]
@@ -373,11 +392,7 @@ const COLS: &str = "id, turn_id, call_id, tool, path, before_sha, after_sha, sto
 
 fn row(r: &rusqlite::Row) -> rusqlite::Result<FileChange> {
     let (b, a): (Option<String>, Option<String>) = (r.get(5)?, r.get(6)?);
-    let op = match (&b, &a) {
-        (None, _) => "created",
-        (_, None) => "deleted",
-        _ => "modified",
-    };
+    let op = change_op(b.is_some(), a.is_some());
     Ok(FileChange {
         id: r.get(0)?,
         turn_id: r.get(1)?,

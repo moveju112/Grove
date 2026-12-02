@@ -1,10 +1,10 @@
 import type { Message } from "../api/generated";
 import type { Attachment } from "../state/sendRecovery";
-import { foldResponseEntries, type ResponseContent } from "./AssistantResponse";
+import { cliWorkAnswer, foldResponseEntries, type ResponseContent } from "./AssistantResponse";
 
 type LiveResponse = ResponseContent & { turn_id: string };
 type SavedContent = ResponseContent & { attachments?: Attachment[] };
-type ProgressBlock = { content: ResponseContent; start: number };
+type ProgressBlock = { content: ResponseContent; prior?: ResponseContent[]; start: number };
 export type AssistantRow = {
     latest: Message;
     content: ResponseContent;
@@ -39,6 +39,27 @@ export function assistantTranscript(messages: readonly Message[], live?: LiveRes
     const showLive = !!live && (!liveGroup || running);
     const beforeSteer = new Map<string, ResponseContent[]>();
     function splitAtSteers<T extends ResponseContent>(content: T, turn: string | null, committed: boolean): T {
+        const work = content.cli_work;
+        if (showCliActivity && turn && work) {
+            const withoutSteers = work.filter((step) => step.kind !== "steer");
+            const answer = committed && cliWorkAnswer({ ...content, cli_work: withoutSteers }, false) ? withoutSteers.at(-1) : undefined;
+            let start = 0;
+            for (const [index, step] of work.entries()) {
+                if (step.kind !== "steer") continue;
+                const user = steerMessages.get(step.followup_id);
+                if (!user || user.turn_id !== turn) continue;
+                const steps = work.slice(start, index).filter((entry) => entry.kind !== "steer" && entry !== answer);
+                if (steps.length) {
+                    const blocks = beforeSteer.get(user.id) ?? [];
+                    blocks.push({ cli_work: steps, cli_activity: content.cli_activity, response_parts: content.response_parts, pending_work: true });
+                    beforeSteer.set(user.id, blocks);
+                }
+                start = index + 1;
+            }
+            const tail = work.slice(start).filter((entry) => entry.kind !== "steer");
+            if (answer && tail.at(-1) !== answer) tail.push(answer);
+            return { ...content, cli_work: tail };
+        }
         const parts = content.response_parts;
         if (!turn || !parts?.length || !content.response_steers?.length) return content;
         // 확정된 최종 답변은 언제 스트리밍을 시작했든 마지막 사용자 메시지 아래에 남긴다.
@@ -83,12 +104,16 @@ export function assistantTranscript(messages: readonly Message[], live?: LiveRes
             if (message.role === "note" && (type === "cli_activity" || type === "task_result")) continue;
             const parts = beforeSteer.get(message.id);
             if (showProgress && parts?.length) {
-                const { progress } = foldResponseEntries({}, parts);
-                if (progress.length) preceding.set(message.id, {
-                    start: number(message.turn_id, progress.length),
-                    content: { pending_work: true, response_parts: progress.map(({ text }) => text),
-                        response_part_times: progress.map(({ at }) => at ?? null) },
-                });
+                if (parts.some((part) => part.cli_work)) {
+                    preceding.set(message.id, { content: parts.at(-1)!, prior: parts.slice(0, -1), start: 1 });
+                } else {
+                    const { progress } = foldResponseEntries({}, parts);
+                    if (progress.length) preceding.set(message.id, {
+                        start: number(message.turn_id, progress.length),
+                        content: { pending_work: true, response_parts: progress.map(({ text }) => text),
+                            response_part_times: progress.map(({ at }) => at ?? null) },
+                    });
+                }
             }
             rows.push(message);
             continue;
@@ -101,7 +126,8 @@ export function assistantTranscript(messages: readonly Message[], live?: LiveRes
         const prior = liveHere ? saved : saved.slice(0, -1);
         const attachments = [...new Map(saved.flatMap((step) => (step.attachments ?? []).map((a) => [a.id, a] as const))).values()];
         const view = foldResponseEntries(content, prior);
-        const hasCliActivity = showCliActivity && [...prior, content].some((step) => step.cli_activity?.length);
+        const hasCliActivity = showCliActivity && [...prior, content].some((step) =>
+            step.cli_work?.length || step.cli_activity?.length || step.cli_file_changes?.length);
         if (!liveHere && !attachments.length && !view.answer.trim() && (!showProgress || !view.progress.length) && !hasCliActivity) continue;
         assistants.set(message.id, { latest: group.at(-1)!, content, prior, attachments, live: liveHere,
             progressStart: number(message.turn_id, view.progress.length) });

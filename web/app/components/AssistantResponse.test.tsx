@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AssistantResponse } from "./AssistantResponse";
+import { AssistantResponse, type ResponseContent } from "./AssistantResponse";
 
 const render = (text: string, live = true) =>
     renderToStaticMarkup(<AssistantResponse content={{ text }} live={live} />);
@@ -44,6 +44,43 @@ describe("스트리밍 답변 Markdown", () => {
         expect(completed).toContain("src/lib.rs");
         expect(completed).toContain("결과 미확인");
         expect(completed).toContain("이전 작업 1건");
+    });
+
+    it("상세 모드의 새 기록이 기존 진행 표시 옵션을 바꾸지 않는다", () => {
+        const legacy: ResponseContent = { response_parts: ["먼저 읽을게.", "파일을 바꿀게.", "끝났어."] };
+        const content: ResponseContent = {
+            ...legacy,
+            cli_activity: [
+                { kind: "tool", name: "Read", status: "completed", paths: ["src/lib.rs"] },
+                { kind: "tool", name: "Edit", status: "completed", paths: ["src/lib.rs"], edits: [{
+                    path: "src/lib.rs", added: 1, removed: 0, truncated: false,
+                    lines: [{ number: 12, text: "+const EDIT_PREVIEW: bool = true;" }],
+                }] },
+            ],
+            cli_work: [
+                { kind: "response_part", index: 0, phase: "commentary" },
+                { kind: "tool", index: 0 },
+                { kind: "thinking", done: true },
+                { kind: "text", text: "파일을 바꿀게.", phase: "commentary" },
+                { kind: "tool", index: 1 },
+                { kind: "response_part", index: 2, phase: "final_answer" },
+            ],
+            cli_file_changes: [{ id: "fixture-change", path: "src/lib.rs", op: "modified" }],
+        };
+        const view = (value: ResponseContent, showProgress: boolean, progressOpen: boolean, live: boolean) =>
+            renderToStaticMarkup(<AssistantResponse content={value} showProgress={showProgress} progressOpen={progressOpen} live={live} />);
+        for (const [showProgress, progressOpen] of [[true, true], [true, false], [false, false]] as const) {
+            for (const live of [false, true]) {
+                expect(view(content, showProgress, progressOpen, live)).toBe(view(legacy, showProgress, progressOpen, live));
+            }
+        }
+        const detailed = renderToStaticMarkup(<AssistantResponse content={content} showCliActivity progressOpen />);
+        expect(detailed.indexOf("먼저 읽을게.")).toBeLessThan(detailed.indexOf("파일 읽기"));
+        expect(detailed.indexOf("파일 읽기")).toBeLessThan(detailed.indexOf("생각함"));
+        expect(detailed.indexOf("생각함")).toBeLessThan(detailed.indexOf("파일을 바꿀게."));
+        expect(detailed).toContain("턴 종료 시 파일 변경");
+        expect(detailed).toContain("const EDIT_PREVIEW");
+        expect(detailed).toContain("끝났어.");
     });
 
     it("완료 전에도 제목·굵게·표·닫히지 않은 코드 블록을 렌더링한다", () => {

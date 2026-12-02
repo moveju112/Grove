@@ -1,10 +1,12 @@
 import { HintText } from "../../design/HintText";
+import { Stack } from "@astryxdesign/core/Stack";
 import { Text as GroveText } from "@astryxdesign/core/Text";
 import { Button as GroveButton } from "../../design/Button";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { api } from "../../api/client";
 import type { Turn } from "../../api/generated";
 import { deliveryTiming } from "../../state/deliveryTiming";
+import { isNarrow, subscribeNarrow } from "../../state/device";
 import { usePaneVisible } from "../../state/paneVisibility";
 import { useLive, useQuery } from "../../state/store";
 import { elapsedMs, formatDuration, startTimingTimer, type TimingSample } from "./model";
@@ -65,15 +67,18 @@ function EnabledTurnTiming({ sessionId, turn, messagesReady, showStatus = true, 
 export function TimingSummary({ sample, total, connected, deliveryMs = null, showStatus = true, compact = false }: {
     sample: Sample; total: number; connected: boolean; deliveryMs?: number | null; showStatus?: boolean; compact?: boolean;
 }) {
+    const narrow = useSyncExternalStore(subscribeNarrow, isNarrow, () => false);
     const status = showStatus ? STATUS[sample.status] ?? "" : "";
+    const summary = <>
+        {!compact && <Icon name="clock" size={14} />}
+        {sample.timing.running ? compact ? "" : "경과 " : "소요 시간 "}{formatDuration(total)}{status}
+        {sample.timing.running && !connected && " · 연결 끊김·마지막 확인 값"}
+    </>;
     return <GroveText as="div" display="block" type="supporting" color="secondary" data-testid="turn-timing" data-elapsed-ms={Math.round(total)} data-running={sample.timing.running}>
-        <DetailDialog label="요청 시간 상세" title="요청 시간" showExpand={false} appearance={compact ? "choice" : "disclosure"} trigger={<>
-            {!compact && <Icon name="clock" size={14} />}
-            {sample.timing.running ? compact ? "" : "경과 " : "소요 시간 "}{formatDuration(total)}{status}
-            {sample.timing.running && !connected && " · 연결 끊김·마지막 확인 값"}
-        </>}>
+        {narrow ? <Stack as="span" direction="horizontal" align="center" gap={1}>{summary}</Stack> :
+        <DetailDialog label="요청 시간 상세" title="요청 시간" showExpand={false} appearance={compact ? "choice" : "disclosure"} trigger={summary}>
             <TimingBreakdown sample={sample} total={total} connected={connected} deliveryMs={deliveryMs} />
-        </DetailDialog>
+        </DetailDialog>}
     </GroveText>;
 }
 

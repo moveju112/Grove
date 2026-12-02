@@ -255,6 +255,8 @@ export type AvailableModel = { id: string, name: string, reasoning_efforts?: Arr
 
 export type ContextUsage = { tokens: number | null, context_window: number | null, };
 
+export type CliWorkStep = { "kind": "text", text: string, phase?: string, } | { "kind": "response_part", index: number, phase?: string, } | { "kind": "thinking", done: boolean, summary?: string, } | { "kind": "tool", index: number, } | { "kind": "steer", followup_id: string, };
+
 export type ModelServiceTier = { id: string, name: string, description: string, };
 
 export type ModelCatalog = { profile_id: string, profile_revision: number, models: Array<AvailableModel>, fetched_at: string, };
@@ -282,7 +284,11 @@ evidence: { step: number; text: string; text_chars: number; truncated: boolean; 
  */
 queue?: { ahead: number; active: number; limit: number; reason?: "provider" | "account" }, };
 
-export type CliActivity = { kind: string, name: string, status: string | null, action?: string, program?: string, paths?: Array<string>, };
+export type CliActivity = { kind: string, name: string, status: string | null, action?: string, program?: string, paths?: Array<string>, operations?: Array<string>, exit_code?: number, duration_ms?: number, edits?: Array<CliEditPreview>, };
+
+export type CliEditLine = { number: number, text: string, };
+
+export type CliEditPreview = { path: string, added: number, removed: number, truncated: boolean, lines: Array<CliEditLine>, };
 
 export type ToolCallRow = { id: string, session_id: string, project_id: string, turn_id: string | null, provider_call_id: string | null, name: string, args: unknown, target: unknown, status: string, needs_approval: boolean, revision: number, result: unknown, expires_at: string | null, created_at: string, updated_at: string, decided_at: string | null, started_at: string | null, finished_at: string | null, reviewed_at: string | null, review: unknown,
 /**
@@ -303,6 +309,8 @@ op: string, before_sha: string | null, after_sha: string | null,
  * 내용을 보관해 diff·undo/redo가 가능한지
  */
 stored: boolean, undone_at: string | null, created_at: string, seq: number, };
+
+export type FileChangeRef = { id: string, path: string, op: string, };
 
 export type FileChangeGroup = { turn_id: string | null, applied: number, undone: number, has_cli_snapshot?: boolean, };
 

@@ -10,9 +10,9 @@
 //! - 취소·timeout: 새 process group으로 띄우고, future가 버려지면(취소) group 전체를 종료한다.
 //! - CLI의 인증은 CLI 자신이 처리한다. Grove는 CLI 자격증명 파일을 읽지 않는다.
 
-use super::{ChatMsg, ContextUsage, ModelOutput, ModelRequest, OnDelta, Profile, ProviderError, Usage};
+use super::{ChatMsg, CliWorkStep, ContextUsage, ModelOutput, ModelRequest, OnDelta, Profile, ProviderError, Usage};
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::process::Stdio;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
@@ -29,6 +29,7 @@ pub(crate) mod claude;
 pub(crate) mod claude_session;
 pub(crate) mod claude_usage;
 pub mod commands;
+pub mod edit_preview;
 
 pub async fn account_limits() -> Result<Value, &'static str> {
     account_limits::read(std::path::Path::new("codex")).await
@@ -270,6 +271,7 @@ fn managed_output(out: &mut ModelOutput, value: Value, req: &ModelRequest) -> Re
     let answer = value["answer"].as_str().ok_or_else(invalid)?;
     let arguments = value["arguments_json"].as_str().ok_or_else(invalid)?;
     out.response_parts.clear();
+    out.cli_work.clear();
     if tool.is_empty() {
         out.text = answer.to_owned();
         if !answer.is_empty() { out.response_parts.push(out.text.clone()); }
@@ -489,12 +491,14 @@ struct CliStream {
     output: ModelOutput,
     final_text: Option<String>,
     claude_partial: Option<ClaudePartial>,
+    claude_work_blocks: HashMap<String, BTreeMap<u64, usize>>,
     claude_context_input: Option<u64>,
     claude_completion: ClaudeCompletion,
     codex_messages: Vec<(String, String)>,
     codex_reasoning: Vec<(String, String)>,
     native_activity_indices: HashMap<String, usize>,
     claude_activity_limit: Option<u64>,
+    edit_previews: edit_preview::EditPreviews,
 }
 
 #[derive(Default)]
@@ -573,7 +577,8 @@ impl ClaudePartial {
 
 impl CliStream {
     fn new(req: &ModelRequest) -> Self {
-        Self { claude_activity_limit: req.cli.as_ref().and_then(|ctx| ctx.claude_activity_limit), ..Self::default() }
+        Self { claude_activity_limit: req.cli.as_ref().and_then(|ctx| ctx.claude_activity_limit),
+            edit_previews: edit_preview::EditPreviews::new(req.cli.as_ref()), ..Self::default() }
     }
 
     fn activity(&mut self, id: &str, item: Value) {
@@ -583,14 +588,62 @@ impl CliStream {
             self.output.activity[index] = item;
         } else {
             self.native_activity_indices.insert(id.into(), self.output.activity.len());
+            self.output.cli_work.push(CliWorkStep::Tool { index: self.output.activity.len() });
             self.output.activity.push(item);
         }
     }
 
+    fn claude_work_stream(&mut self, parent: &str, event: &Value) {
+        let event_type = event["type"].as_str();
+        if event_type == Some("message_start") {
+            self.claude_work_blocks.remove(parent);
+            return;
+        }
+        let block_index = event["index"].as_u64().unwrap_or(0);
+        if event_type == Some("content_block_stop") {
+            if let Some(&index) = self.claude_work_blocks.get(parent).and_then(|blocks| blocks.get(&block_index))
+                && let CliWorkStep::Thinking { done, .. } = &mut self.output.cli_work[index]
+            {
+                *done = true;
+            }
+            return;
+        }
+        let chunk = match event_type {
+            Some("content_block_start") => &event["content_block"],
+            Some("content_block_delta") => &event["delta"],
+            _ => return,
+        };
+        let text = chunk["text"].as_str();
+        let thinking = matches!(chunk["type"].as_str(), Some("thinking" | "thinking_delta" | "redacted_thinking"))
+            || chunk["thinking"].is_string();
+        if text.is_none() && !thinking { return; }
+        let blocks = self.claude_work_blocks.entry(parent.into()).or_default();
+        let index = *blocks.entry(block_index).or_insert_with(|| {
+            self.output.cli_work.push(if thinking { CliWorkStep::thinking(false) } else { CliWorkStep::text("") });
+            self.output.cli_work.len() - 1
+        });
+        if let (Some(chunk), CliWorkStep::Text { text, .. }) = (text, &mut self.output.cli_work[index]) {
+            text.push_str(chunk);
+        }
+    }
+
+    fn claude_work_snapshot(&mut self, parent: &str, step: CliWorkStep) {
+        // stream-json는 블록별 snapshot도 보낸다. 시작할 때 놓은 자리에 확정값을 반영한다.
+        let pending = self.claude_work_blocks.get_mut(parent).and_then(|blocks| {
+            let key = blocks.iter().find(|&(_, &index)|
+                std::mem::discriminant(&self.output.cli_work[index]) == std::mem::discriminant(&step)).map(|(key, _)| *key)?;
+            blocks.remove(&key)
+        });
+        if let Some(index) = pending { self.output.cli_work[index] = step; }
+        else { self.output.cli_work.push(step); }
+    }
+
     fn apply(&mut self, protocol: &str, event: &Value) -> Result<(), ProviderError> {
+        let parent = event["parent_tool_use_id"].as_str().unwrap_or("");
         if protocol == "claude_code" { self.claude_completion.observe(event); }
         if protocol == "claude_code" && event["type"] == "stream_event" {
             let e = &event["event"];
+            self.claude_work_stream(parent, e);
             if event["parent_tool_use_id"].is_null() {
                 if e["type"] == "message_start" {
                     self.claude_context_input = claude_context_input(&e["message"]["usage"]);
@@ -665,20 +718,33 @@ impl CliStream {
             if protocol == "claude_code" && event["type"] == "assistant"
                 && let Some(content) = snapshot["message"]["content"].as_array_mut()
             {
-                for c in content.iter().filter(|c| c["type"] == "tool_use") {
-                    if let Some(id) = c["id"].as_str() {
-                        self.activity(id, claude_tool_activity(c));
+                for c in content.iter() {
+                    match c["type"].as_str() {
+                        Some("tool_use") => {
+                            if let Some(id) = c["id"].as_str() { self.activity(id, claude_tool_activity(c)); }
+                        }
+                        Some("text") => self.claude_work_snapshot(parent, CliWorkStep::text(c["text"].as_str().unwrap_or(""))),
+                        Some("thinking" | "redacted_thinking") => self.claude_work_snapshot(parent, CliWorkStep::thinking(true)),
+                        _ => {}
                     }
                 }
                 content.retain(|c| c["type"] != "tool_use" || !c["id"].is_string());
             }
             if protocol == "claude_code" && event["type"] == "user" {
-                for c in event["message"]["content"].as_array().into_iter().flatten() {
-                    if c["type"] == "tool_result" && let Some(id) = c["tool_use_id"].as_str()
+                let results = event["message"]["content"].as_array().into_iter().flatten()
+                    .filter(|block| block["type"] == "tool_result");
+                let single_result = results.clone().take(2).count() == 1;
+                for c in results {
+                    if let Some(id) = c["tool_use_id"].as_str()
                         && let Some(&index) = self.native_activity_indices.get(id)
                     {
                         let mut item = self.output.activity[index].clone();
                         item["status"] = json!(if c["is_error"] == true { "failed" } else { "completed" });
+                        if single_result && item["status"] == "completed" && item["edits"].is_null()
+                            && let Some(preview) = self.edit_previews.claude(&item, &event["tool_use_result"])
+                        {
+                            item["edits"] = json!([preview]);
+                        }
                         self.activity(id, item);
                     }
                 }
@@ -688,6 +754,11 @@ impl CliStream {
         if protocol == "claude_code" && event["type"] == "result"
             && let Some(text) = &self.final_text
         {
+            let final_step = CliWorkStep::Text { text: text.clone(), phase: Some("final_answer".into()) };
+            match self.output.cli_work.last_mut() {
+                Some(step @ CliWorkStep::Text { .. }) => *step = final_step,
+                _ => self.output.cli_work.push(final_step),
+            }
             if let Some(last) = self.output.response_parts.last_mut() { *last = text.clone(); }
             else { self.output.response_parts.push(text.clone()); }
         }

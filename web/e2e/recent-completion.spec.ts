@@ -109,6 +109,8 @@ test("390px: 실행 중은 행 아래 진행 줄로 표시하고 보이지 않�
     }
     await expect(row).not.toHaveAttribute("data-recent-state", "running");
     await expect(row).toHaveCSS("background-color", idleBackground);
+    await expect(button).toBeVisible();
+    await expect(row).not.toContainText("취소됨");
 });
 
 test("390px: 스크롤되는 최근 목록에서 완료는 초록 배경을 쓰고 확인하면 기본색으로 돌아간다", async ({ page }, info) => {

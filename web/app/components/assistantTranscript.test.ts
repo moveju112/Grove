@@ -100,4 +100,20 @@ describe("한 요청의 어시스턴트 화면", () => {
         expect(saved.preceding.size).toBe(0);
         expect(saved.assistants.get("m3")?.content.response_parts).toEqual(["진행", "답변"]);
     });
+
+    it("상세 작업은 도구까지 합치기 경계로 나누며 확정 답변을 마지막에 둔다", () => {
+        const front = [messages[0]!, steer(2, "merge")];
+        const work = [
+            { kind: "thinking", done: true },
+            { kind: "tool", index: 0 },
+            { kind: "text", phase: "final_answer", text: "끝났어." },
+            { kind: "steer", followup_id: "merge" },
+        ] as const;
+        const content = { response_parts: ["끝났어."], cli_work: [...work], cli_activity: [{ kind: "tool", name: "Read", status: "completed" }] };
+        const messagesWithReply = [...front, message(3, "assistant", content)];
+        const detailed = assistantTranscript(messagesWithReply, undefined, true, true);
+        expect(detailed.preceding.get("m2")?.content).toMatchObject({ cli_work: work.slice(0, 2), cli_activity: content.cli_activity });
+        expect(detailed.assistants.get("m3")?.content.cli_work).toEqual([work[2]]);
+        expect(assistantTranscript(messagesWithReply).preceding.size).toBe(0);
+    });
 });

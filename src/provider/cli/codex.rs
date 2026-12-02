@@ -4,7 +4,7 @@ use super::{
     MAX_ACTIVITY, ChatMsg, ContextUsage, ModelOutput, ModelRequest, OnDelta, Profile, ProviderError, Usage,
     display_program, summarize,
 };
-use crate::provider::MessageGeneration;
+use crate::provider::{CliWorkStep, MessageGeneration};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -91,9 +91,12 @@ struct State {
     cwd: PathBuf,
     turn: Option<String>,
     messages: Vec<(String, String)>,
+    work_text: HashMap<String, usize>,
+    work_thinking: HashMap<String, usize>,
     message_timings: HashMap<String, MessageTiming>,
     reasoning: Vec<(String, Vec<String>)>,
     activity: Vec<(String, Value)>,
+    edit_previews: super::edit_preview::EditPreviews,
     viewed_images: std::collections::HashSet<String>,
     completed: bool,
     questions: Option<super::codex_question::Handle>,
@@ -176,6 +179,7 @@ fn image_path(raw: &str) -> Option<PathBuf> {
 impl State {
     fn preview_unavailable(&mut self, id: &str) {
         self.output.generated_images.retain(|image| image.id != id);
+        self.output.cli_work.push(CliWorkStep::Tool { index: self.activity.len() });
         self.activity.push((format!("{id}/preview"), json!({
             "kind":"image_view", "name":"이미지 미리보기 첨부", "status":"failed",
             "input":"조회한 이미지의 미리보기 사본을 보관하지 못했습니다",
@@ -274,7 +278,7 @@ impl State {
         Ok(())
     }
 
-    fn item(&mut self, item: &Value) -> Result<(), ProviderError> {
+    fn item(&mut self, item: &Value, finished: bool) -> Result<(), ProviderError> {
         let id = item["id"].as_str().ok_or_else(invalid)?;
         self.tool_images(item, id)?;
         match item["type"].as_str().unwrap_or("") {
@@ -318,9 +322,16 @@ impl State {
                     self.image(id.into(), super::super::GeneratedImageSource::File { root, path })?;
                 }
             }
-            "agentMessage" if self.async_messages.contains(id) => self.messages.retain(|(key, _)| key != id),
+            "agentMessage" if self.async_messages.contains(id) => {
+                self.messages.retain(|(key, _)| key != id);
+                if let Some(&index) = self.work_text.get(id) {
+                    self.output.cli_work[index] = CliWorkStep::text("");
+                }
+            }
             "agentMessage" => {
-                *text_slot(&mut self.messages, id) = item["text"].as_str().unwrap_or("").into()
+                let text = item["text"].as_str().unwrap_or("");
+                *text_slot(&mut self.messages, id) = text.into();
+                self.work_message(id, text, item["phase"].as_str(), true);
             }
             "reasoning" => {
                 let summary = item["summary"]
@@ -331,6 +342,7 @@ impl State {
                     .map(String::from)
                     .collect();
                 self.reasoning_slot(id).clone_from(&summary);
+                self.work_reasoning(id, false);
             }
             kind => {
                 let status = match item["status"].as_str().unwrap_or("") {
@@ -342,6 +354,14 @@ impl State {
                         let actions: Vec<_> = item["commandActions"].as_array().into_iter().flatten().collect();
                         let action = actions.first().and_then(|first| first["type"].as_str())
                             .filter(|kind| matches!(*kind, "read" | "search" | "listFiles") && actions.iter().all(|a| a["type"] == *kind));
+                        let mut operations = Vec::new();
+                        for action in &actions {
+                            let operation = match action["type"].as_str() {
+                                Some(kind @ ("read" | "search" | "listFiles")) => kind,
+                                _ => "shell",
+                            };
+                            if !operations.contains(&operation) { operations.push(operation); }
+                        }
                         let paths: Vec<_> = actions.iter().filter(|a| matches!(a["type"].as_str(), Some("read" | "search" | "listFiles")))
                             .filter_map(|a| a["path"].as_str()).take(8).collect();
                         let program = match actions.as_slice() {
@@ -350,13 +370,29 @@ impl State {
                             _ => None,
                         };
                         json!({"kind":"command","name":"shell","input":item["command"],
-                            "status":status,"exit_code":item["exitCode"],"action":action,"paths":paths,"cwd":item["cwd"],"program":program})
+                            "status":status,"exit_code":item["exitCode"],"duration_ms":item["durationMs"],
+                            "action":action,"operations":operations,"paths":paths,"cwd":item["cwd"],"program":program})
                     }
                     "fileChange" => {
-                        let paths: Vec<_> = item["changes"].as_array().into_iter().flatten()
+                        let changes = item["changes"].as_array().map_or(&[][..], Vec::as_slice);
+                        let paths: Vec<_> = changes.iter()
                             .filter_map(|change| change["path"].as_str()).take(8).collect();
-                        json!({"kind":"file_change","name":"file_change","input":summarize(&item["changes"]),
-                            "status":status,"paths":paths})
+                        let action = changes.first().and_then(|first| first["kind"]["type"].as_str())
+                            .filter(|kind| matches!(*kind, "add" | "update" | "delete") && changes.iter().all(|change| change["kind"]["type"] == *kind));
+                        let mut value = json!({"kind":"file_change","name":"file_change","input":summarize(&item["changes"]),
+                            "status":status,"paths":paths,"action":action});
+                        if finished && status == "completed" {
+                            let previous = self.activity.iter().find(|(key, _)| key == id).map(|(_, value)| value);
+                            let edits = previous.and_then(|value| value.get("edits")).cloned().unwrap_or_else(|| {
+                                let origins = previous.and_then(|value| value["edit_origins"].as_array()).map_or(&[][..], Vec::as_slice);
+                                json!(self.edit_previews.codex(changes, origins))
+                            });
+                            if edits.as_array().is_some_and(|edits| !edits.is_empty()) { value["edits"] = edits; }
+                        } else if !finished {
+                            let origins = self.edit_previews.codex_origins(changes);
+                            if !origins.is_empty() { value["edit_origins"] = json!(origins); }
+                        }
+                        value
                     }
                     "mcpToolCall" | "dynamicToolCall" => json!({"kind":"mcp_tool_call","name":item["tool"],
                         "input":summarize(&item["arguments"]),"status":status}),
@@ -371,16 +407,50 @@ impl State {
                         value["paths"] = previous["paths"].clone();
                         value["cwd"] = previous["cwd"].clone();
                     }
-                    for key in ["action", "program"] {
+                    if value["operations"].as_array().is_some_and(Vec::is_empty) && previous["operations"].is_array() {
+                        value["operations"] = previous["operations"].clone();
+                    }
+                    for key in ["action", "program", "exit_code", "duration_ms"] {
                         if value[key].is_null() && !previous[key].is_null() { value[key] = previous[key].clone(); }
                     }
                     *previous = value;
                 } else {
+                    self.output.cli_work.push(CliWorkStep::Tool { index: self.activity.len() });
                     self.activity.push((id.into(), value));
                 }
             }
         }
         Ok(())
+    }
+
+    fn work_message(&mut self, id: &str, delta: &str, phase: Option<&str>, snapshot: bool) {
+        let index = *self.work_text.entry(id.into()).or_insert_with(|| {
+            self.output.cli_work.push(CliWorkStep::text(""));
+            self.output.cli_work.len() - 1
+        });
+        if let CliWorkStep::Text { text, phase: known } = &mut self.output.cli_work[index] {
+            if snapshot { text.clear(); }
+            text.push_str(delta);
+            if let Some(phase @ ("commentary" | "partial_answer" | "final_answer")) = phase {
+                *known = Some(phase.into());
+            }
+        }
+    }
+
+    fn work_reasoning(&mut self, id: &str, done: bool) {
+        const SUMMARY_LIMIT: usize = 1_000;
+        let index = *self.work_thinking.entry(id.into()).or_insert_with(|| {
+            self.output.cli_work.push(CliWorkStep::thinking(false));
+            self.output.cli_work.len() - 1
+        });
+        // Codex가 표시용으로 따로 전송한 summary만 사용한다. content/textDelta는 읽지 않는다.
+        let readable = self.reasoning.iter().find(|(key, _)| key == id)
+            .map(|(_, parts)| parts.join("\n\n").chars().take(SUMMARY_LIMIT).collect::<String>())
+            .filter(|text| !text.trim().is_empty());
+        if let CliWorkStep::Thinking { done: finished, summary } = &mut self.output.cli_work[index] {
+            *finished |= done;
+            if readable.is_some() { *summary = readable; }
+        }
     }
 
     fn reasoning_slot(&mut self, id: &str) -> &mut Vec<String> {
@@ -449,6 +519,7 @@ impl State {
                 let delta = p["delta"].as_str().ok_or_else(invalid)?;
                 if !self.async_messages.contains(id) {
                     text_slot(&mut self.messages, id).push_str(delta);
+                    self.work_message(id, delta, None, false);
                 }
             }
             "item/reasoning/summaryTextDelta" => {
@@ -461,13 +532,23 @@ impl State {
                 let parts = self.reasoning_slot(id);
                 parts.resize_with(parts.len().max(index as usize + 1), String::new);
                 parts[index as usize].push_str(delta);
+                self.work_reasoning(id, false);
+            }
+            "item/reasoning/summaryPartAdded" => {
+                let Some(id) = p["itemId"].as_str() else { return Ok(false); };
+                self.work_reasoning(id, false);
             }
             // 원시 reasoning text가 아니라 CLI가 공개한 요약만 표시한다.
             // imageView에는 status가 없으므로 완료 알림에서만 파일을 첨부한다.
             "item/started" if p["item"]["type"] == "imageView" => return Ok(false),
             "item/started" | "item/completed" => {
                 let item = &p["item"];
-                self.item(item)?;
+                self.item(item, method == "item/completed")?;
+                if method == "item/completed" && item["type"] == "reasoning"
+                    && let Some(id) = item["id"].as_str()
+                {
+                    self.work_reasoning(id, true);
+                }
                 if item["type"] == "agentMessage" {
                     let id = item["id"].as_str().ok_or_else(invalid)?;
                     if method == "item/started" && let Some(started_at_ms) = p["startedAtMs"].as_u64() {
@@ -519,7 +600,10 @@ impl State {
                     }
                 }
                 for item in p["turn"]["items"].as_array().into_iter().flatten() {
-                    self.item(item)?;
+                    self.item(item, true)?;
+                }
+                for &index in self.work_thinking.values() {
+                    if let CliWorkStep::Thinking { done, .. } = &mut self.output.cli_work[index] { *done = true; }
                 }
                 self.output.finish_reason = "stop".into();
                 self.completed = true;
@@ -850,6 +934,7 @@ pub(super) async fn run_turn<W: AsyncWrite + Unpin, R: AsyncRead + Unpin>(
     };
     let mut state = State {
         cwd: req.cli.as_ref().expect("Codex 대화 문맥").cwd.clone(),
+        edit_previews: super::edit_preview::EditPreviews::new(req.cli.as_ref()),
         questions: req.cli.as_ref().and_then(|context| context.codex_questions.clone()),
         usage_baseline,
         ..State::default()
@@ -1006,7 +1091,7 @@ pub(super) async fn run_turn<W: AsyncWrite + Unpin, R: AsyncRead + Unpin>(
                 .map_err(|e| ProviderError::new(e.code, e.message))?;
             if let Some(boundary) = boundary {
                 retained_images.push(images);
-                state.output.response_steers.push(boundary);
+                state.output.record_steer(boundary);
                 on_delta(&state.output);
             }
             continue;

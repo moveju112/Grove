@@ -53,7 +53,7 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { CHAT_COLUMN_WIDTH, chatLayout } from "./chat-layout.stylex";
 import { LoadingBar } from "./LoadingScreen";
 import { QuestionCard } from "./QuestionCard";
-import { AssistantResponse, splitResponse, type ResponseContent } from "./AssistantResponse";
+import { AssistantResponse, cliWorkAnswer, splitResponse, type ResponseContent } from "./AssistantResponse";
 import { assistantTranscript, type AssistantRow } from "./assistantTranscript";
 
 const GoalsPanel = lazy(() => import("./GoalsPanel").then(({ GoalsPanel }) => ({ default: GoalsPanel })));
@@ -591,7 +591,8 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                         <Stack gap={0} key={m.id} xstyle={highlight === m.seq && chatLayout.focusHit} data-seq={m.seq} data-highlighted={highlight === m.seq}>
                             {preceding && <ChatMessage sender="assistant" density="compact" data-testid="pre-steer-progress"
                                 name={<AssistantIdentity name="어시스턴트" />}>
-                                <AssistantResponse content={preceding.content} progressStart={preceding.start}
+                                <AssistantResponse content={preceding.content} prior={preceding.prior} progressStart={preceding.start}
+                                    showCliActivity={showCliActivity}
                                     progressOpen={progressOpen(m.turn_id)} progressActive={isActiveTurn(m.turn_id)} />
                             </ChatMessage>}
                             {m.role === "assistant"
@@ -620,7 +621,8 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                 {transcript.liveTail && (
                     <ChatMessage sender="assistant" density="compact" data-testid="partial"
                         name={<AssistantIdentity name="어시스턴트"
-                            detail={transcript.liveTail.content.text?.trim() ? "응답 중…" : "작업 중…"} />}>
+                            detail={((showCliActivity ? cliWorkAnswer(transcript.liveTail.content, true) : undefined)
+                                ?? transcript.liveTail.content.text)?.trim() ? "응답 중…" : "작업 중…"} />}>
                         <AssistantResponse content={transcript.liveTail.content} progressStart={transcript.liveTail.start} live
                             showProgress={showProgress} showCliActivity={showCliActivity} />
                     </ChatMessage>
@@ -811,7 +813,7 @@ function AssistantTurn({ row, showProgress, showCliActivity, progressOpen, progr
 }) {
     const { latest, content, prior, attachments, live } = row;
     const meta = latest.content as { model?: string };
-    const { answer } = splitResponse(content);
+    const answer = (showCliActivity ? cliWorkAnswer(content, live) : undefined) ?? splitResponse(content).answer;
     const detail = live ? (answer.trim() ? "응답 중…" : "작업 중…")
         : `모델${meta.model ? " · " + meta.model : ""}${content.pending_work ? " · 중간 응답" : ""}`;
     return <ChatMessage sender="assistant" density="compact" data-testid={live ? "partial" : "msg-assistant"}

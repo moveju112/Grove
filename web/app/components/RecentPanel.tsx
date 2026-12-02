@@ -45,7 +45,6 @@ const STATUS: Record<string, string> = {
     project_unavailable: "프로젝트 없음",
     failed: "오류",
     interrupted: "중단됨",
-    cancelled: "취소됨",
 };
 
 const NO_SPLITS: readonly RecentSplitGroup[] = [];

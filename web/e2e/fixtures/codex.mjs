@@ -83,10 +83,13 @@ const responseReasoning = () => "링크 대상을 확인한다.\n" + "추론 내
 const responseProgress = "심볼릭 링크인지, 실제로 어느 파일을 가리키는지 확인할게.";
 const responseAnswer = "맞아. 확인 결과 심볼릭 링크야.";
 const activityPath = "src/components/project-session-workspace-editor.tsx";
+const beforeRead = "먼저 README에서 검증 방법을 확인할게.";
+const beforeEdit = "검증 명령을 확인했어. 편집기 설정을 수정할게.";
+const activityLines = () => [" // Project editor", '-export const editor = "legacy";',
+    `+export const editor = ${JSON.stringify(provider)};`, " export const enabled = true;"];
 async function finishActivityFixture() {
     await pauseResponse("activity-release", "activity-ready");
-    await mkdir(join(process.cwd(), "src/components"), { recursive: true });
-    await writeFile(join(process.cwd(), activityPath), `export const editor = ${JSON.stringify(provider)};\n`);
+    await writeFile(join(process.cwd(), activityPath), `// Project editor\nexport const editor = ${JSON.stringify(provider)};\nexport const enabled = true;\n`);
 }
 function scheduleAnswer(input) {
     if (!input.includes("fixture-schedule-")) return undefined;
@@ -135,11 +138,32 @@ async function claudeAnswer(input) {
         const tools = [
             { type: "tool_use", id: "read", name: "Read", input: { file_path: join(process.cwd(), "README.md") } },
             { type: "tool_use", id: "check", name: "Bash", input: { command: "cargo fixture raw command" } },
-            { type: "tool_use", id: "edit", name: "Write", input: { file_path: join(process.cwd(), activityPath), content: "raw patch ".repeat(80) } },
+            { type: "tool_use", id: "edit", name: "Edit", input: { file_path: join(process.cwd(), activityPath), new_string: "raw patch ".repeat(80) } },
         ];
-        emit({ type: "assistant", message: { content: tools } });
+        const stream = (event) => emit({ type: "stream_event", event });
+        const assistant = (...content) => emit({ type: "assistant", message: { content } });
+        const result = (id, details, is_error = false) => emit({ type: "user", tool_use_result: details,
+            message: { content: [{ type: "tool_result", tool_use_id: id, content: "fixture raw output", is_error }] } });
+        const think = { type: "thinking", thinking: "fixture internal thinking" };
+        stream({ type: "message_start" });
+        stream({ type: "content_block_start", index: 0, content_block: { type: "thinking", thinking: "" } });
+        await pauseResponse("activity-think-release", "activity-think-ready");
+        stream({ type: "content_block_stop", index: 0 });
+        assistant(think);
+        stream({ type: "content_block_start", index: 1, content_block: { type: "text", text: "" } });
+        stream({ type: "content_block_delta", index: 1, delta: { type: "text_delta", text: beforeRead } });
+        assistant({ type: "text", text: beforeRead }, tools[0]);
+        result(tools[0].id);
+        assistant(tools[1]);
+        result(tools[1].id);
+        assistant(think, { type: "text", text: beforeEdit }, tools[2]);
         await finishActivityFixture();
-        emit({ type: "user", message: { content: tools.map(({ id }) => ({ type: "tool_result", tool_use_id: id, content: "fixture raw output" })) } });
+        const patch = { filePath: join(process.cwd(), activityPath), originalFile: "raw patch",
+            structuredPatch: [{ oldStart: 1, newStart: 1, oldLines: 3, newLines: 3, lines: activityLines() }] };
+        result(tools[2].id, patch);
+        assistant({ ...tools[2], id: "failed-edit" });
+        result("failed-edit", patch, true);
+        await pauseResponse("activity-answer-release", "activity-answer-ready");
     }
     emit({ type: "assistant", message: { content: [{ type: "text", text: answer }], ...(context ? { usage } : {}) } });
     emit({ type: "result", subtype: "success", session_id: id, result: answer,
@@ -275,12 +299,32 @@ if (args[0] === "app-server" || args.includes("--input-format")) {
                     { id: "read", type: "commandExecution", cwd: process.cwd(), command: "fixture raw command",
                         commandActions: [{ type: "read", command: "fixture raw command", name: "README.md", path: "README.md" }] },
                     { id: "check", type: "commandExecution", command: "cargo fixture raw command" },
-                    { id: "edit", type: "fileChange", changes: [{ path: activityPath, kind: { type: "add" }, diff: "raw patch ".repeat(80) }] },
+                    { id: "edit", type: "fileChange", changes: [{ path: activityPath, kind: { type: "update" }, diff: "raw patch ".repeat(80) }] },
                 ];
-                for (const item of tools) emit({ method: "item/started", params: { threadId, turnId, item: { ...item, status: "inProgress" } } });
+                const sendItem = (stage, item) => emit({ method: `item/${stage}`, params: { threadId, turnId, item } });
+                const note = (id, text) => sendItem("completed", { id, type: "agentMessage", text, phase: "commentary" });
+                const think = (id) => ({ id, type: "reasoning", summary: [], content: ["fixture internal thinking"] });
+                sendItem("started", think("think-read"));
+                await pauseResponse("activity-think-release", "activity-think-ready");
+                sendItem("completed", think("think-read"));
+                note("read-plan", beforeRead);
+                for (const item of tools.slice(0, 2)) {
+                    sendItem("started", { ...item, status: "inProgress" });
+                    sendItem("completed", { ...item, status: "completed", exitCode: 0, durationMs: 125, aggregatedOutput: "fixture raw output" });
+                }
+                const editSummary = "검증은 cargo로 실행할 수 있어.";
+                sendItem("started", think("think-edit"));
+                emit({ method: "item/reasoning/summaryTextDelta", params: { threadId, turnId, itemId: "think-edit", summaryIndex: 0, delta: editSummary } });
+                sendItem("completed", { ...think("think-edit"), summary: [editSummary] });
+                note("edit-plan", beforeEdit);
+                sendItem("started", { ...tools[2], status: "inProgress" });
                 await finishActivityFixture();
-                for (const { id, type } of tools) emit({ method: "item/completed", params: { threadId, turnId, item: { id, type, status: "completed" } } });
-                emit({ method: "item/completed", params: { threadId, turnId, item: { id: "answer", type: "agentMessage", text: answer } } });
+                const edit = { ...tools[2], changes: [{ path: activityPath, kind: { type: "update" },
+                    diff: `@@ -1,3 +1,3 @@\n${activityLines().join("\n")}\n` }] };
+                sendItem("completed", { ...edit, status: "completed" });
+                sendItem("completed", { ...edit, id: "failed-edit", status: "failed" });
+                await pauseResponse("activity-answer-release", "activity-answer-ready");
+                sendItem("completed", { id: "answer", type: "agentMessage", text: answer, phase: "final_answer" });
                 emit({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed", items: [] } } });
                 continue;
             }

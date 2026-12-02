@@ -142,6 +142,43 @@ pub struct ContextUsage {
     pub context_window: Option<u64>,
 }
 
+/// 표시용 CLI 이벤트 순서. 추론 원문과 도구 입력·출력은 담지 않는다.
+#[derive(Debug, Clone, PartialEq, Serialize, ts_rs::TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum CliWorkStep {
+    Text {
+        text: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        phase: Option<String>,
+    },
+    /// 전송과 저장에서 응답 본문 문자열을 다시 복사하지 않는다.
+    ResponsePart {
+        index: usize,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        phase: Option<String>,
+    },
+    Thinking {
+        done: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        summary: Option<String>,
+    },
+    Tool { index: usize },
+    Steer { followup_id: String },
+}
+
+impl CliWorkStep {
+    fn text(text: impl Into<String>) -> Self {
+        Self::Text { text: text.into(), phase: None }
+    }
+
+    fn thinking(done: bool) -> Self {
+        Self::Thinking { done, summary: None }
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct ModelOutput {
     pub text: String,
@@ -160,9 +197,17 @@ pub struct ModelOutput {
     pub native_session: Option<String>,
     /// CLI 백엔드가 자기 안에서 실행한 도구 활동(표시 전용, Grove가 다시 실행하지 않음)
     pub activity: Vec<Value>,
+    pub(crate) cli_work: Vec<CliWorkStep>,
     pub native: Option<NativeContent>,
     /// 표시할 생성 이미지. 원문·호스트 경로는 첨부로 가져온 뒤 HTTP 응답에서 제외한다.
     pub generated_images: Vec<GeneratedImage>,
+}
+
+impl ModelOutput {
+    pub(crate) fn record_steer(&mut self, boundary: (String, usize)) {
+        self.cli_work.push(CliWorkStep::Steer { followup_id: boundary.0.clone() });
+        self.response_steers.push(boundary);
+    }
 }
 
 #[derive(Clone)]

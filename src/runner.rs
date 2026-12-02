@@ -12,6 +12,7 @@ use crate::error::{ApiError, ApiResult};
 use crate::events;
 use crate::idem;
 use crate::provider::{self, ChatMsg, ModelRequest, ToolDef};
+use crate::provider::cli::edit_preview::project_path as cli_project_path;
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -963,6 +964,7 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
                         "reasoning_chars": o.reasoning.chars().count(), "reasoning": reasoning_stored(&o.reasoning),
                         "tool_calls": o.tool_calls.iter().map(|c| c.name.clone()).collect::<Vec<_>>() });
             add_cli_activity(&mut snapshot, &o.activity, activity_root.as_deref());
+            add_cli_work(&mut snapshot, &o.cli_work);
             partials.stage(&sid, snapshot);
             unpublished.store(true, std::sync::atomic::Ordering::Release);
         };
@@ -1065,25 +1067,29 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
         let changed = !file_changes.is_empty();
         let (tid_timing, epoch_timing) = (turn_id.to_string(), app.epoch.clone());
         let (file_session, file_protocol) = (input.session_id.clone(), input.profile.protocol.clone());
-        if let Err(e) = app.db.call(move |c| {
+        let change_refs = match app.db.call(move |c| {
             let tx = c.transaction()?;
             let updated = tx.execute(
                 "UPDATE turns SET provider_ms=provider_ms+?3, provider_started_at=NULL WHERE id=?1 AND owner_epoch=?2 AND status='running'",
                 params![tid_timing, epoch_timing, provider_ms],
             )?;
-            if updated > 0 && !file_changes.is_empty() {
+            let refs = if updated > 0 && !file_changes.is_empty() {
                 let now = crate::util::fmt_time(time::OffsetDateTime::now_utc());
-                crate::changes::insert(&tx, &now, &file_session, Some(&tid_timing), None, &file_protocol, &file_changes)?;
+                let refs = crate::changes::insert(&tx, &now, &file_session, Some(&tid_timing), None, &file_protocol, &file_changes)?;
                 let project = project_of(&tx, &file_session)?;
                 events::append(&tx, &now, "file.changed", Some(&project), Some(&file_session), &json!({}))?;
-            }
+                refs
+            } else { Vec::new() };
             tx.commit()?;
-            Ok(())
+            Ok(refs)
         }).await {
-            discard_native();
-            fail(app, turn_id, json!({"code":e.code,"message":e.message})).await;
-            return session_for_partial;
-        }
+            Ok(refs) => refs,
+            Err(e) => {
+                discard_native();
+                fail(app, turn_id, json!({"code":e.code,"message":e.message})).await;
+                return session_for_partial;
+            }
+        };
         drop(file_guard);
         if changed { app.notify_events().await; }
         let out = match result {
@@ -1213,6 +1219,11 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
                 if completion_pending { content["pending_work"] = pending_work.clone(); }
                 // CLI 내부 활동은 화면에 표시만 한다.
                 add_cli_activity(&mut content, &out.activity, activity_root.as_deref());
+                add_cli_work(&mut content, &out.cli_work);
+                if let Some(root) = activity_root.as_deref() {
+                    let refs: Vec<_> = change_refs.into_iter().filter(|change| cli_project_path(root, root, &change.path).is_some()).collect();
+                    if !refs.is_empty() { content["cli_file_changes"] = json!(refs); }
+                }
                 let model_input = out.native.map(|native| json!({
                     "text": content["text"], "tool_calls": content["tool_calls"], "native": native,
                 }));
@@ -1392,7 +1403,7 @@ fn cli_activity(activity: &[Value]) -> Vec<Value> {
     })).collect()
 }
 
-/// 대화에 전달하는 CLI 활동. 명령 원문, 도구 인자, 출력, 패치는 포함하지 않는다.
+/// 대화에 전달하는 CLI 활동. 편집 미리보기는 완료된 프로젝트 파일 편집에서만 만든다.
 #[derive(Serialize, ts_rs::TS)]
 pub struct CliActivity {
     kind: String,
@@ -1407,6 +1418,18 @@ pub struct CliActivity {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     paths: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    operations: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    exit_code: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    duration_ms: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "Array<CliEditPreview>")]
+    edits: Option<Value>,
 }
 
 fn add_cli_activity(content: &mut Value, activity: &[Value], root: Option<&std::path::Path>) {
@@ -1421,6 +1444,9 @@ fn add_cli_activity(content: &mut Value, activity: &[Value], root: Option<&std::
             item["paths"].as_array().into_iter().flatten().take(8).filter_map(Value::as_str)
                 .filter_map(|path| cli_project_path(root, cwd, path)).collect()
         });
+        let operations: Vec<_> = item["operations"].as_array().into_iter().flatten().filter_map(Value::as_str)
+            .filter(|operation| matches!(*operation, "read" | "search" | "listFiles" | "shell"))
+            .take(4).map(str::to_owned).collect();
         CliActivity {
             kind: label("kind").unwrap_or_else(|| "tool".into()),
             name: label("name").unwrap_or_else(|| "tool".into()),
@@ -1428,27 +1454,39 @@ fn add_cli_activity(content: &mut Value, activity: &[Value], root: Option<&std::
             action: label("action"),
             program: label("program"),
             paths: (!paths.is_empty()).then_some(paths),
+            operations: (!operations.is_empty()).then_some(operations),
+            exit_code: item["exit_code"].as_i64().and_then(|n| n.try_into().ok()),
+            duration_ms: item["duration_ms"].as_u64().and_then(|n| n.try_into().ok()),
+            edits: (root.is_some() && item["status"] == "completed")
+                .then(|| item.get("edits").cloned()).flatten(),
         }
     }).collect();
     content["cli_activity"] = json!(entries);
     if start != 0 { content["cli_activity_omitted"] = json!(start); }
 }
 
-fn cli_project_path(root: &std::path::Path, cwd: &std::path::Path, path: &str) -> Option<String> {
-    use std::path::{Component, Path};
-    if path.is_empty() || path.len() > 512 || path.chars().any(char::is_control) { return None; }
-    let absolute = cwd.join(Path::new(path));
-    let relative = absolute.strip_prefix(root).ok()?;
-    if relative.components().any(|component| match component {
-        Component::Normal(name) => {
-            let name = name.to_string_lossy();
-            name == ".env" || name.starts_with(".env.") || matches!(&*name, ".ssh" | ".git" | ".codex" | ".claude" | ".aws")
+fn add_cli_work(content: &mut Value, work: &[provider::CliWorkStep]) {
+    use provider::CliWorkStep;
+    if work.is_empty() { return; }
+    let offset = content["cli_activity_omitted"].as_u64().unwrap_or(0) as usize;
+    let count = content["cli_activity"].as_array().map_or(0, Vec::len);
+    let parts: std::collections::HashMap<_, _> = content["response_parts"].as_array().into_iter().flatten().enumerate()
+        .filter_map(|(index, part)| Some((part.as_str()?, index))).collect();
+    let steps: Vec<_> = work.iter().enumerate().filter_map(|(position, step)| match step {
+        CliWorkStep::Tool { index } => {
+            let index = index.checked_sub(offset).filter(|index| *index < count)?;
+            Some(json!(CliWorkStep::Tool { index }))
         }
-        Component::CurDir => false,
-        _ => true,
-    }) { return None; }
-    let path = relative.to_str()?.replace(std::path::MAIN_SEPARATOR, "/");
-    Some(if path.is_empty() { ".".into() } else { path })
+        CliWorkStep::Text { text, .. } if text.trim().is_empty() => None,
+        CliWorkStep::Text { text, phase } => {
+            let index = if position + 1 == work.len() && phase.as_deref() == Some("final_answer") {
+                content["response_parts"].as_array().and_then(|parts| parts.len().checked_sub(1))
+            } else { parts.get(text.as_str()).copied() };
+            Some(index.map_or_else(|| json!(step), |index| json!(CliWorkStep::ResponsePart { index, phase: phase.clone() })))
+        }
+        _ => Some(json!(step)),
+    }).collect();
+    if !steps.is_empty() { content["cli_work"] = json!(steps); }
 }
 
 /// 확정 전 응답의 중단 증거(REC). 숨은 추론 원문은 넣지 않고 글자 수만 남긴다.
@@ -2509,5 +2547,17 @@ mod reasoning_tests {
         add_cli_activity(&mut content, &vec![json!({"kind":"tool","name":"Read"}); 513], Some(&root));
         assert_eq!(content["cli_activity"].as_array().unwrap().len(), 512);
         assert_eq!(content["cli_activity_omitted"], 1);
+        content["response_parts"] = json!(["설명"]);
+        add_cli_work(&mut content, &[
+            provider::CliWorkStep::Tool { index: 0 },
+            provider::CliWorkStep::Thinking { done: true, summary: None },
+            provider::CliWorkStep::Text { text: "설명".into(), phase: None },
+            provider::CliWorkStep::Tool { index: 1 },
+            provider::CliWorkStep::Tool { index: 512 },
+        ]);
+        assert_eq!(content["cli_work"], json!([
+            {"kind":"thinking","done":true}, {"kind":"response_part","index":0},
+            {"kind":"tool","index":0}, {"kind":"tool","index":511},
+        ]));
     }
 }

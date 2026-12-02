@@ -58,7 +58,7 @@ for (const theme of ["light", "dark"] as const) {
     });
 }
 
-test("메시지 시각은 말풍선 밖에 표시하고 응답 시간의 세부 수치는 열어서 확인한다", async ({ page }, info) => {
+test("메시지 시각은 말풍선 밖에 표시하고 모바일 소요 시간을 눌러도 상세 창을 열지 않는다", async ({ page }, info) => {
     const { view, session, profile, title } = await conversation(page);
     const message = await apiCall<Message>("POST", `/sessions/${session.id}/messages`, { text: "짧은 사용자 메시지" });
     const row = view.locator("[data-seq]").filter({ has: page.getByTestId("msg-user").filter({ hasText: "짧은 사용자 메시지" }) });
@@ -73,13 +73,10 @@ test("메시지 시각은 말풍선 밖에 표시하고 응답 시간의 세부 
     await expect(timing).toHaveAttribute("data-running", "false");
     await expect(timing).not.toContainText("공급자");
     await expect(timing).not.toContainText("화면 반영");
+    await timing.getByText(/^소요 시간 /).tap();
+    await expect(page.getByRole("dialog", { name: "요청 시간 상세", exact: true })).toHaveCount(0);
+    await expect(timing.getByRole("button")).toHaveCount(0);
     await page.screenshot({ path: info.outputPath("conversation-390.png") });
-    await timing.getByRole("button", { name: "요청 시간 상세", exact: true }).click();
-    const detail = page.getByRole("dialog", { name: "요청 시간 상세" });
-    await expect(detail).toContainText("공급자");
-    await expect(detail).toContainText("총 경과");
-    await detail.getByRole("button", { name: "닫기", exact: true }).click();
-    await expect(detail).toHaveCount(0);
 });
 
 test("답변 표는 열 폭을 내용 길이에 맞춰 나누고 긴 식별자는 셀 안에서 줄바꿈한다", async ({ page }, info) => {

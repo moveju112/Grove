@@ -69,12 +69,12 @@ fn viewed_file_uri_keeps_project_boundary() {
     let cwd = crate::util::canonical(root.path()).unwrap();
     let path = cwd.join("한글 preview.png");
     let mut state = State { cwd:cwd.clone(), ..State::default() };
-    state.item(&json!({"type":"imageView","id":"local","path":reqwest::Url::from_file_path(&path).unwrap().as_str()})).unwrap();
+    state.item(&json!({"type":"imageView","id":"local","path":reqwest::Url::from_file_path(&path).unwrap().as_str()}), true).unwrap();
     assert!(matches!(&state.output.generated_images[0].source,
         crate::provider::GeneratedImageSource::File { root, path:actual } if root==&cwd && actual==&path));
     for path in ["file://remote/share/secret.png".to_string(), "https://example.invalid/image.png".to_string(),
         format!("file:{}/%2e%2e/secret.png",cwd.display()), format!("file:{}/preview.png?token=private",cwd.display())] {
-        state.item(&json!({"type":"imageView","id":path,"path":path})).unwrap();
+        state.item(&json!({"type":"imageView","id":path,"path":path}), true).unwrap();
     }
     assert_eq!(state.output.generated_images.len(), 1);
 }
@@ -84,10 +84,10 @@ fn viewed_previews_do_not_exhaust_required_image_slots() {
     let root = tempfile::tempdir().unwrap();
     let mut state = State { cwd:crate::util::canonical(root.path()).unwrap(), ..State::default() };
     for index in 0..=crate::attachments::MAX_ATTACHMENTS {
-        state.item(&json!({"type":"imageView","id":format!("view-{index}"),"path":format!("{index}.png")})).unwrap();
+        state.item(&json!({"type":"imageView","id":format!("view-{index}"),"path":format!("{index}.png")}), true).unwrap();
     }
     assert_eq!(state.output.generated_images.len(), crate::attachments::MAX_ATTACHMENTS);
-    state.item(&json!({"type":"imageGeneration","id":"required","status":"completed","result":"aQ=="})).unwrap();
+    state.item(&json!({"type":"imageGeneration","id":"required","status":"completed","result":"aQ=="}), true).unwrap();
     assert_eq!(state.output.generated_images.len(), crate::attachments::MAX_ATTACHMENTS);
     assert!(state.output.generated_images.iter().any(|image| image.id=="required"));
 }
@@ -164,7 +164,7 @@ fn tool_images_accept_all_supported_mime_types() {
         ] {
             let mut item = json!({"type":kind,"id":format!("{kind}-{index}"),"status":"completed","success":true});
             item.as_object_mut().unwrap().extend(content.as_object().unwrap().clone());
-            state.item(&item).unwrap();
+            state.item(&item, true).unwrap();
         }
     }
     assert_eq!(state.output.generated_images.len(), 8);
@@ -187,7 +187,7 @@ fn tool_images_view_downscaled_cache_after_completion_and_snapshot() {
     assert!(matches!(&state.output.generated_images[0].source,
         crate::provider::GeneratedImageSource::File { root:actual, path:actual_path } if actual == &root && actual_path == &path));
     for path in [root.join("../secret.png"), root.with_file_name("image-downscale-other").join("preview.png")] {
-        state.item(&json!({"type":"imageView","id":"outside","path":path})).unwrap();
+        state.item(&json!({"type":"imageView","id":"outside","path":path}), true).unwrap();
     }
     assert_eq!(state.output.generated_images.len(), 1);
     assert!(state.output.text.is_empty());
@@ -213,10 +213,10 @@ fn tool_images_collect_completed_results_without_final_markdown_and_ignore_repla
     for item in &items {
         let mut pending = item.clone();
         pending["status"] = json!("inProgress");
-        state.item(&pending).unwrap();
+        state.item(&pending, false).unwrap();
         let mut failed = item.clone();
         failed["status"] = json!("failed");
-        state.item(&failed).unwrap();
+        state.item(&failed, true).unwrap();
     }
     assert!(state.output.generated_images.is_empty());
     for item in &items {
@@ -249,7 +249,7 @@ fn tool_images_view_previous_generated_files_only_after_completion() {
     assert!(matches!(&state.output.generated_images[0].source,
         crate::provider::GeneratedImageSource::File { root:actual, path:actual_path } if actual == &root && actual_path == &path));
     for path in [root.join("../secret.png"), root.with_file_name("generated_images-other").join("preview.png")] {
-        state.item(&json!({"type":"imageView","id":"outside","path":path})).unwrap();
+        state.item(&json!({"type":"imageView","id":"outside","path":path}), true).unwrap();
     }
     assert_eq!(state.output.generated_images.len(), 1);
 }
@@ -259,20 +259,20 @@ fn tool_images_keep_project_file_boundary_and_output_limits() {
     let root = tempfile::tempdir().unwrap();
     let cwd = crate::util::canonical(root.path()).unwrap();
     let mut state = State { cwd: cwd.clone(), ..State::default() };
-    state.item(&json!({"type":"imageView","id":"local","path":"preview.png"})).unwrap();
+    state.item(&json!({"type":"imageView","id":"local","path":"preview.png"}), true).unwrap();
     assert!(matches!(&state.output.generated_images[0].source,
         crate::provider::GeneratedImageSource::File { root, path } if root == &cwd && path == &cwd.join("preview.png")));
-    state.item(&json!({"type":"imageView","id":"escape","path":"../outside.png"})).unwrap();
+    state.item(&json!({"type":"imageView","id":"escape","path":"../outside.png"}), true).unwrap();
     for extra in [json!({"success":false}), json!({"error":{"message":"failed"}}), json!({"result":{"isError":true,
         "content":[{"type":"image","mimeType":"image/png","data":"aQ=="}]}})] {
         let mut item = json!({"type":"mcpToolCall","id":"failed","status":"completed",
             "result":{"content":[{"type":"image","mimeType":"image/png","data":"aQ=="}]}});
         item.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
-        state.item(&item).unwrap();
+        state.item(&item, true).unwrap();
     }
     assert_eq!(state.output.generated_images.len(), 1);
     let content = vec![json!({"type":"image","mimeType":"image/png","data":"aQ=="}); crate::attachments::MAX_ATTACHMENTS + 1];
-    assert_eq!(state.item(&json!({"type":"mcpToolCall","id":"many","status":"completed","result":{"content":content}}))
+    assert_eq!(state.item(&json!({"type":"mcpToolCall","id":"many","status":"completed","result":{"content":content}}), true)
         .unwrap_err().code, "output_too_large");
 }
 
@@ -284,9 +284,9 @@ fn generated_images_collect_only_completed_current_turn_outputs_once() {
     let image = json!({"type":"imageGeneration","id":"image","status":"completed","result":"aW1hZ2U="});
     state.notification(&event("foreign", "turn", image.clone())).unwrap();
     state.notification(&event("thread", "foreign", image.clone())).unwrap();
-    state.item(&json!({"type":"imageGeneration","id":"pending","status":"in_progress"})).unwrap();
+    state.item(&json!({"type":"imageGeneration","id":"pending","status":"in_progress"}), false).unwrap();
     // 허용된 이미지 위치 밖의 임의 파일은 가져오지 않는다.
-    state.item(&json!({"type":"imageView","id":"view","path":"/private.png"})).unwrap();
+    state.item(&json!({"type":"imageView","id":"view","path":"/private.png"}), true).unwrap();
     assert!(state.output.generated_images.is_empty());
     state.notification(&event("thread", "turn", image.clone())).unwrap();
     state.notification(&json!({"method":"turn/completed","params":{"threadId":"thread", "turn":{
@@ -302,12 +302,12 @@ fn generated_images_reject_unavailable_or_outside_paths_and_excess_outputs() {
     for extra in [json!({"fileId":"opaque"}), json!({"savedPath":"/outside/secret.png"})] {
         let mut item = json!({"type":"imageGeneration","id":"bad","status":"completed"});
         item.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
-        assert_eq!(state.item(&item).unwrap_err().code, "image_output_unavailable");
+        assert_eq!(state.item(&item, true).unwrap_err().code, "image_output_unavailable");
     }
     for index in 0..crate::attachments::MAX_ATTACHMENTS {
-        state.item(&json!({"type":"imageGeneration","id":index.to_string(),"status":"completed","result":"aQ=="})).unwrap();
+        state.item(&json!({"type":"imageGeneration","id":index.to_string(),"status":"completed","result":"aQ=="}), true).unwrap();
     }
-    assert_eq!(state.item(&json!({"type":"imageGeneration","id":"overflow","status":"completed","result":"aQ=="})).unwrap_err().code, "output_too_large");
+    assert_eq!(state.item(&json!({"type":"imageGeneration","id":"overflow","status":"completed","result":"aQ=="}), true).unwrap_err().code, "output_too_large");
 }
 
 #[test]
@@ -318,11 +318,11 @@ fn generated_images_file_outputs_are_scoped_to_the_native_thread() {
     let root = home.join("generated_images");
     let path = root.join("thread").join("image.png");
     let mut state = State { thread: "thread".into(), ..State::default() };
-    state.item(&json!({"type":"imageGeneration","id":"local","status":"completed","result":"","fileId":"image-id","savedPath":reqwest::Url::from_file_path(&path).unwrap().as_str()})).unwrap();
+    state.item(&json!({"type":"imageGeneration","id":"local","status":"completed","result":"","fileId":"image-id","savedPath":reqwest::Url::from_file_path(&path).unwrap().as_str()}), true).unwrap();
     assert!(matches!(&state.output.generated_images[0].source,
         crate::provider::GeneratedImageSource::File { root:actual, path:actual_path } if actual == &root && actual_path == &path));
     for path in [root.join("other-thread/image.png"), root.join("thread/../secret.png")] {
-        assert_eq!(state.item(&json!({"type":"imageGeneration","id":"bad","status":"completed","savedPath":path})).unwrap_err().code,
+        assert_eq!(state.item(&json!({"type":"imageGeneration","id":"bad","status":"completed","savedPath":path}), true).unwrap_err().code,
             "image_output_unavailable");
     }
 }
