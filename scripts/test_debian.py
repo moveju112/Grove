@@ -9,7 +9,6 @@ from io import BytesIO, StringIO
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tarfile
@@ -91,7 +90,12 @@ class DebianArtifact(unittest.TestCase):
             (home / "grove.db").write_bytes(b"preserve user data")
             source = work / "grove"
             source.mkdir()
-            shutil.copyfile("/bin/true", source / "grove")
+            loader = debian.elf_interpreter(Path("/bin/true"))
+            # 로더가 DT_NEEDED에 직접 기록되는 실제 Grove ELF와 같은 조건을 만든다.
+            subprocess.run(
+                ["cc", "-x", "c", "-", "-x", "none", "-Wl,--no-as-needed", str(loader),
+                 "-o", str(source / "grove")],
+                input="int main(void) { return 0; }\n", text=True, check=True)
             (source / "web").mkdir()
             (source / "web/index.html").write_text("<html>fixture</html>")
             (source / "licenses").mkdir()
@@ -100,10 +104,17 @@ class DebianArtifact(unittest.TestCase):
             archive = work / "grove.tar.gz"
             with tarfile.open(archive, "w:gz") as bundle:
                 bundle.add(source, arcname="grove")
+
+            def check_output(command, **kwargs):
+                result = subprocess.run(command, capture_output=True, check=True, **kwargs)
+                self.assertEqual(result.stderr, "")
+                return result.stdout
+
             # 서비스 unit·웹은 restrictive umask에서도 사용자에게 읽혀야 한다.
             previous = os.umask(0o077)
             try:
-                result = debian.package(archive, work, target, "0.1.0", "1")
+                with patch.object(debian.subprocess, "check_output", side_effect=check_output):
+                    result = debian.package(archive, work, target, "0.1.0", "1")
             finally:
                 os.umask(previous)
             artifact = work / result["file"]

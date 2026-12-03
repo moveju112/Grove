@@ -452,9 +452,24 @@ pub(crate) fn decrypt_secret(c: &Connection, id: &str) -> ApiResult<String> {
     })?.ok_or_else(|| ApiError::conflict("secret_unreadable", "참조한 비밀이 없습니다"))
 }
 
+/// 프로필에 값이 없으면 최대 한도를 기본으로 쓴다. CLI 에이전트는 첫 출력 전 생각이 길어질 수 있다.
+const MAX_TIMEOUT_SECS: u64 = 3600;
+
+fn timeout_secs(options: &Value) -> u64 {
+    options["timeout_secs"].as_u64().unwrap_or(MAX_TIMEOUT_SECS).clamp(5, MAX_TIMEOUT_SECS)
+}
+
+#[test]
+fn timeout_defaults_to_max_and_clamps_configured_values() {
+    assert_eq!(timeout_secs(&json!({})), 3600);
+    assert_eq!(timeout_secs(&json!({"timeout_secs": 30})), 30);
+    assert_eq!(timeout_secs(&json!({"timeout_secs": 1})), 5);
+    assert_eq!(timeout_secs(&json!({"timeout_secs": 9999})), 3600);
+}
+
 fn provider_profile(c: &Connection, p: ModelProfile) -> ApiResult<(ModelProfile, Profile)> {
     let key = p.secret_id.as_deref().map(|id| decrypt_secret(c, id)).transpose()?;
-    let timeout = p.options["timeout_secs"].as_u64().unwrap_or(300).clamp(5, 3600);
+    let timeout = timeout_secs(&p.options);
     let (headers, sensitive_headers) = if provider::cli::is_cli(&p.protocol) { (vec![], vec![]) }
         else { crate::model_headers::load(c, &p.options)? };
     let rp = Profile {

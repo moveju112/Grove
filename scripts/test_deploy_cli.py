@@ -1,4 +1,5 @@
 """GROVE_TEST_BIN=<검증한 실행 파일> python3 scripts/test_deploy_cli.py"""
+from contextlib import closing
 import importlib.util
 import hashlib
 import io
@@ -47,7 +48,7 @@ class DeploymentHandoff(unittest.TestCase):
         self.data.mkdir()
         (self.root / "current").write_text("old-release\n")
         self.database = self.data / "grove.db"
-        with sqlite3.connect(self.database) as c:
+        with closing(sqlite3.connect(self.database)) as c, c:
             c.executescript("CREATE TABLE turns(id TEXT,session_id TEXT,profile_id TEXT,status TEXT);"
                             "CREATE TABLE cli_sessions(session_id TEXT,profile_id TEXT,native_id TEXT);"
                             "CREATE TABLE tool_calls(id TEXT,session_id TEXT,turn_id TEXT,name TEXT);"
@@ -98,7 +99,7 @@ class DeploymentHandoff(unittest.TestCase):
                 apply.assert_called_once()
 
     def turn_status(self, status):
-        with sqlite3.connect(self.database) as c:
+        with closing(sqlite3.connect(self.database)) as c, c:
             c.execute("UPDATE turns SET status=? WHERE id='own-turn'", (status,))
 
     def identify(self, environment=None, cli=None, attached=True, task_id=None):
@@ -119,7 +120,7 @@ class DeploymentHandoff(unittest.TestCase):
         self.assertIsNone(self.identify({"CODEX_THREAD_ID": "native-other"}))
         self.assertIsNone(self.identify({"CODEX_THREAD_ID": "native-own"}, attached=False))
         self.assertIsNone(self.identify())
-        with sqlite3.connect(self.database) as c:
+        with closing(sqlite3.connect(self.database)) as c, c:
             c.execute("INSERT INTO turns VALUES('ambiguous','own-session','profile','running')")
         self.assertIsNone(self.identify({"CODEX_SESSION_ID": "native-own"}))
 
@@ -137,7 +138,7 @@ class DeploymentHandoff(unittest.TestCase):
         self.assertIsNone(self.identify(task_id="cli-process-marker"))
 
     def test_missing_native_mapping_and_disappearing_process_are_not_self(self):
-        with sqlite3.connect(self.database) as c:
+        with closing(sqlite3.connect(self.database)) as c, c:
             c.execute("DELETE FROM cli_sessions")
         self.assertIsNone(self.identify({"CODEX_THREAD_ID": "native-own"}))
         with patch.object(deploy, "daemon_pids", return_value=[10]), \
@@ -145,7 +146,7 @@ class DeploymentHandoff(unittest.TestCase):
             self.assertIsNone(deploy.deployment_caller())
 
     def register_shell_task(self):
-        with sqlite3.connect(self.database) as c:
+        with closing(sqlite3.connect(self.database)) as c, c:
             c.executescript("DELETE FROM cli_sessions;"
                             "INSERT INTO tool_calls VALUES('shell-call','own-session','own-turn','shell');"
                             "INSERT INTO tasks VALUES('deploy-task','own-session','shell-call',80,'running',0);")
@@ -153,7 +154,7 @@ class DeploymentHandoff(unittest.TestCase):
     def test_api_shell_identifies_turn_before_and_after_detachment(self):
         self.register_shell_task()
         self.assertEqual(self.identify(task_id="deploy-task"), ("own-turn", "deploy-task"))
-        with sqlite3.connect(self.database) as c:
+        with closing(sqlite3.connect(self.database)) as c, c:
             c.execute("UPDATE tasks SET detached=1")
         self.assertEqual(self.identify(task_id="deploy-task"), ("own-turn", "deploy-task"))
 
@@ -162,16 +163,16 @@ class DeploymentHandoff(unittest.TestCase):
         self.assertIsNone(self.identify(task_id="deploy-task", attached=False))
         self.assertIsNone(self.identify({"GROVE_TASK_ID": "deploy-task"}))
         self.assertIsNone(self.identify(task_id="unknown-task"))
-        with sqlite3.connect(self.database) as c:
+        with closing(sqlite3.connect(self.database)) as c, c:
             c.execute("UPDATE tasks SET pid=90")
         self.assertIsNone(self.identify(task_id="deploy-task"))
-        with sqlite3.connect(self.database) as c:
+        with closing(sqlite3.connect(self.database)) as c, c:
             c.execute("UPDATE tasks SET pid=80,status='completed'")
         self.assertIsNone(self.identify(task_id="deploy-task"))
-        with sqlite3.connect(self.database) as c:
+        with closing(sqlite3.connect(self.database)) as c, c:
             c.execute("UPDATE tasks SET status='running',call_id=NULL")
         self.assertIsNone(self.identify(task_id="deploy-task"))
-        with sqlite3.connect(self.database) as c:
+        with closing(sqlite3.connect(self.database)) as c, c:
             c.execute("UPDATE tasks SET call_id='shell-call'")
         self.turn_status("completed")
         self.assertIsNone(self.identify(task_id="deploy-task"))
@@ -180,13 +181,14 @@ class DeploymentHandoff(unittest.TestCase):
     def test_api_shell_reads_real_process_marker(self):
         self.register_shell_task()
         probe = """
+from contextlib import closing
 import json, os, runpy, sqlite3, sys
 from pathlib import Path
 from unittest.mock import patch
 
 caller = runpy.run_path(sys.argv[1])["deployment_caller"]
 data = Path(sys.argv[2])
-with sqlite3.connect(data / "grove.db") as db:
+with closing(sqlite3.connect(data / "grove.db")) as db, db:
     db.execute("UPDATE tasks SET pid=?", (os.getpid(),))
 with patch.dict(caller.__globals__, DATA=str(data), daemon_pids=lambda: [os.getppid()]):
     print(json.dumps(caller()))

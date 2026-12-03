@@ -29,7 +29,7 @@ function FixedCapabilities({ capabilities: c }: { capabilities?: ModelCapabiliti
 function draft(profile: ModelProfile) {
     const options = profile.options as Record<string, unknown>;
     return { options, context: String(options.context_window ?? ""), output: String(profile.capabilities?.max_output_tokens ?? ""),
-        requested: String(options.max_tokens ?? ""), temperature: String(options.temperature ?? ""),
+        requested: String(options.max_tokens ?? ""), temperature: String(options.temperature ?? ""), timeout: String(options.timeout_secs ?? ""),
         features: Object.fromEntries(FEATURES.map(([key]) => [key, profile.capabilities?.[key] == null ? "" : String(profile.capabilities[key])])) as Record<typeof FEATURES[number][0], string> };
 }
 
@@ -51,7 +51,7 @@ function CapabilitiesEditor({ profile }: { profile: ModelProfile }) {
         for (const [key] of FEATURES) caps[key] = draft.features[key] === "" ? null : draft.features[key] === "true";
         if (draft.output) caps.max_output_tokens = Number(draft.output); else delete caps.max_output_tokens;
         options.capabilities = caps;
-        for (const [key, value] of [["context_window", draft.context], ["max_tokens", draft.requested], ["temperature", draft.temperature]] as const) {
+        for (const [key, value] of [["context_window", draft.context], ["max_tokens", draft.requested], ["temperature", draft.temperature], ["timeout_secs", draft.timeout]] as const) {
             if (value) options[key] = Number(value); else delete options[key];
         }
         return options;
@@ -59,12 +59,13 @@ function CapabilitiesEditor({ profile }: { profile: ModelProfile }) {
     const value = state.value;
     return <Stack as="form" ref={state.formRef} onInputCapture={state.validate} onSubmit={(event) => event.preventDefault()} gap={2}>
         <Stack direction="horizontal" align="center" gap={1.5}>모델 기능 <HelpTip label="모델 기능 도움말">
-            <SentenceText text="소유자가 확인한 값만 입력하세요. Fast는 Codex 모델이 제공한 속도 목록에서 선택합니다. native PDF는 지원하지 않습니다." />
+            <SentenceText text="응답 대기 한도는 모델 출력 없이 기다릴 최대 시간이며 비우면 3600초입니다. 소유자가 확인한 값만 입력하세요. Fast는 Codex 모델이 제공한 속도 목록에서 선택합니다. native PDF는 지원하지 않습니다." />
         </HelpTip></Stack>
         <div {...stylex.props(styles.fields)}>
         <DraftInput type="number" min={1} step={1} label="context token 수" value={value.context} onChange={(context) => state.change({ ...value, context })} onBlur={state.blur} />
         <DraftInput type="number" min={1} max={4294967295} step={1} label="모델 출력 상한" value={value.output} isDisabled={fixedGeneration} onChange={(output) => state.change({ ...value, output })} onBlur={state.blur} />
         <DraftInput type="number" min={1} max={4294967295} step={1} label="요청 출력 token 수" value={value.requested} isDisabled={fixedGeneration} onChange={(requested) => state.change({ ...value, requested })} onBlur={state.blur} />
+        <DraftInput type="number" min={5} max={3600} step={1} label="응답 대기 한도(초)" placeholder="3600" value={value.timeout} onChange={(timeout) => state.change({ ...value, timeout })} onBlur={state.blur} />
         <DraftInput type="number" min={0} max={2} step="any" label="요청 temperature" value={value.temperature} isDisabled={fixedGeneration} onChange={(temperature) => state.change({ ...value, temperature })} onBlur={state.blur} />
         {FEATURES.map(([key, label]) => <Select key={key} label={`${label} 지원 여부`} value={value.features[key]} disabled={(cli && key !== "effort" && key !== "images") || (fixedGeneration && key === "temperature")}
             onChange={(next) => { state.change({ ...value, features: { ...value.features, [key]: next } }); state.commit(); }}

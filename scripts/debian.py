@@ -50,6 +50,14 @@ def contents(root):
     return result
 
 
+def elf_interpreter(binary):
+    headers = subprocess.check_output(
+        ["readelf", "--wide", "--program-headers", str(binary)],
+        env=dict(os.environ, LC_ALL="C"), text=True)
+    match = re.search(r"\[Requesting program interpreter: (/[^\]]+)\]", headers)
+    return Path(match[1]) if match else None
+
+
 def package(archive, output_dir, target, upstream, revision):
     """dpkg metadata에서 ELF 의존성을 계산하고 추출 결과까지 대조한다."""
     validate([target], revision)
@@ -93,8 +101,18 @@ def package(archive, output_dir, target, upstream, revision):
             "Source: grove\nSection: devel\nPriority: optional\n"
             "Maintainer: Grove contributors <grove@localhost>\n\n"
             "Package: grove\nArchitecture: any\nDescription: Grove agent server\n")
-        dependencies = subprocess.check_output(
-            ["dpkg-shlibdeps", "-O", f"-e{lib / 'grove'}"], cwd=work, text=True).strip()
+        binary = lib / "grove"
+        shlibdeps = ["dpkg-shlibdeps", "-O", f"-e{binary}"]
+        loader = elf_interpreter(binary)
+        if loader and loader.is_symlink() and subprocess.check_output(
+                ["dpkg-divert", "--listpackage", str(loader)], text=True).strip() == "libc6":
+            # merged-/usr의 libc6 호환 링크 대신 실제 로더의 패키지 심볼을 조회한다.
+            # 별도 검색 트리를 사용해 패키지 payload와 나머지 라이브러리 검색은 유지한다.
+            lookup = work / "system-libraries" / "lib"
+            lookup.mkdir(parents=True)
+            (lookup / loader.name).symlink_to(loader.resolve(strict=True))
+            shlibdeps.append(f"-S{lookup.parent}")
+        dependencies = subprocess.check_output(shlibdeps, cwd=work, text=True).strip()
         dependencies = next(line.removeprefix("shlibs:Depends=")
                             for line in dependencies.splitlines() if line.startswith("shlibs:Depends="))
         size = (sum(path.stat().st_size for path in root.rglob("*") if path.is_file()) + 1023) // 1024

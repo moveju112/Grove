@@ -173,7 +173,7 @@ test("390px에서도 오류·복구 버튼은 입력창 폭 안에 표시된다"
     await page.screenshot({ path: info.outputPath("turn-error-390.png") });
     const details = err.getByTestId("msg-turn-ended");
     await openDetails(details);
-    await expect(details.getByRole("dialog")).toContainText(/모델 응답 대기 한도\(설정\): \d+초/);
+    await expect(details.getByRole("dialog")).toContainText(/모델 응답 대기 한도: \d+초 \(설정 › 모델·키 › 모델 프로필 › 상세 설정에서 변경\)/);
     await expect(details.getByRole("dialog")).not.toContainText("Codex 이벤트:");
 });
 

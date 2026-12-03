@@ -29,12 +29,16 @@ test("모델 기능을 설정하면 다른 화면의 미지원 선택·초안은
         await view.getByLabel("메시지 입력").fill("capability draft");
         await row.getByLabel("context token 수", { exact: true }).fill("16000");
         await row.getByLabel("모델 출력 상한", { exact: true }).fill("1024");
+        await expect(row.getByLabel("응답 대기 한도(초)", { exact: true })).toHaveAttribute("placeholder", "3600");
+        await row.getByLabel("응답 대기 한도(초)", { exact: true }).fill("1200");
         for (const label of ["이미지 입력", "Grove 도구 루프", "추론", "temperature"]) {
             await selectChoice(row.getByLabel(`${label} 지원 여부`, { exact: true }), "false");
         }
         await expect(row.getByRole("status").filter({ hasText: "저장됨" })).toBeVisible();
         await expect(row.getByLabel("context token 수", { exact: true })).toHaveValue("16000");
         await expect(row.getByTestId("model-capabilities")).toContainText("native PDF 미지원");
+        const saved = (await apiCall<{ id: string; options: { timeout_secs?: number } }[]>("GET", "/model-profiles")).find((p) => p.id === profile.id);
+        expect(saved?.options.timeout_secs).toBe(1200);
         await expect(view.getByRole("button", { name: "보내기", exact: true })).toBeDisabled();
         await expect(view).toContainText("Grove 도구 루프 미지원");
         await expectComposerSetting(view, "모델 프로필", profile.id);

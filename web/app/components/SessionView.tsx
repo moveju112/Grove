@@ -938,7 +938,7 @@ function TurnEndRecord({ status, error: e, compact = false, evidence = null }: {
         {e.provider_stream && <GroveText as="p" display="block" type="inherit">Codex 이벤트: <code>{e.provider_stream.event}</code></GroveText>}
         {e.provider_stream?.code && <GroveText as="p" display="block" type="inherit">Codex 오류 코드: <code>{e.provider_stream.code}</code></GroveText>}
         {e.provider_stream?.incomplete_reason && <GroveText as="p" display="block" type="inherit">미완료 사유: <code>{e.provider_stream.incomplete_reason}</code></GroveText>}
-        {e.settings?.provider_timeout_secs != null && <GroveText as="p" display="block" type="inherit">모델 응답 대기 한도(설정): {e.settings.provider_timeout_secs}초</GroveText>}
+        {e.settings?.provider_timeout_secs != null && <GroveText as="p" display="block" type="inherit">모델 응답 대기 한도: {e.settings.provider_timeout_secs}초 (설정 › 모델·키 › 모델 프로필 › 상세 설정에서 변경)</GroveText>}
         {e.scope && <EndScope s={e.scope} />}
         {evidence && "corrupt" in evidence && <GroveText as="p" display="block" type="inherit">손상된 중단 시점 기록({evidence.kind})은 표시할 수 없으며 원본은 보존합니다.</GroveText>}
         {evidence && !("corrupt" in evidence) && hasEvidenceText(evidence) && <Stack gap={1} data-testid="turn-evidence">

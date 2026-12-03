@@ -60,7 +60,9 @@ class FakeManager:
 
 class UserServiceTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="grove-user-service-")
+        # safe_path는 임시 경로의 상위 디렉터리와 fixture 파일의 권한도 검사한다.
+        self.addCleanup(os.umask, os.umask(0o077))
+        self.temp = tempfile.TemporaryDirectory(prefix="grove-user-service-", dir="/tmp")
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.install = self.root / "install"

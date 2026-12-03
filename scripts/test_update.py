@@ -52,29 +52,29 @@ def variant(name, version, migrations, legacy_log=False):
     for p in ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "src", "assets"]:
         a = os.path.join(ROOT, p)
         (shutil.copytree if os.path.isdir(a) else shutil.copy2)(a, os.path.join(src, p))
-    ct = os.path.join(src, "Cargo.toml")
-    current = tomllib.loads(open(ct).read())["package"]["version"]
-    t = open(ct).read().replace(f'version = "{current}"', f'version = "{version}"', 1)
-    open(ct, "w").write(t)
-    st = os.path.join(src, "src", "store.rs")
-    s = open(st).read()
+    ct = Path(src, "Cargo.toml")
+    manifest = ct.read_text()
+    current = tomllib.loads(manifest)["package"]["version"]
+    ct.write_text(manifest.replace(f'version = "{current}"', f'version = "{version}"', 1))
+    st = Path(src, "src", "store.rs")
+    s = st.read_text()
     # MIGRATIONS 배열의 끝(마지막 원문 문자열 뒤의 "];"). 마지막 migration 내용에 의존하지 않는다.
     marker = '    "#,\n];'
     assert s.count(marker) == 1, "migration 끝 표식을 찾지 못했습니다"
     extra = "".join(f'    r#"CREATE TABLE {m} (x INTEGER);"#,\n' for m in migrations)
-    open(st, "w").write(s.replace(marker, marker[:-3] + extra + "];"))
+    st.write_text(s.replace(marker, marker[:-3] + extra + "];"))
     if legacy_log:
         # 이전 release 흉내: 기능 목록(CAPABILITIES)에서 로그 회전 표식을 빼고 --log-file을 거부한다.
         # 두 치환 중 하나라도 맞지 않으면 픽스처가 깨진 것이므로 바로 멈춘다.
-        lib = os.path.join(src, "src", "lib.rs")
-        caps = open(lib).read()
+        lib = Path(src, "src", "lib.rs")
+        caps = lib.read_text()
         assert caps.count('    "file_log_rotation_v1",\n') == 1, "CAPABILITIES의 file_log_rotation_v1 줄을 찾지 못했습니다"
-        open(lib, "w").write(caps.replace('    "file_log_rotation_v1",\n', ''))
-        cli = os.path.join(src, "src", "cli.rs")
-        text = open(cli).read()
+        lib.write_text(caps.replace('    "file_log_rotation_v1",\n', ''))
+        cli = Path(src, "src", "cli.rs")
+        text = cli.read_text()
         arg = '"--log-file" => o.log_file = Some(PathBuf::from(val(&mut it, a)?)),'
         assert text.count(arg) == 1, "--log-file 인수 처리를 찾지 못했습니다"
-        open(cli, "w").write(text.replace(arg, '"--log-file" => return Err("legacy fixture: unsupported --log-file".into()),'))
+        cli.write_text(text.replace(arg, '"--log-file" => return Err("legacy fixture: unsupported --log-file".into()),'))
     # 고정한 공용 target의 기존 의존성 cache를 쓴다. 임시 소스 경로 hash마다 새로 컴파일하지 않는다.
     sh(["cargo", "--config", f'build.build-dir="{TARGET}"', "build", "--offline", "--bin", "grove"], cwd=src)
     return os.path.join(TARGET, "debug", "grove")
@@ -97,7 +97,10 @@ def package(binary, out, web=True):
         for f in fs:
             p = os.path.join(base, f)
             files.append({"path": os.path.relpath(p, top), "size": os.path.getsize(p), "sha256": build.sha256(p)})
-    json.dump({"product": "grove", "version": v["version"], "protocol": v["protocol"], "schema": v["schema"], "target": "linux-x64", "files": files}, open(os.path.join(top, "manifest.json"), "w"))
+    build.dump_json(Path(top, "manifest.json"), {
+        "product": "grove", "version": v["version"], "protocol": v["protocol"],
+        "schema": v["schema"], "target": "linux-x64", "files": files,
+    })
     build.write_tarball(out, top)
     return v
 
@@ -107,12 +110,12 @@ def release(v, archive, key, out, extra=None, tamper=False):
            "issued_at": "2026-11-05T00:00:00Z", "artifacts": {"linux-x64": {"url": archive, "sha256": build.sha256(archive), "size": os.path.getsize(archive)}}}
     rel.update(extra or {})
     unsigned = out + ".unsigned.json"
-    json.dump(rel, open(unsigned, "w"))
+    build.dump_json(unsigned, rel)
     sh([A, "release", "sign", "--key", key, unsigned, out])
     if tamper:
-        m = json.load(open(out))
+        m = build.load_json(out)
         m["signed"]["artifacts"]["linux-x64"]["url"] = "/tmp/evil.tar.gz"
-        json.dump(m, open(out, "w"))
+        build.dump_json(out, m)
     return out
 
 
@@ -123,7 +126,7 @@ def free_port():
 
 
 def api(method, path, body=None):
-    tok = open(os.path.join(DATA, "owner-token")).read().strip()
+    tok = Path(DATA, "owner-token").read_text().strip()
     req = urllib.request.Request(f"http://127.0.0.1:{PORT}/api/v1{path}", method=method, data=None if body is None else json.dumps(body).encode(),
                                  headers={"authorization": f"Bearer {tok}", "content-type": "application/json", "idempotency-key": str(time.time_ns())})
     with urllib.request.urlopen(req, timeout=10) as r:
@@ -132,7 +135,8 @@ def api(method, path, body=None):
 
 def health():
     try:
-        return json.loads(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/v1/health", timeout=2).read())
+        with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/v1/health", timeout=2) as response:
+            return json.load(response)
     except Exception:
         return None
 
@@ -184,7 +188,7 @@ try:
     bad_hash = os.path.join(TMP, "bad.tar.gz")
     shutil.copy2(pb, bad_hash)
     m_badhash = release(vb, pb, k1, os.path.join(TMP, "mbh.json"))
-    j = json.load(open(m_badhash))
+    j = build.load_json(m_badhash)
     j["signed"]["artifacts"]["linux-x64"]["url"] = bad_hash
     with open(bad_hash, "ab") as f:
         f.write(b"x")
@@ -212,9 +216,10 @@ try:
     ok((health() or {}).get("version") == "0.1.0", "A 실행")
     log_path = os.path.join(INST, "logs", "server.log")
     ok(os.path.isfile(log_path), "이전 release의 stderr 파일 로그 시작 호환")
-    pid_a = open(os.path.join(INST, "server.pid")).read()
+    pid_path = Path(INST, "server.pid")
+    pid_a = pid_path.read_text()
     code, _, err = upd("start")
-    ok(code != 0 and "이미 응답" in err and open(os.path.join(INST, "server.pid")).read() == pid_a,
+    ok(code != 0 and "이미 응답" in err and pid_path.read_text() == pid_a,
        "중복 시작은 기존 process·PID·로그를 교체하지 않음")
 
     proj = os.path.join(TMP, "proj")
@@ -234,19 +239,19 @@ try:
     ok(code != 0 and "서명" in err, f"변조 manifest 거부: {err.strip()[:80]}")
     code, _, err = upd("update", "apply", "--manifest", m_evil)
     ok(code != 0 and "서명" in err, "신뢰하지 않는 키 거부")
-    json.dump(j, open(m_badhash, "w"))  # 서명 뒤 url 변경 = 변조
+    build.dump_json(m_badhash, j)  # 서명 뒤 url 변경 = 변조
     code, _, err = upd("update", "apply", "--manifest", m_badhash)
     ok(code != 0, "서명 뒤 바뀐 url 거부")
     m_badhash2 = release(vb, bad_hash, k1, os.path.join(TMP, "mbh2.json"))
-    jj = json.load(open(m_badhash2))
+    jj = build.load_json(m_badhash2)
     # 서명은 원래 파일 hash로, 실제 파일은 손상: hash 불일치
     jj["signed"]["artifacts"]["linux-x64"]["sha256"] = build.sha256(pb)
     jj["signed"]["artifacts"]["linux-x64"]["size"] = os.path.getsize(pb)
-    json.dump(jj["signed"], open(os.path.join(TMP, "mbh2.unsigned.json"), "w"))
+    build.dump_json(Path(TMP, "mbh2.unsigned.json"), jj["signed"])
     sh([A, "release", "sign", "--key", k1, os.path.join(TMP, "mbh2.unsigned.json"), m_badhash2])
     code, _, err = upd("update", "apply", "--manifest", m_badhash2)
     ok(code != 0 and "hash" in err, f"다운로드 hash 불일치 거부: {err.strip()[:80]}")
-    ok((health() or {}).get("version") == "0.1.0" and open(os.path.join(INST, "server.pid")).read() == pid_a, "거부된 시도는 서비스를 건드리지 않음")
+    ok((health() or {}).get("version") == "0.1.0" and pid_path.read_text() == pid_a, "거부된 시도는 서비스를 건드리지 않음")
 
     print("실행 중 작업이 있으면 보류", flush=True)
     def wait_receipt(status, timeout):
@@ -290,9 +295,9 @@ try:
     ok(any(u["status"] == "applied" for u in ups["items"]) and any(u["status"] == "deferred" for u in ups["items"]), "/updates 이력 조회")
 
     print("이미 적용됨", flush=True)
-    pid_b = open(os.path.join(INST, "server.pid")).read()
+    pid_b = pid_path.read_text()
     code, rc, _ = upd("update", "apply", "--manifest", mb)
-    ok(code == 0 and rc["status"] == "already" and open(os.path.join(INST, "server.pid")).read() == pid_b, "재시도는 아무것도 반복하지 않음")
+    ok(code == 0 and rc["status"] == "already" and pid_path.read_text() == pid_b, "재시도는 아무것도 반복하지 않음")
 
     print("다운그레이드", flush=True)
     code, _, err = upd("update", "apply", "--manifest", ma)
@@ -303,12 +308,10 @@ try:
 
     print("동시 업데이트", flush=True)
     import fcntl
-    lf = open(os.path.join(INST, "update.lock"), "a")
-    fcntl.flock(lf, fcntl.LOCK_EX)
-    code, _, err = upd("update", "apply", "--manifest", mc)
-    ok(code != 0 and "진행 중" in err, "lock 중 거부")
-    fcntl.flock(lf, fcntl.LOCK_UN)
-    lf.close()
+    with open(os.path.join(INST, "update.lock"), "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        code, _, err = upd("update", "apply", "--manifest", mc)
+        ok(code != 0 and "진행 중" in err, "lock 중 거부")
 
     print("고장 버전 → 복구", flush=True)
     code, rc, err = upd("update", "apply", "--manifest", mc, "--ready-timeout", "10")
@@ -339,7 +342,7 @@ try:
     ok(health() is None, "정지")
     logs = [log_path] + [log_path + f".{i}" for i in range(1, 4)]
     ok(all(os.path.getsize(p) <= 2 * 1024 * 1024 for p in logs if os.path.isfile(p)), "업데이트·실패 복구·정지 뒤 파일별 로그 상한 유지")
-    text = open(log_path).read()
+    text = Path(log_path).read_text()
     ok("서버 준비 완료" in text and "서버 종료 중" in text and "\x1b" not in text, "현재 서버 로그는 ANSI 없는 시작·종료 기록")
 
     # 압축본 및 .deb 공용 foreground 진입점: 원본 패키지·서비스 PID와 사용자 실행 사본을 구분한다.
