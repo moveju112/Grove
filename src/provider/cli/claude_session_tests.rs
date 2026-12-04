@@ -78,6 +78,19 @@ async fn reuses_one_process_and_replaces_turn_mcp_then_resumes_with_changed_effo
 }
 
 #[tokio::test]
+async fn large_write_event_does_not_interrupt_the_turn() {
+    let root = tempfile::tempdir().unwrap();
+    let cli = fixture(root.path());
+    let req = request(root.path(), None, "large-write");
+    let out = run(&handle(), &profile(Duration::from_secs(10)), &req, &mut |_| {}, Some(&cli))
+        .await.unwrap();
+    assert_eq!(out.text, "large-write");
+    assert_eq!(out.activity.len(), 1);
+    assert_eq!(out.activity[0]["name"], "Write");
+    assert_eq!(out.activity[0]["status"], "completed");
+}
+
+#[tokio::test]
 async fn missing_api_time_keeps_tokens_but_does_not_invent_speed() {
     let root = tempfile::tempdir().unwrap();
     let cli = fixture(root.path());

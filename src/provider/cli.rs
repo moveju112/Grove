@@ -17,6 +17,8 @@ use std::process::Stdio;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
 const MAX_LINE_BYTES: usize = 2 * 1024 * 1024;
+// Claude Code JSONL 도구 이벤트에는 파일 본문 전체가 포함될 수 있다.
+const MAX_CLAUDE_LINE_BYTES: usize = 32 * 1024 * 1024;
 const MAX_ACTIVITY: usize = 512;
 pub(crate) const DEFAULT_CLAUDE_ACTIVITY_LIMIT: u64 = 10_000;
 
@@ -1138,11 +1140,16 @@ async fn stream_with(profile: &Profile, req: &ModelRequest, on_delta: OnDelta<'_
     let mut structured_output = None;
     let mut lines = BufReader::new(stdout);
     let mut pending_line = Vec::new();
+    let max_line_bytes = if profile.protocol == "claude_code" {
+        MAX_CLAUDE_LINE_BYTES
+    } else {
+        MAX_LINE_BYTES
+    };
     // 무진행 감시(RUN-022): 전체 실행 시간이 아니라 출력 줄 사이의 무응답 시간만 프로필 timeout으로 제한한다.
     // 출력이 계속 오는 긴 작업은 끊지 않는다(HTTP provider의 read timeout과 같은 기준).
     let idle = profile.timeout;
     let recovered = loop {
-        let next = match tokio::time::timeout(idle, read_line_into(&mut lines, &mut pending_line, MAX_LINE_BYTES)).await {
+        let next = match tokio::time::timeout(idle, read_line_into(&mut lines, &mut pending_line, max_line_bytes)).await {
             Err(_) if req.cli.as_ref().is_some_and(CliContext::waiting_for_grove_tool) => continue,
             Err(_) => {
                 // Claude Code는 모델의 완료 메시지를 보낸 뒤 CLI result 없이 멈출 수 있다.

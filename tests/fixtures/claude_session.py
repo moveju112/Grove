@@ -45,6 +45,14 @@ for line in sys.stdin:
     assert data["type"] == "user" and data["session_id"] == session
     text = data["message"]["content"][0]["text"]
     record(event="user", text=text, link=link)
+    if text == "large-write":
+        emit(type="assistant", message={"content": [
+            {"type": "tool_use", "id": "large-write", "name": "Write",
+             "input": {"file_path": "example.txt", "content": "x" * (8 * 1024 * 1024)}},
+        ]})
+        emit(type="user", message={"content": [
+            {"type": "tool_result", "tool_use_id": "large-write", "content": "OK"},
+        ]})
     if text.endswith("hold"):
         emit(type="assistant", message={"content": [{"type": "text", "text": "started"}]})
         import time

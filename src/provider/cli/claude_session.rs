@@ -1,5 +1,5 @@
 //! Claude Code의 SDK JSONL 연결을 같은 대화의 호환되는 턴에서 재사용한다.
-use super::{CliStream, ModelOutput, ModelRequest, OnDelta, Profile, ProviderError, args_for_run, claude, prompt, read_line_into};
+use super::{CliStream, MAX_CLAUDE_LINE_BYTES, ModelOutput, ModelRequest, OnDelta, Profile, ProviderError, args_for_run, claude, prompt, read_line_into};
 use serde_json::{Value, json};
 use std::{collections::HashMap, path::{Path, PathBuf}, process::Stdio, sync::{Arc, Mutex}, time::{Duration, Instant}};
 use tokio::{io::{AsyncWriteExt, BufReader}, process::{Child, ChildStdin}};
@@ -130,7 +130,7 @@ impl Process {
         tokio::time::timeout(idle, async {
             self.stdin.write_all(line.as_bytes()).await.map_err(|_| disconnected())?;
             loop {
-                let line = read_line_into(&mut self.lines, &mut self.pending, super::MAX_LINE_BYTES)
+                let line = read_line_into(&mut self.lines, &mut self.pending, MAX_CLAUDE_LINE_BYTES)
                     .await?.ok_or_else(disconnected)?;
                 let Ok(event) = serde_json::from_slice::<Value>(&line) else { continue };
                 if event["type"] == "control_response" && event["response"]["request_id"] == id {
@@ -233,7 +233,7 @@ pub(super) async fn run(
         loop {
             let line = tokio::select! {
                 biased;
-                line = tokio::time::timeout(idle, read_line_into(lines, buffer, super::MAX_LINE_BYTES)) => line,
+                line = tokio::time::timeout(idle, read_line_into(lines, buffer, MAX_CLAUDE_LINE_BYTES)) => line,
                 id = &mut next => {
                     let link = live.as_ref().expect("합치기 연결");
                     if let Some(delivery) = link.claim(&id?).await.map_err(|e| ProviderError::new(e.code, e.message))? {
