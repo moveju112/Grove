@@ -1,4 +1,4 @@
-const inset = 3;
+export const inset = 3;
 const maxRadius = 8;
 const cornerSteps = 8;
 

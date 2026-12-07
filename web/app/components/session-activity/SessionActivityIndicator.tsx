@@ -8,10 +8,14 @@ import { usePageVisible } from "../../state/paneVisibility";
 import { useQuery } from "../../state/store";
 import { activityStyles } from "./activity.stylex";
 import { orbitDelay, orbitKeyframes, perimeterGeometry } from "./vineGeometry";
+import { GROWTH_TRAIL_FACTOR } from "./growthGeometry";
+import { VineGrowth } from "./VineGrowth";
 
 export const VINE_LENGTHS = { short: 64, medium: 104, long: 152 } as const;
 export const VINE_LEAF_SPACING = 8;
 export const VINE_DURATIONS = { slow: 36, normal: 24, fast: 14 } as const;
+// 크기는 잎과 잎 간격을 함께 키워 같은 잎 수로 무리 전체를 크게 그린다.
+export const VINE_SCALES = { normal: 1, large: 1.5, xlarge: 2 } as const;
 const LEAF_PATH = "M0 0C-.6 1.4 .2 3.6 2.8 4C3.2 2.2 2 .6 0 0Z";
 
 export function isWaitingForResponse(status: Turn["status"]): boolean {
@@ -24,7 +28,7 @@ export function isWaitingForResponse(status: Turn["status"]): boolean {
 export function SessionActivityIndicator({ sessionId, visible, focused = true, viewportRef }: {
     sessionId: string; visible: boolean; focused?: boolean; viewportRef: RefObject<HTMLDivElement | null>;
 }) {
-    const prefs = usePrefs("activityDisplay", "sessionVineLength", "sessionVineSpeed", "sessionVineGroups");
+    const prefs = usePrefs("activityDisplay", "sessionVineLength", "sessionVineSpeed", "sessionVineSize", "sessionVineStyle", "sessionVineGroups");
     const pageVisible = usePageVisible();
     const enabled = visible && pageVisible && prefs.activityDisplay !== "hidden";
     const turns = useQuery<Turn[]>(enabled ? `turns:${sessionId}` : null,
@@ -38,11 +42,12 @@ export function SessionActivityIndicator({ sessionId, visible, focused = true, v
     const exited = useCallback(() => setPresent(false), []);
     if (!enabled || (!active && !present)) return null;
     return <SessionVines active={active} still={prefs.activityDisplay === "static" || (prefs.activityDisplay === "animated" && !focused)} onExited={exited} viewportRef={viewportRef}
-        length={prefs.sessionVineLength} speed={prefs.sessionVineSpeed} groups={prefs.sessionVineGroups} />;
+        length={prefs.sessionVineLength} speed={prefs.sessionVineSpeed} size={prefs.sessionVineSize} vineStyle={prefs.sessionVineStyle} groups={prefs.sessionVineGroups} />;
 }
 
-export function SessionVines({ active, still = false, onExited, viewportRef, length, speed, groups }: {
+export function SessionVines({ active, still = false, onExited, viewportRef, length, speed, size: vineSize, vineStyle = "orbit", groups }: {
     active: boolean; still?: boolean; onExited: () => void; length: Prefs["sessionVineLength"]; speed: Prefs["sessionVineSpeed"];
+    size: Prefs["sessionVineSize"]; vineStyle?: Prefs["sessionVineStyle"];
     viewportRef: RefObject<HTMLDivElement | null>; groups: Prefs["sessionVineGroups"];
 }) {
     const root = useRef<HTMLDivElement>(null);
@@ -108,7 +113,9 @@ export function SessionVines({ active, still = false, onExited, viewportRef, len
     const leafCount = Math.floor((pixels - VINE_LEAF_SPACING) / VINE_LEAF_SPACING);
     return <Stack ref={root} xstyle={activityStyles.overlay} data-testid="session-activity" data-state={active ? "active" : "leaving"} aria-hidden="true">
         {size && (staticFrame ? <StaticVineFrame width={size.width} height={size.height} />
-            : <VineOrbit width={size.width} height={size.height} pixels={pixels} duration={duration} leafCount={leafCount} groups={groups} />)}
+            : vineStyle === "grow" ? <VineGrowth width={size.width} height={size.height} trailLength={pixels * GROWTH_TRAIL_FACTOR}
+                duration={duration} groups={groups} scale={VINE_SCALES[vineSize]} />
+            : <VineOrbit width={size.width} height={size.height} pixels={pixels} duration={duration} leafCount={leafCount} groups={groups} scale={VINE_SCALES[vineSize]} />)}
     </Stack>;
 }
 
@@ -127,8 +134,8 @@ export function StaticVineFrame({ width, height }: { width: number; height: numb
     </svg>;
 }
 
-export function VineOrbit({ width, height, pixels, duration, leafCount, groups }: {
-    width: number; height: number; pixels: number; duration: number; leafCount: number; groups: Prefs["sessionVineGroups"];
+export function VineOrbit({ width, height, pixels, duration, leafCount, groups, scale = 1 }: {
+    width: number; height: number; pixels: number; duration: number; leafCount: number; groups: Prefs["sessionVineGroups"]; scale?: number;
 }) {
     const runners = useRef<HTMLSpanElement>(null);
     const startedAt = useRef<Animation["startTime"]>(null);
@@ -141,7 +148,7 @@ export function VineOrbit({ width, height, pixels, duration, leafCount, groups }
         // SVG 경로는 작은 타일 안에 고정하고 브라우저가 HTML 타일의 transform만 합성한다.
         const animations = Array.from(runners.current!.querySelectorAll<HTMLElement>("[data-vine-tile]"), (tile, i) => {
             const phase = .18 + Math.floor(i / leafCount) / groups;
-            const distance = (i % leafCount) * VINE_LEAF_SPACING + 6;
+            const distance = ((i % leafCount) * VINE_LEAF_SPACING + 6) * scale;
             const animation = tile.animate(keyframes, {
                 duration: duration * 1000, delay: orbitDelay(phase, distance, geometry.perimeter, duration) * 1000,
                 iterations: Infinity, fill: "backwards",
@@ -150,7 +157,7 @@ export function VineOrbit({ width, height, pixels, duration, leafCount, groups }
             return animation;
         });
         return () => animations.forEach((animation) => animation.cancel());
-    }, [geometry, duration, leafCount, groups]);
+    }, [geometry, duration, leafCount, groups, scale]);
     return <>
         <svg width="100%" height="100%" {...stylex.props(activityStyles.canvas)}>
             <path data-vine-stem="" d={geometry.path} fill="none" stroke="currentColor"
@@ -163,7 +170,7 @@ export function VineOrbit({ width, height, pixels, duration, leafCount, groups }
                         const depth = (index * VINE_LEAF_SPACING + 6) / pixels;
                         return <span key={index} data-vine-tile="" data-vine-head={index === 0 ? "" : undefined}
                             {...stylex.props(activityStyles.leafTile)}>
-                            <svg width="7" height="7" viewBox="-1 -1 7 7" {...stylex.props(activityStyles.canvas)}>
+                            <svg width="7" height="7" viewBox="-1 -1 7 7" {...stylex.props(activityStyles.canvas, activityStyles.leafScale(scale))}>
                                 <path data-vine-leaf="" d={LEAF_PATH} fill="currentColor" stroke="currentColor" strokeLinejoin="round"
                                     {...stylex.props(activityStyles.leaf)} opacity={.96 * Math.pow(1 - depth, 1.2)} />
                             </svg>

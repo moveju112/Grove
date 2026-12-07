@@ -16,7 +16,8 @@ export type Block =
     | { t: "p"; c: Inline[] }
     | { t: "h"; level: number; c: Inline[] }
     | { t: "code"; lang: string; text: string }
-    | { t: "ul" | "ol"; items: Inline[][] }
+    | { t: "ul"; items: Inline[][] }
+    | { t: "ol"; start: number; items: Inline[][] }
     | { t: "quote"; blocks: Block[] }
     | { t: "table"; head: Inline[][]; rows: Inline[][][] }
     | { t: "hr" };
@@ -141,13 +142,25 @@ export function parseMarkdown(src: string): Block[] {
             continue;
         }
         const ul = /^\s*[-*+]\s+(.*)$/;
-        const ol = /^\s*\d+[.)]\s+(.*)$/;
-        if (ul.test(line) || ol.test(line)) {
-            const kind = ul.test(line) ? "ul" : "ol";
-            const re = kind === "ul" ? ul : ol;
+        const ol = /^\s*(\d{1,9})([.)])\s+(.*)$/;
+        if (ul.test(line)) {
             const items: Inline[][] = [];
-            while (i < lines.length && re.test(lines[i]!)) items.push(parseInline(lines[i++]!.match(re)![1]!));
-            out.push({ t: kind, items });
+            while (i < lines.length && ul.test(lines[i]!)) items.push(parseInline(lines[i++]!.match(ul)![1]!));
+            out.push({ t: "ul", items });
+            continue;
+        }
+        let ordered = line.match(ol);
+        if (ordered) {
+            const start = Number(ordered[1]);
+            const delimiter = ordered[2];
+            const items: Inline[][] = [];
+            while (ordered && ordered[2] === delimiter) {
+                items.push(parseInline(ordered[3]!));
+                i += 1;
+                while (i < lines.length && !lines[i]!.trim()) i += 1;
+                ordered = lines[i]?.match(ol) ?? null;
+            }
+            out.push({ t: "ol", start, items });
             continue;
         }
         // 문단: 빈 줄이나 다른 블록 시작까지. 줄바꿈은 그대로 보인다.

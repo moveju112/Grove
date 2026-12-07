@@ -48,6 +48,12 @@ export const activityDisplayOptions = [
     { value: "hidden", label: "숨김" },
 ] as const;
 
+// "orbit"은 기존 잎 무리, "grow"는 줄기가 자라며 잎이 피었다 지는 모양이다.
+export const vineStyleOptions = [
+    { value: "orbit", label: "잎 무리" },
+    { value: "grow", label: "자라는 줄기" },
+] as const;
+
 export const progressVisibilityOptions = [
     { value: "expanded", label: "항상 펼치기" },
     { value: "collapse", label: "완료 후 접기" },
@@ -81,6 +87,8 @@ export type Prefs = {
     activityDisplay: (typeof activityDisplayOptions)[number]["value"];
     sessionVineLength: "short" | "medium" | "long";
     sessionVineSpeed: "slow" | "normal" | "fast";
+    sessionVineSize: "normal" | "large" | "xlarge";
+    sessionVineStyle: (typeof vineStyleOptions)[number]["value"];
     sessionVineGroups: (typeof VINE_GROUPS)[number];
     clock: "system" | "24h" | "12h";
     timeStyle: "absolute" | "relative";
@@ -135,13 +143,14 @@ export const defaultPrefs: Prefs = {
     runningSendMode: "steer",
     progressVisibility: "collapse",
     keyboardShortcuts: DEFAULT_SHORTCUTS,
-    activityDisplay: "animated", sessionVineLength: "medium", sessionVineSpeed: "normal", sessionVineGroups: 2,
+    activityDisplay: "animated", sessionVineLength: "medium", sessionVineSpeed: "normal", sessionVineSize: "normal", sessionVineStyle: "orbit", sessionVineGroups: 2,
 };
 const CLOCKS: readonly Prefs["clock"][] = ["system", "24h", "12h"];
 const TIME_STYLES: readonly Prefs["timeStyle"][] = ["absolute", "relative"];
 const RUNNING_SEND_MODES: readonly FollowKind[] = ["queue", "steer", "interrupt"];
 const VINE_LENGTHS: readonly Prefs["sessionVineLength"][] = ["short", "medium", "long"];
 const VINE_SPEEDS: readonly Prefs["sessionVineSpeed"][] = ["slow", "normal", "fast"];
+const VINE_SIZES: readonly Prefs["sessionVineSize"][] = ["normal", "large", "xlarge"];
 const PREFS_EVENT = "grove-prefs";
 
 export function loadPrefs(): Prefs {
@@ -165,6 +174,8 @@ export function loadPrefs(): Prefs {
         }
         if (!VINE_LENGTHS.includes(prefs.sessionVineLength)) prefs.sessionVineLength = defaultPrefs.sessionVineLength;
         if (!VINE_SPEEDS.includes(prefs.sessionVineSpeed)) prefs.sessionVineSpeed = defaultPrefs.sessionVineSpeed;
+        if (!VINE_SIZES.includes(prefs.sessionVineSize)) prefs.sessionVineSize = defaultPrefs.sessionVineSize;
+        if (!vineStyleOptions.some(({ value }) => value === prefs.sessionVineStyle)) prefs.sessionVineStyle = defaultPrefs.sessionVineStyle;
         if (!VINE_GROUPS.includes(prefs.sessionVineGroups)) prefs.sessionVineGroups = defaultPrefs.sessionVineGroups;
         prefs.recentWindows = normalizeRecentWindows(Array.isArray(prefs.recentWindows) ? prefs.recentWindows : []);
         if (!isRecentWindow(prefs.recentWindow)) prefs.recentWindow = defaultPrefs.recentWindow;

@@ -151,6 +151,8 @@ for (const width of [390, 1400]) {
                 const groups = page.getByRole("combobox", { name: "잎 무리 수", exact: true });
                 const length = page.getByRole("combobox", { name: "잎 무리 길이", exact: true });
                 const speed = page.getByRole("combobox", { name: "잎 회전 속도", exact: true });
+                const size = page.getByRole("combobox", { name: "잎 크기", exact: true });
+                const vineStyle = page.getByRole("combobox", { name: "효과 모양", exact: true });
                 const ring = pane.getByTestId("tab-running");
                 if (width >= 760) await expect(ring).toHaveCSS("animation-iteration-count", "infinite");
                 await selectChoice(display, "static");
@@ -170,9 +172,23 @@ for (const width of [390, 1400]) {
                 await expect(length).toBeDisabled();
                 await expect(speed).toBeDisabled();
                 await expect(groups).toBeDisabled();
+                await expect(size).toBeDisabled();
+                await expect(vineStyle).toBeDisabled();
                 await selectChoice(display, "animated");
                 await selectChoice(length, "long");
                 await selectChoice(speed, "fast");
+                await expect(indicator.locator("[data-vine-leaf]")).toHaveCount(36);
+                const leafBox = indicator.locator("[data-vine-head] svg").first();
+                await expect(leafBox).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
+                await selectChoice(size, "xlarge");
+                // 잎 수는 그대로 두고 잎만 두 배로 키운다.
+                await expect(leafBox).toHaveCSS("transform", "matrix(2, 0, 0, 2, 0, 0)");
+                await expect(indicator.locator("[data-vine-leaf]")).toHaveCount(36);
+                await page.screenshot({ path: info.outputPath("session-vines-xlarge.png") });
+                await selectChoice(vineStyle, "grow");
+                await expect(indicator.getByTestId("session-vine-growth")).toBeAttached();
+                await expect(indicator.locator("[data-vine-leaf]")).toHaveCount(0);
+                await selectChoice(vineStyle, "orbit");
                 await expect(indicator.locator("[data-vine-leaf]")).toHaveCount(36);
                 for (const count of [3, 4, 7]) {
                     await selectChoice(groups, String(count));
@@ -358,6 +374,61 @@ for (const width of [390, 1400]) {
             } finally {
                 await apiCall("POST", `/turns/${turn.turn.id}/cancel`);
             }
+        });
+    });
+}
+
+for (const width of [390, 1400]) {
+    test.describe(`${width}px 자라는 줄기`, () => {
+        test.use({ viewport: { width, height: 844 } });
+
+        test("새순이 둘레를 따라 줄기를 늘이고 잎을 피웠다 지우며 움직임 줄이기에서는 멈춘다", async ({ page }, info) => {
+            await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
+            const { profile, session, indicator, view, pane } = await openSession(page, `자라는 줄기 ${width}`);
+            await page.evaluate(() => {
+                const prefs = JSON.parse(localStorage.getItem("grove.device.prefs") ?? "{}");
+                localStorage.setItem("grove.device.prefs", JSON.stringify({ ...prefs, activityDisplay: "animated", sessionVineStyle: "grow" }));
+                window.dispatchEvent(new Event("grove-prefs"));
+            });
+            const question = `줄기가 자라는 모양 ${width}`;
+            await script({ marker: question, hang: true, frames: frames.text(["검사 중이에요."]).slice(0, 1) });
+            const turn = await apiCall<{ turn: { id: string } }>("POST", `/sessions/${session.id}/turns`, { text: question, profile_id: profile });
+            try {
+                await expect(view.getByText("검사 중이에요.", { exact: true })).toBeVisible();
+                await expect(indicator).toHaveCSS("opacity", "1");
+                await expect(indicator.getByTestId("session-vine-growth")).toBeAttached();
+                await expect(indicator.locator("[data-vine-tile]")).toHaveCount(0);
+                await expect(indicator.locator("[data-vine-growth-bud]")).toHaveCount(2);
+                const bud = indicator.locator("[data-vine-growth-bud]").first();
+                const position = await bud.boundingBox();
+                await expect.poll(() => bud.boundingBox()).not.toEqual(position);
+                const stem = indicator.locator("[data-vine-growth-stem]").first();
+                const offset = await stem.evaluate((node) => getComputedStyle(node).strokeDashoffset);
+                await expect.poll(() => stem.evaluate((node) => getComputedStyle(node).strokeDashoffset)).not.toBe(offset);
+                // 새순이 지나간 꼬리 안의 잎만 보이고 나머지 둘레의 잎은 숨는다.
+                const opacities = await indicator.locator("[data-vine-growth-node]").evaluateAll((nodes) =>
+                    nodes.map((node) => Number(getComputedStyle(node).opacity)));
+                expect(opacities.filter((value) => value > .5).length).toBeGreaterThan(5);
+                expect(opacities.filter((value) => value === 0).length).toBeGreaterThan(opacities.length / 3);
+                await indicator.evaluate((node) => node.getAnimations({ subtree: true }).forEach((animation) => {
+                    if (animation.effect?.getTiming().iterations === Infinity) {
+                        animation.pause();
+                        animation.currentTime = 3000;
+                    }
+                }));
+                for (const theme of ["light", "dark"] as const) {
+                    await page.emulateMedia({ colorScheme: theme });
+                    await expect(pane).toHaveCSS("background-color", theme === "dark" ? "rgb(23, 26, 32)" : "rgb(255, 255, 255)");
+                    await page.screenshot({ path: info.outputPath(`vine-growth-${theme}-${width}.png`) });
+                }
+                await page.emulateMedia({ reducedMotion: "reduce" });
+                await expect(indicator.getByTestId("session-activity-static")).toBeVisible();
+                await expect(indicator.getByTestId("session-vine-growth")).toHaveCount(0);
+                expect(await indicator.evaluate((node) => node.getAnimations({ subtree: true }).length)).toBe(0);
+            } finally {
+                await apiCall("POST", `/turns/${turn.turn.id}/cancel`);
+            }
+            await expect(indicator).toHaveCount(0);
         });
     });
 }

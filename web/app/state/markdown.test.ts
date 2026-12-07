@@ -14,6 +14,16 @@ describe("markdown", () => {
         expect(b[4]).toEqual({ t: "code", lang: "rust", text: "fn main() {}" });
     });
 
+    it("keeps blank-separated ordered items together and honors the starting number", () => {
+        expect(parseMarkdown("7. 첫째\n\n1. 둘째\n \n9. 셋째\n\n본문\n\n3) 새 목록\n\n1) 다음 항목\n\n1. 점으로 시작"))
+            .toMatchObject([
+                { t: "ol", start: 7, items: [[{ v: "첫째" }], [{ v: "둘째" }], [{ v: "셋째" }]] },
+                { t: "p", c: [{ v: "본문" }] },
+                { t: "ol", start: 3, items: [[{ v: "새 목록" }], [{ v: "다음 항목" }]] },
+                { t: "ol", start: 1, items: [[{ v: "점으로 시작" }]] },
+            ]);
+    });
+
     it("parses tables and unterminated fences", () => {
         const b = parseMarkdown("| a | b |\n|---|:-:|\n| 1 | `2` |\n\n```\n끝나지 않은 코드");
         expect(b[0]).toMatchObject({ t: "table", head: [[{ t: "text", v: "a" }], [{ t: "text", v: "b" }]] });

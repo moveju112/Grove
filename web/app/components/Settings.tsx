@@ -10,7 +10,7 @@ import { HelpTip } from "./HelpTip";
 import { ApiError, PROTOCOL, api, logout } from "../api/client";
 import { ServerActionButton } from "./pwa/ServerActionButton";
 import type { Definition, DefinitionDetail, ModelProfile, SecretInfo } from "../api/generated";
-import { activityDisplayOptions, isActivityAnimated, NOTICE_SECONDS, type NoticeSeconds, type Prefs, loadPrefs, progressVisibilityOptions, savePrefs, themeOptions, topNoticeKinds, usePrefs, VINE_GROUPS } from "../state/device";
+import { activityDisplayOptions, isActivityAnimated, vineStyleOptions, NOTICE_SECONDS, type NoticeSeconds, type Prefs, loadPrefs, progressVisibilityOptions, savePrefs, themeOptions, topNoticeKinds, usePrefs, VINE_GROUPS } from "../state/device";
 import { PushNotifications, PushStatusContext } from "./PushNotifications";
 import { AppNotificationPermission } from "./AppNotificationPermission";
 import { NotificationTests } from "./NotificationTests";
@@ -103,7 +103,7 @@ export const ITEMS: Item[] = [
     { id: "top-notice", menu: "notifications", label: "상단 알림", keywords: "top banner toast notice 상단 알림 배너 카드 오류 에러 질문 답변 완료 표시 시간 초 끄기 자동 닫힘", scope: "이 기기" },
     { id: "time", menu: "display", label: "시간 표시", keywords: "time clock 24 12 시계 시각 상대 날짜 턴 경과 소요 대기", scope: "이 기기" },
     { id: "transcript", menu: "display", label: "대화 표시", keywords: "진행사항 보기 진행 설명 완료 시 접기 도구 작업 CLI progress", scope: "이 기기" },
-    { id: "leaves", menu: "display", label: "진행 중 효과", keywords: "대기 중 새싹 표시 잎 애니메이션 정지 표시 숨김 상단 탭 링 잎 무리 수 잎 무리 길이 잎 회전 속도", scope: "이 기기" },
+    { id: "leaves", menu: "display", label: "진행 중 효과", keywords: "대기 중 새싹 표시 잎 애니메이션 정지 표시 숨김 상단 탭 링 효과 모양 자라는 줄기 잎 무리 수 잎 무리 길이 잎 크기 잎 회전 속도", scope: "이 기기" },
     { id: "devices", menu: "devices", label: "기기·등록 링크", keywords: "device token pair 등록 기기 토큰 QR 링크 페어링 폐기 분실", scope: "서버 전체" },
     { id: "hosts", menu: "devices", label: "데몬 연결", keywords: "host 서버 연결 주소 별명 데몬", scope: "이 기기" },
     { id: "device-name", menu: "devices", label: "클라이언트 이름", keywords: "이 기기 이름 device name 클라이언트", scope: "이 기기" },
@@ -410,12 +410,17 @@ function DisplayPrefs({ show }: {
                     <Stack gap={2} paddingBlockStart={2}>
                         <Select label="진행 중 표시" value={p.activityDisplay} options={[...activityDisplayOptions]}
                             onChange={(value) => set({ ...p, activityDisplay: value as Prefs["activityDisplay"] })} />
+                        <Select label="효과 모양" value={p.sessionVineStyle} options={[...vineStyleOptions]} disabled={!isActivityAnimated(p.activityDisplay)}
+                            onChange={(value) => set({ ...p, sessionVineStyle: value as Prefs["sessionVineStyle"] })} />
                         <Select label="잎 무리 수" value={String(p.sessionVineGroups)} disabled={!isActivityAnimated(p.activityDisplay)}
                             onChange={(value) => set({ ...p, sessionVineGroups: Number(value) as Prefs["sessionVineGroups"] })}
                             options={VINE_GROUPS.map((count) => ({ value: String(count), label: `${count}개` }))} />
                         <Select label="잎 무리 길이" value={p.sessionVineLength} disabled={!isActivityAnimated(p.activityDisplay)}
                             onChange={(value) => set({ ...p, sessionVineLength: value as Prefs["sessionVineLength"] })}
                             options={[{ value: "short", label: "짧게" }, { value: "medium", label: "기본" }, { value: "long", label: "길게" }]} />
+                        <Select label="잎 크기" value={p.sessionVineSize} disabled={!isActivityAnimated(p.activityDisplay)}
+                            onChange={(value) => set({ ...p, sessionVineSize: value as Prefs["sessionVineSize"] })}
+                            options={[{ value: "normal", label: "기본" }, { value: "large", label: "크게" }, { value: "xlarge", label: "아주 크게" }]} />
                         <Select label="잎 회전 속도" value={p.sessionVineSpeed} disabled={!isActivityAnimated(p.activityDisplay)}
                             onChange={(value) => set({ ...p, sessionVineSpeed: value as Prefs["sessionVineSpeed"] })}
                             options={[{ value: "slow", label: "느리게" }, { value: "normal", label: "기본" }, { value: "fast", label: "빠르게" }]} />

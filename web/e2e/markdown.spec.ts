@@ -26,8 +26,9 @@ test("모델 답의 Markdown을 표시하고 HTML·스크립트·javascript 링�
         "- 목록 하나",
         "- 목록 둘",
         "",
-        "1. 순서 하나",
-        "2. 순서 둘",
+        "7. 순서 하나",
+        "",
+        "1. 순서 둘",
         "",
         "| 항목 | 값 |",
         "|---|---|",
@@ -47,7 +48,9 @@ test("모델 답의 Markdown을 표시하고 HTML·스크립트·javascript 링�
     await expect(msg.locator("h4")).toHaveText("결과", { timeout: 15_000 });
     await expect(msg.locator("strong")).toHaveText("굵게");
     await expect(msg.locator("ul").getByRole("listitem")).toHaveText(["목록 하나", "목록 둘"]);
-    await expect(msg.locator("ol").getByRole("listitem")).toHaveText(["순서 하나", "순서 둘"]);
+    const ordered = msg.locator("ol");
+    await expect(ordered).toHaveAttribute("start", "7");
+    await expect(ordered.getByRole("listitem")).toHaveText(["순서 하나", "순서 둘"]);
     await expect(msg.locator("table td").first()).toHaveText("a");
     await expect(msg.getByRole("link", { name: "문서" })).toHaveAttribute("href", "https://example.com/doc");
     await expect(msg.getByRole("link", { name: "문서" })).toHaveAttribute("rel", /noopener/);

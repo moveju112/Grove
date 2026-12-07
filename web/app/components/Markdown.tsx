@@ -193,7 +193,7 @@ function block(b: Block, k: number): ReactNode {
             );
         case "ol":
             return (
-                <GroveList density="compact" edge="flush" listStyle="decimal" key={k}>
+                <GroveList density="compact" edge="flush" listStyle="decimal" start={b.start} key={k}>
                     {b.items.map((it, j) => (
                         <GroveListItem key={j} align="first-line" label={inl(it)} />
                     ))}
