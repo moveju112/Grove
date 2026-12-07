@@ -1,4 +1,5 @@
 import { Banner, type BannerProps } from "@astryxdesign/core/Banner";
+import { Stack } from "@astryxdesign/core/Stack";
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePrefs } from "../state/device";
@@ -51,13 +52,13 @@ export function TimedNotice({ tone, seconds, onExpire, children, timerTestId, "d
             left.current = Math.max(0, left.current - (performance.now() - started));
         };
     }, [paused]);
-    return <div {...stylex.props(noticeStyles.interactive, styles.frame)} data-testid={testId}
+    return <Stack gap={0} xstyle={[noticeStyles.interactive, styles.frame]} data-testid={testId}
         onPointerEnter={() => setHovered(true)} onPointerLeave={() => setHovered(false)}
         onFocus={() => setFocused(true)}
         onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false); }}>
         {children}
-        <div aria-hidden="true" data-testid={timerTestId} {...stylex.props(styles.bar, styles[tone], styles.duration(duration), paused && styles.paused)} />
-    </div>;
+        <Stack aria-hidden="true" data-testid={timerTestId} xstyle={[styles.bar, styles[tone], styles.duration(duration), paused && styles.paused]} />
+    </Stack>;
 }
 
 /** 떠 있는 오류 알림. 직접 닫거나 기기 설정의 시간이 지나면 사라지고, 설정에서 끄면 띄우지 않는다. 같은 문제의 차단·재확인은 각 상태가 계속 맡는다. */

@@ -156,7 +156,7 @@ function OrderedCliWork({ content, prior, open, active, live }: {
                     label={<Text type="supporting">{detailedActivityLabel(item)}{item.program && <> · {item.program}</>}</Text>}
                     description={<>
                         {item.paths?.filter((path) => !item.edits?.some((edit) => edit.path === path))
-                            .map((path, i) => <Text key={i} display="block" type="supporting" maxLines={1}><span title={path}>{path}</span></Text>)}
+                            .map((path, i) => <Text key={i} type="supporting" maxLines={1}>{path}</Text>)}
                         {item.edits?.map((edit, i) => <CliInlineEdit key={i} edit={edit} />)}
                         {(item.duration_ms != null || item.exit_code != null) && <Text display="block" type="supporting" color="secondary">
                             {[item.exit_code != null ? `종료 코드 ${item.exit_code}` : null,

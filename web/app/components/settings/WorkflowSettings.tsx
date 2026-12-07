@@ -3,7 +3,6 @@ import { Stack } from "@astryxdesign/core/Stack";
 import { Switch } from "@astryxdesign/core/Switch";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
-import * as stylex from "@stylexjs/stylex";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../../api/client";
 import type { Definition } from "../../api/generated";
@@ -171,7 +170,7 @@ function WorkflowRowView({ feature, model, item, fallback, linkedKey, onLinkRead
     return <Card padding={0} data-testid={`workflow-${feature.id}`} xstyle={styles.row}>
         <Stack ref={header} direction="horizontal" align="center" gap={2} xstyle={styles.header}
             data-setting-key={feature.flag} data-settings-target={targetLabel} data-testid={feature.flag ? `setting-${feature.flag}` : undefined}>
-            <span {...stylex.props(styles.icon)}><Icon name={feature.icon} size={14} color="secondary" /></span>
+            <Stack as="span" xstyle={styles.icon}><Icon name={feature.icon} size={14} color="secondary" /></Stack>
             <Text xstyle={styles.label}>{feature.label}</Text>
             <Stack direction="horizontal" align="center" gap={1} xstyle={styles.actions}>
                 <Text type="supporting" color={on ? "inherit" : "secondary"} aria-hidden="true">{on ? "켜짐" : "꺼짐"}</Text>

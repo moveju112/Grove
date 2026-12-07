@@ -11,7 +11,7 @@ export const composerStyles = stylex.create({
     secondRow: { gridRow: "2" },
     modelControl: { minWidth: 0 },
     favoritesSection: { borderBottom: "1px solid var(--line)" },
-    favoriteColumns: { display: "grid", minWidth: 0 },
+    favoriteColumns: { minWidth: 0 },
     favoriteColumn: {
         minWidth: 0,
         ":not(:first-child)": { borderInlineStart: "1px solid var(--line)", paddingInlineStart: "var(--spacing-1)", marginInlineStart: "var(--spacing-1)" },
@@ -24,6 +24,8 @@ export const composerStyles = stylex.create({
     favoriteStar: { minHeight: 44, flexShrink: 0 },
     activeFavoriteStar: { color: "var(--warn)" },
     modelTrigger: { minWidth: 0, minHeight: 32, height: "auto", paddingInline: 8, textAlign: "start" },
+    profileTrigger: { minWidth: 0, minHeight: 44, fontSize: "inherit" },
+    profileDetail: { minWidth: 0, flexShrink: 2 },
     modelName: { flexGrow: 1, minWidth: 0, whiteSpace: "normal", overflowWrap: "anywhere" },
     modelMeasurement: {
         position: "fixed", visibility: "hidden", pointerEvents: "none", inset: "0 auto auto -10000px",

@@ -1,4 +1,4 @@
-import { Stack as GroveStack } from "@astryxdesign/core/Stack";
+import { Stack as GroveStack, StackItem } from "@astryxdesign/core/Stack";
 import { Text as GroveText } from "@astryxdesign/core/Text";
 import { Select } from "../design/Select";
 import { Button as GroveButton } from "../design/Button";
@@ -9,9 +9,6 @@ import { useCapability } from "../state/capabilities";
 import { useServerBlockReason } from "./pwa/lifecycle";
 import { sortModels } from "./model-catalog";
 import { Icon } from "./icons";
-import * as stylex from "@stylexjs/stylex";
-
-const styles = stylex.create({ select: { minWidth: 0, flexGrow: 1 } });
 
 const OPEN_KEYS = new Set(["Enter", " ", "ArrowDown", "ArrowUp"]);
 
@@ -61,14 +58,14 @@ export function useProfileCatalog(profile: ModelProfile, onChoose: (model: strin
         ...models.map((model) => ({ value: model.id, label: model.name === model.id ? model.id : `${model.name} · ${model.id}` })),
     ];
     const control = <GroveStack direction="horizontal" align="center" gap={1} role="group" aria-label={`${profile.name} 모델 목록`}>
-        <GroveStack xstyle={styles.select} onPointerDownCapture={loadOnOpen}
+        <StackItem size="fill" onPointerDownCapture={loadOnOpen}
             onKeyDownCapture={(event) => { if (OPEN_KEYS.has(event.key)) loadOnOpen(); }}>
             <Select label={`${profile.name} 공급자 모델`} hideLabel value={profile.model} data-testid="profile-model"
                 isLoading={busy && !catalog}
                 disabled={(busy && catalog !== null) || stale || error !== null || !!serverBlocked} disabledMessage={serverBlocked ?? undefined}
                 onChange={(value) => { if (value && catalog && value !== profile.model) onChoose(value, catalog.profile_revision); }}
                 options={options} />
-        </GroveStack>
+        </StackItem>
         <GroveButton type="button" variant="secondary" appearance="icon" disabled={busy}
             aria-label="모델 목록 새로고침" title={busy ? "목록 조회 중…" : "모델 목록 새로고침"} onClick={() => void refresh()}>
             <Icon name="restore" size={16} />

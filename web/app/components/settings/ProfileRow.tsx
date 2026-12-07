@@ -1,4 +1,6 @@
 import { Card } from "@astryxdesign/core/Card";
+import { Grid } from "@astryxdesign/core/Grid";
+import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Stack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import * as stylex from "@stylexjs/stylex";
@@ -25,20 +27,19 @@ const PROTOCOL_LABELS: Record<string, string> = {
 };
 
 const styles = stylex.create({
-    dot: { width: 8, height: 8, flexShrink: 0, borderRadius: "var(--radius-full)", backgroundColor: "var(--line-strong)" },
+    dot: { width: 8, height: 8, flexShrink: 0, backgroundColor: "var(--line-strong)" },
     ok: { backgroundColor: "var(--ok)" },
     failed: { backgroundColor: "var(--err)" },
     name: { minWidth: 0 },
     body: { containerType: "inline-size", containerName: "profile" },
     // 카드마다 이름·모델·동작 열의 시작 위치가 같도록 고정 열을 쓰고, 좁으면 한 열로 쌓는다.
     heading: {
-        display: "grid", alignItems: "center", columnGap: "var(--spacing-4)", rowGap: "var(--spacing-2)",
         gridTemplateColumns: { default: "200px 190px minmax(0, 1fr)", "@container profile (max-width: 560px)": "minmax(0, 1fr)" },
     },
     identity: { minWidth: 0 },
     // 한글 단어 중간에서 끊지 않되, 긴 URL·버전은 칸 안에서 줄바꿈한다.
     summary: { wordBreak: "keep-all", overflowWrap: "anywhere" },
-    actions: { justifySelf: { default: "end", "@container profile (max-width: 560px)": "start" }, flexWrap: "wrap" },
+    actions: { justifySelf: { default: "end", "@container profile (max-width: 560px)": "start" } },
 });
 
 type Check = ModelProfile["last_check"];
@@ -86,9 +87,10 @@ export function ProfileRow({ profile: p, profiles, secrets, run }: {
     const failed = p.last_check?.ok === false;
     return <Card width="100%" padding={5} data-testid="model-profile">
         <Stack gap={2} xstyle={styles.body}>
-            <div {...stylex.props(styles.heading)} data-testid="profile-heading">
+            <Grid align="center" columnGap={4} rowGap={2} xstyle={styles.heading} data-testid="profile-heading">
                 <Stack direction="horizontal" align="center" gap={2} xstyle={styles.identity}>
-                    <span aria-hidden {...stylex.props(styles.dot, p.last_check?.ok === true && styles.ok, failed && styles.failed)} />
+                    <StatusDot aria-hidden="true" label="" variant={failed ? "error" : p.last_check?.ok ? "success" : "neutral"}
+                        xstyle={[styles.dot, p.last_check?.ok && styles.ok, failed && styles.failed]} />
                     <Stack gap={0} xstyle={styles.name}>
                         <Text type="label" weight="semibold" wordBreak="break-word"><ProviderMark protocol={p.protocol} />{p.name}</Text>
                         <Text type="supporting" color="secondary" xstyle={styles.summary}>
@@ -99,8 +101,8 @@ export function ProfileRow({ profile: p, profiles, secrets, run }: {
                         </Text>
                     </Stack>
                 </Stack>
-                {catalog.control ?? <span />}
-                <Stack direction="horizontal" align="center" gap={1.5} xstyle={styles.actions}>
+                {catalog.control ?? <Stack aria-hidden="true" />}
+                <Stack direction="horizontal" align="center" wrap="wrap" gap={1.5} xstyle={styles.actions}>
                     {authSupported && ACCOUNT_PROTOCOLS.has(p.protocol) && <Suspense fallback={null}>
                         <AgentAccount protocol={p.protocol} name={p.name} disabled={false} />
                     </Suspense>}
@@ -128,7 +130,7 @@ export function ProfileRow({ profile: p, profiles, secrets, run }: {
                         <ServerActionButton variant="secondary" density="compact" onClick={() => void run(() => api.del(`/model-profiles/${p.id}`))}>삭제</ServerActionButton>
                     </ActionMenu>
                 </Stack>
-            </div>
+            </Grid>
             {failed && <CheckFailure c={p.last_check!} />}
             {catalog.messages}
         </Stack>

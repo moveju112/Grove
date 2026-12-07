@@ -1,4 +1,5 @@
 import { Stack } from "@astryxdesign/core/Stack";
+import { Grid } from "@astryxdesign/core/Grid";
 import { Select } from "../design/Select";
 import { DraftInput } from "../design/Fields";
 import { Text } from "@astryxdesign/core/Text";
@@ -7,11 +8,6 @@ import { useCapability } from "../state/capabilities";
 import { HelpTip, SentenceText } from "./HelpTip";
 import { useProfileDraft } from "./settings/useProfileDraft";
 import { AutosaveStatus } from "./settings/AutosaveStatus";
-import * as stylex from "@stylexjs/stylex";
-
-const styles = stylex.create({
-    fields: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "var(--spacing-4)", alignItems: "end" },
-});
 
 const FEATURES = [
     ["images", "이미지 입력"], ["tools", "Grove 도구 루프"],
@@ -61,7 +57,7 @@ function CapabilitiesEditor({ profile }: { profile: ModelProfile }) {
         <Stack direction="horizontal" align="center" gap={1.5}>모델 기능 <HelpTip label="모델 기능 도움말">
             <SentenceText text="응답 대기 한도는 모델 출력 없이 기다릴 최대 시간이며 비우면 3600초입니다. 소유자가 확인한 값만 입력하세요. Fast는 Codex 모델이 제공한 속도 목록에서 선택합니다. native PDF는 지원하지 않습니다." />
         </HelpTip></Stack>
-        <div {...stylex.props(styles.fields)}>
+        <Grid columns={{ minWidth: 200, repeat: "fit" }} gap={4} align="end">
         <DraftInput type="number" min={1} step={1} label="context token 수" value={value.context} onChange={(context) => state.change({ ...value, context })} onBlur={state.blur} />
         <DraftInput type="number" min={1} max={4294967295} step={1} label="모델 출력 상한" value={value.output} isDisabled={fixedGeneration} onChange={(output) => state.change({ ...value, output })} onBlur={state.blur} />
         <DraftInput type="number" min={1} max={4294967295} step={1} label="요청 출력 token 수" value={value.requested} isDisabled={fixedGeneration} onChange={(requested) => state.change({ ...value, requested })} onBlur={state.blur} />
@@ -70,7 +66,7 @@ function CapabilitiesEditor({ profile }: { profile: ModelProfile }) {
         {FEATURES.map(([key, label]) => <Select key={key} label={`${label} 지원 여부`} value={value.features[key]} disabled={(cli && key !== "effort" && key !== "images") || (fixedGeneration && key === "temperature")}
             onChange={(next) => { state.change({ ...value, features: { ...value.features, [key]: next } }); state.commit(); }}
             options={[{ value: "", label: "미확인" }, { value: "true", label: "지원" }, { value: "false", label: "미지원" }]} />)}
-        </div>
+        </Grid>
         <AutosaveStatus state={state} />
     </Stack>;
 }

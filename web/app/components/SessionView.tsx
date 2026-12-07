@@ -3,7 +3,6 @@ import { ChatMessage, ChatMessageBubble } from "@astryxdesign/core/Chat";
 import { Card } from "@astryxdesign/core/Card";
 import { contentStyles } from "../design/content.stylex";
 import { Select } from "../design/Select";
-import { CodeBlock } from "../design/CodeBlock";
 import { StatusBadge } from "../design/StatusBadge";
 import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
 import { Text as GroveText } from "@astryxdesign/core/Text";
@@ -14,7 +13,6 @@ import { ActionMenu, DetailDialog, Panel, ToolsTrigger, Workbench } from "./ui/C
 import { Suspense, lazy, memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { FileLinkContext, FileRefContext, Markdown } from "./Markdown";
 import { usePrefs } from "../state/device";
-import { absoluteTime } from "../state/time";
 import { When } from "./When";
 import { useFocusRequest } from "../state/focus";
 import { queueText } from "../state/queue";
@@ -44,6 +42,7 @@ import { subscribeSecondTick } from "../state/secondTick";
 import { AssistantIdentity } from "./assistant-identity";
 import { ApprovalCard, currentApprovalContract } from "./approvals";
 import { TurnTiming } from "./turn-timing/TurnTiming";
+import { EndScopeWarnings, EvidenceText, hasEvidenceText, TurnEndRecord, type EndErrorData } from "./TurnEndRecord";
 import { checkCompatibility, useServerBlockReason } from "./pwa/lifecycle";
 import { MessageCopyButton as CopyButton } from "./capabilities/MessageCopyButton";
 import { CompactionDetails, type CompactionRecord } from "./compaction/CompactionDetails";
@@ -680,7 +679,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                             <GroveText type="supporting">{(failedTurn.error as EndErrorData)?.message}</GroveText>
                             <GroveText type="supporting" color="secondary">자동으로 다시 실행하지 않아요.</GroveText>
                         </Stack>
-                        {(failedTurn.error as EndErrorData)?.scope && <EndScope s={(failedTurn.error as EndErrorData).scope!} warningsOnly />}
+                        {(failedTurn.error as EndErrorData)?.scope && <EndScopeWarnings scope={(failedTurn.error as EndErrorData).scope!} />}
                         {failedTurn.evidence && !("corrupt" in failedTurn.evidence) && failedTurn.evidence.cli_execution_attempted && <TurnEvidenceWarning />}
                         <Stack as="footer" direction="horizontal" align="center" wrap="wrap" gap={1.5}>
                             {failedTurn.evidence && <TurnEvidence e={failedTurn.evidence} />}
@@ -756,17 +755,6 @@ function TurnEvidence({ e }: { e: NonNullable<Turn["evidence"]> }) {
             <EvidenceText e={e} />
         </DetailDialog>
     );
-}
-
-function hasEvidenceText(e: NonNullable<Turn["evidence"]>) {
-    return !("corrupt" in e) && (e.text_chars > 0 || e.truncated);
-}
-
-function EvidenceText({ e }: { e: Extract<NonNullable<Turn["evidence"]>, { text: string }> }) {
-    return <>
-        {e.truncated && <GroveText type="supporting" color="secondary">앞부분만 보존했어요.</GroveText>}
-        <CodeBlock code={e.text} maxHeight="12em" />
-    </>;
 }
 
 function isTurnEnded(m: Message) {
@@ -914,65 +902,6 @@ const MessageView = memo(function MessageView({ m }: { m: Message }) {
         </ChatMessage>
     );
 });
-
-type EndErrorData = {
-    code?: string; message?: string; at?: string; last_progress_at?: string;
-    budget?: { max_minutes?: number };
-    settings?: { provider_timeout_secs?: number };
-    provider_stream?: { event: string; code?: string; incomplete_reason?: string };
-    scope?: EndScopeData;
-};
-
-/// compact: 실패 카드의 '오류 상세' 링크. 아니면 종료 구분선의 '상세' 링크이며 중단 전 응답도 함께 보인다.
-function TurnEndRecord({ status, error: e, compact = false, evidence = null }: { status: string; error: EndErrorData; compact?: boolean; evidence?: Turn["evidence"] | null }) {
-    const prefs = usePrefs("clock", "timeStyle");
-    const timeZone = useLive((live) => live.serverTimeZone ?? "UTC");
-    return <DetailDialog appearance="link" label="요청 종료 기록" data-testid={compact ? "msg-turn-ended" : undefined}
-        title={compact ? "오류 상세" : <>요청 종료 · {e.message} (<code>{e.code}</code>)</>}
-        trigger={compact ? undefined : "상세"} showExpand={compact}>
-        {compact && e.message && <GroveText as="p" display="block" type="inherit">{e.message}</GroveText>}
-        <GroveText as="p" display="block" type="inherit">상태: {status} · <code>{e.code}</code></GroveText>
-        {e.at && <GroveText as="p" display="block" type="inherit">발생 시각: <time dateTime={e.at} title={e.at}>{absoluteTime(e.at, prefs, "datetime", timeZone)}</time></GroveText>}
-        {e.last_progress_at && <GroveText as="p" display="block" type="inherit">마지막 진행: <time dateTime={e.last_progress_at} title={e.last_progress_at}>{absoluteTime(e.last_progress_at, prefs, "datetime", timeZone)}</time></GroveText>}
-        {e.budget?.max_minutes != null && <GroveText as="p" display="block" type="inherit">적용 예산: {e.budget.max_minutes}분</GroveText>}
-        {e.provider_stream && <GroveText as="p" display="block" type="inherit">Codex 이벤트: <code>{e.provider_stream.event}</code></GroveText>}
-        {e.provider_stream?.code && <GroveText as="p" display="block" type="inherit">Codex 오류 코드: <code>{e.provider_stream.code}</code></GroveText>}
-        {e.provider_stream?.incomplete_reason && <GroveText as="p" display="block" type="inherit">미완료 사유: <code>{e.provider_stream.incomplete_reason}</code></GroveText>}
-        {e.settings?.provider_timeout_secs != null && <GroveText as="p" display="block" type="inherit">모델 응답 대기 한도: {e.settings.provider_timeout_secs}초 (설정 › 모델·키 › 모델 프로필 › 상세 설정에서 변경)</GroveText>}
-        {e.scope && <EndScope s={e.scope} />}
-        {evidence && "corrupt" in evidence && <GroveText as="p" display="block" type="inherit">손상된 중단 시점 기록({evidence.kind})은 표시할 수 없으며 원본은 보존합니다.</GroveText>}
-        {evidence && !("corrupt" in evidence) && hasEvidenceText(evidence) && <Stack gap={1} data-testid="turn-evidence">
-            <GroveText as="p" display="block" type="inherit" weight="semibold">확정되지 않은 응답 · {evidence.text_chars}자</GroveText>
-            <EvidenceText e={evidence} />
-        </Stack>}
-    </DetailDialog>;
-}
-
-type EndScopeData = { steps: number; tool_calls: Record<string, number>; running_tasks: { id: string; command: string }[]; running_agents?: { id: string; agent_id: string; child_session_id: string }[] };
-
-/// 중단 시점의 미완료 범위와 다음 조치(RUN-024). 서버가 기록한 값이라 새로고침·다른 기기에서도 같다.
-function EndScope({ s, warningsOnly = false }: { s: EndScopeData; warningsOnly?: boolean }) {
-    const unknown = (s.tool_calls?.unknown ?? 0) + (s.tool_calls?.running ?? 0);
-    const tasks = s.running_tasks ?? [];
-    if (warningsOnly && !unknown && !tasks.length && !s.running_agents?.length) return null;
-    return (
-        <GroveText as="div" display="block" type="supporting" color="inherit" data-testid="end-scope">
-            {!warningsOnly && <GroveText as="p" display="block" type="inherit" color="inherit">
-                진행 범위: 모델 응답 {s.steps}단계 · 최종 답변 없음
-            </GroveText>}
-            {tasks.length > 0 && (
-                <GroveText as="p" display="block" type="inherit" color="inherit">
-                    아직 실행 중인 작업이 {tasks.length}개 있어요. 작업 목록에서 확인하거나 취소할 수 있어요.
-                </GroveText>
-            )}
-            {!!s.running_agents?.length && <GroveText as="p" display="block" type="inherit" color="inherit">미완료 자식 작업 {s.running_agents.length}개: {s.running_agents.map((a) => <code key={a.id}>{a.agent_id} </code>)} — 자식 목록에서 확인할 수 있습니다</GroveText>}
-            {(unknown > 0 || !warningsOnly) && <GroveText as="p" display="block" type="inherit" color="inherit">
-                {unknown > 0 && "결과가 확정되지 않은 작업을 먼저 확인하세요."}
-                {!warningsOnly && " 다음 조치: 같은 요청 다시 실행 · 입력창에서 새 메시지 보내기 · 닫기(포기)"}
-            </GroveText>}
-        </GroveText>
-    );
-}
 
 function UnknownCard({ c, act }: { c: ToolCallRow; act: (f: () => Promise<unknown>) => Promise<void> }) {
     const [obs, setObs] = useState<{ fingerprint: string; revision: number; observation: unknown } | null>(null);

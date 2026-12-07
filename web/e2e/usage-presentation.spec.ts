@@ -141,6 +141,6 @@ test("OAuth 한도 조회 전에도 카드 자리를 잡아 도착 시 아래 �
     const charts = panel.getByTestId("usage-charts");
     const before = (await charts.boundingBox())!.y;
     release();
-    await expect(quotas.getByRole("img", { name: "Codex CLI 주간 사용 60.0%", exact: true })).toBeVisible();
+    await expect(quotas.getByRole("progressbar", { name: "Codex CLI 주간 사용", exact: true })).toHaveAttribute("aria-valuenow", "60");
     expect(Math.abs((await charts.boundingBox())!.y - before)).toBeLessThanOrEqual(1);
 });

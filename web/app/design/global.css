@@ -39,6 +39,10 @@ body > [data-astryx-theme] { min-height: 100%; }
 /* 탐색 하단 사용 한도는 여러 바를 좁은 높이에 담도록 트랙을 얇게 하고, 모델 전용 한도는 더 얇게 한다. */
 [data-testid="sidebar-usage"] .astryx-progress-bar-track { height: 6px; }
 [data-testid="sidebar-usage"] [data-testid="account-usage-model"] .astryx-progress-bar-track { height: 3px; }
+[data-usage-quota-bar] .astryx-progress-bar-track { height: 6px; background-color: var(--raised); }
+[data-usage-quota-bar="model"] .astryx-progress-bar-track { height: 4px; }
+[data-usage-quota-bar] .astryx-progress-bar-fill[data-variant="warning"] { background-color: var(--warn); }
+[data-usage-quota-bar] .astryx-progress-bar-fill[data-variant="error"] { background-color: var(--err); }
 /* Astryx의 바깥 제어 상자가 아니라 실제 입력 요소의 브라우저 크기 조절을 끈다. */
 [data-ui="composer"] textarea { resize: none; }
 /* 메시지 입력은 캐럿으로 위치를 표시한다. 입력 카드 안에 초점 테두리를 중복해서 그리지 않는다. */

@@ -63,7 +63,7 @@ export function ProjectIconFields({ project, draft, onChange, disabled, onReadin
                 {iconPalette.map((tint, i) => <Button key={tint.name} type="button" appearance="icon" disabled={disabled}
                     aria-label={tint.name} aria-pressed={!hasPhoto && chosen === i}
                     onClick={() => onChange({ ...draft, icon_color: i, icon_photo_base64: null })}>
-                    <span aria-hidden="true" {...stylex.props(styles.swatch(tint.ink))}>{!hasPhoto && chosen === i ? "✓" : ""}</span>
+                    <Text type="inherit" color="inherit" aria-hidden="true" xstyle={styles.swatch(tint.ink)}>{!hasPhoto && chosen === i ? "✓" : ""}</Text>
                 </Button>)}
             </Stack>
         </Stack>

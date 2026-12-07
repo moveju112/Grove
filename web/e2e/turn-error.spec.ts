@@ -4,6 +4,50 @@ import { apiCall, composerOption, ensureProfile, ensureProjects, login, openDeta
 
 test.use({ timezoneId: "Pacific/Honolulu" });
 
+test("사용자 중지 기록은 진행 시각과 종료 코드를 시간순으로 보여준다", async ({ page }, info) => {
+    await page.setViewportSize({ width: 1040, height: 650 });
+    await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+    await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ clock: "24h" })));
+    const { a } = await ensureProjects();
+    await ensureProfile();
+    const title = "오류 로그 확인";
+    const session = await apiCall<{ id: string }>("POST", `/projects/${a.id}/sessions`, { title });
+    await apiCall("POST", "/recent/touch", { kind: "session", project_id: a.id, resource_id: session.id });
+    await login(page);
+    await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: title, exact: true }).first().click();
+    const view = sessionView(page, session.id);
+    await composerOption(view, "보내기 방식", "model");
+    const input = view.getByLabel("메시지 입력");
+    const send = view.getByRole("button", { name: "보내기", exact: true });
+    await script({ frames: frames.text(["오류 로그는 프로젝트의 logs/error 폴더에 있어요."]) });
+    await input.fill("최근 오류 로그 위치 알려줘");
+    await send.click();
+    await expect(view.getByTestId("msg-assistant").filter({ hasText: "오류 로그는" })).toBeVisible();
+    await script({ frames: [JSON.stringify({ choices: [{ delta: { reasoning_content: "최근 로그를 확인하는 중" } }] })], hang: true });
+    await input.fill("최근 기록도 정리해줘");
+    await send.click();
+    await expect(view.getByTestId("partial")).toBeVisible();
+    page.once("dialog", (confirmation) => confirmation.accept());
+    await view.getByTestId("turn-status").getByRole("button", { name: "취소", exact: true }).click();
+
+    const trigger = view.getByRole("button", { name: "요청 종료 기록", exact: true });
+    await trigger.click();
+    const dialog = view.getByRole("dialog", { name: "요청 종료 기록", exact: true });
+    await expect(dialog.getByRole("heading", { name: "사용자가 요청을 중지했어요" })).toBeVisible();
+    const rows = dialog.getByRole("listitem");
+    await expect(rows.nth(0)).toContainText("마지막 진행");
+    await expect(rows.nth(1)).toContainText(/요청 종료.*상태 cancelled.*코드 user_stop/);
+    const [progress, ended] = await rows.locator("time").evaluateAll((nodes) => nodes.map((node) => Date.parse((node as HTMLTimeElement).dateTime)));
+    expect(progress).toBeLessThanOrEqual(ended!);
+    await page.screenshot({ path: info.outputPath("turn-cancelled-dialog-1040.png"), animations: "disabled" });
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await trigger.click();
+    await page.mouse.click(24, 24);
+    await expect(dialog).toBeHidden();
+});
+
 async function expectFailureLayout(view: Locator, width: number) {
     const err = view.getByTestId("turn-ended");
     await expect(err).toBeVisible();
@@ -49,22 +93,26 @@ test("실패한 요청은 원인과 함께 오류로 표시된다", async ({ pag
     await page.screenshot({ path: info.outputPath("turn-error-1400.png") });
     const cause = view.getByTestId("msg-turn-ended").first();
     await openDetails(cause);
-    await expect(cause).toContainText("bad_request");
-    await expect(cause).toContainText("발생 시각:");
-    await expect(cause).toContainText("마지막 진행:");
-    const times = cause.locator("time[datetime]");
+    const dialog = cause.getByRole("dialog");
+    const rows = dialog.getByRole("listitem");
+    await expect(rows.nth(0)).toContainText("마지막 진행");
+    await expect(rows.nth(1)).toContainText("요청 종료");
+    await expect(rows.nth(1)).toContainText("bad_request");
+    const times = rows.locator("time[datetime]");
     await expect(times).toHaveCount(2);
     const serverTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     for (const time of await times.all()) {
         await expect(time).toHaveAttribute("datetime", /Z$/);
         const local = await time.evaluate((element, timeZone) => new Date((element as HTMLTimeElement).dateTime)
-            .toLocaleString(undefined, { timeZone, timeZoneName: "short" }), serverTimeZone);
+            .toLocaleTimeString(undefined, { timeZone }), serverTimeZone);
         await expect(time).toHaveText(local);
     }
     // RUN-024: 첫 응답이 거절되면 완료한 모델 응답은 0단계로 기록한다.
-    const scope = "진행 범위: 모델 응답 0단계 · 최종 답변 없음";
+    const scope = "모델 응답 0단계";
     await expect(cause.getByTestId("end-scope")).toContainText(scope);
-    await expect(cause.getByTestId("end-scope")).toContainText("다음 조치:");
+    await expect(dialog.getByRole("heading", { name: "요청이 실패했어요" })).toBeVisible();
+    await expect(dialog).toContainText("최종 답변이 생성되지 않았어요.");
+    await expect(dialog.locator("footer")).toContainText("입력창에서 같은 요청이나 새 메시지를 보낼 수 있어요.");
     await page.reload();
     await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(title) }).first().click();
     await openDetails(cause);
@@ -173,8 +221,17 @@ test("390px에서도 오류·복구 버튼은 입력창 폭 안에 표시된다"
     await page.screenshot({ path: info.outputPath("turn-error-390.png") });
     const details = err.getByTestId("msg-turn-ended");
     await openDetails(details);
-    await expect(details.getByRole("dialog")).toContainText(/모델 응답 대기 한도: \d+초 \(설정 › 모델·키 › 모델 프로필 › 상세 설정에서 변경\)/);
-    await expect(details.getByRole("dialog")).not.toContainText("Codex 이벤트:");
+    const dialog = details.getByRole("dialog");
+    await expect(dialog).toContainText(/모델 응답 대기 한도: \d+초 \(설정 › 모델·키 › 모델 프로필 › 상세 설정에서 변경\)/);
+    await expect(dialog).not.toContainText("Codex 이벤트:");
+    expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth && node.getBoundingClientRect().width < innerWidth)).toBe(true);
+    const close = dialog.getByRole("button", { name: "닫기", exact: true });
+    const box = (await close.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    await page.screenshot({ path: info.outputPath("turn-error-dialog-390.png"), animations: "disabled" });
+    await close.click();
+    await expect(dialog).toBeHidden();
 });
 
 // REC-009·010: 별도 확인 필요 메뉴 없이도 대화의 실패·중단 증거와 명시적 확인 절차는 유지한다.

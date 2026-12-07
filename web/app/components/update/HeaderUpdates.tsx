@@ -98,7 +98,7 @@ export function HeaderUpdates({ connected, online }: { connected: boolean; onlin
     const data = query.data;
     const lastCheck = check ?? data?.last_check;
     return <>
-        <span role="status" aria-description="서버 연결 상태: 연결됨" data-testid="conn">
+        <Stack as="span" role="status" aria-description="서버 연결 상태: 연결됨" data-testid="conn">
             <Button ref={card.ref} type="button" appearance="icon" density="compact" width={28}
                 aria-label="업데이트 확인" aria-haspopup="dialog" aria-expanded={card.isOpen} aria-controls={card.isOpen ? card.id : undefined}
                 onClick={(event) => {
@@ -108,7 +108,7 @@ export function HeaderUpdates({ connected, online }: { connected: boolean; onlin
                 <StatusDot variant="success" label="연결됨" />
                 <VisuallyHidden>연결됨</VisuallyHidden>
             </Button>
-        </span>
+        </Stack>
         {card.renderHoverCard(<Stack gap={3} width={224}>
             <Text type="supporting" color="secondary">{daemons ? `${daemons.current.name} 연결됨` : "서버 연결됨"}{data ? ` · 데몬 ${data.server.version}` : ""}</Text>
             {daemons && <Stack gap={1} aria-label="데몬 전환">

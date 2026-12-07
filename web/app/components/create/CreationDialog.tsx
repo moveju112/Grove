@@ -23,10 +23,11 @@ export function containCreationTab(dialog: HTMLDialogElement, event: KeyboardEve
 }
 
 // 표면·중첩 레이어·Escape·초점 복귀는 Astryx가 소유한다.
-export function CreationDialog({ label, onClose, children, footer, busy = false, width = "36em", isOpen = true, fullscreen = false, fill = false, maxHeight = "calc(100dvh - 24px)", xstyle }: {
+export function CreationDialog({ label, onClose, children, footer, busy = false, width = "36em", isOpen = true, fullscreen = false, fill = false, maxHeight = "calc(100dvh - 24px)", padding, xstyle }: {
     label: string; onClose: () => void; children: ReactNode; footer?: ReactNode; busy?: boolean; width?: number | string; isOpen?: boolean; fullscreen?: boolean;
     /** 본문이 대화상자 높이를 채운다. 사진처럼 남은 높이에 맞춰 그리는 내용에만 쓴다. */
     fill?: boolean;
+    padding?: DialogProps["padding"];
     maxHeight?: string;
     xstyle?: DialogProps["xstyle"];
 }) {
@@ -52,7 +53,7 @@ export function CreationDialog({ label, onClose, children, footer, busy = false,
             document.removeEventListener("keydown", contain);
         };
     }, [visible]);
-    return <Dialog ref={ref} isOpen={visible && isOpen} width={width} padding={fullscreen ? 6 : undefined}
+    return <Dialog ref={ref} isOpen={visible && isOpen} width={width} padding={padding ?? (fullscreen ? 6 : undefined)}
         variant={fullscreen ? "fullscreen" : "standard"} maxHeight={fullscreen ? "100dvh" : maxHeight} xstyle={xstyle}
         aria-label={label} aria-busy={busy} onOpenChange={(open) => { if (!open) close.current(); }}>
         <StackItem size="fill" isScrollable aria-label={`${label} 내용`}>

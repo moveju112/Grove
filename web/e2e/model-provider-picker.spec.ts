@@ -34,8 +34,9 @@ for (const mobile of [false, true]) {
                 await picker.click();
                 const codexCategory = page.getByRole("menuitem", { name: "Codex", exact: true });
                 const claudeCategory = page.getByRole("menuitem", { name: "Claude", exact: true });
-                const claudeModels = page.getByTestId(`model-profile-models-${claude.id}`);
-                const codexModels = page.getByTestId(`model-profile-models-${codex.id}`);
+                const menus = page.getByRole("menu");
+                const claudeModels = menus.and(page.getByTestId(`model-profile-models-${claude.id}`));
+                const codexModels = menus.and(page.getByTestId(`model-profile-models-${codex.id}`));
                 await expect(codexCategory).not.toHaveAttribute("aria-checked");
                 // 공급자 이름 앞에 Claude·Codex 기호를 붙여 구분한다.
                 await expect(claudeCategory.locator('[data-provider-mark="claude_code"]')).toBeVisible();
@@ -97,7 +98,8 @@ for (const mobile of [false, true]) {
                 await expect(await composerSetting(restored, "모델 프로필")).toHaveAttribute("data-selected-value", chosenClaude);
                 await (await composerSetting(restored, "모델 프로필")).click();
                 await page.getByRole("menuitem", { name: "Literal API model", exact: true }).click();
-                await expect(page.getByTestId(`model-profile-models-${literal.id}`).getByRole("menuitemradio", { name: "default", exact: true })).toBeVisible();
+                const literalModels = menus.and(page.getByTestId(`model-profile-models-${literal.id}`));
+                await expect(literalModels.getByRole("menuitemradio", { name: "default", exact: true })).toBeVisible();
                 const profiles = await apiCall<{ id: string; model: string }[]>("GET", "/model-profiles");
                 expect(profiles.find((p) => p.id === codex.id)!.model).toBe("default");
                 expect(profiles.find((p) => p.id === claude.id)!.model).toBe("default");

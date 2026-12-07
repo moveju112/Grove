@@ -70,6 +70,7 @@ export const dashboardStyles = stylex.create({
     quotaCard: { flex: "1 1 calc(280rem / 14)", minWidth: "min(calc(240rem / 14), 100%)" },
     status: { borderRadius: "999rem", padding: "calc(3rem / 14) calc(8rem / 14)", backgroundColor: "var(--raised)", gap: "calc(6rem / 14)", fontSize: "calc(11rem / 14)", color: "var(--muted)" },
     connected: { color: "var(--ok)" },
+    statusDot: { width: 7, height: 7, flexShrink: 0, color: "inherit", backgroundColor: "currentColor" },
     quotaValue: (tone: string) => ({ color: tone }),
     quotaFooter: { borderTopWidth: 1, borderTopStyle: "solid", borderTopColor: "var(--line)", paddingBlockStart: "calc(8rem / 14)" },
 });

@@ -1,6 +1,7 @@
 import { Stack as GroveStack } from "@astryxdesign/core/Stack";
 import { Text as GroveText } from "@astryxdesign/core/Text";
 import { Link } from "@astryxdesign/core/Link";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { Button as GroveButton } from "../design/Button";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -18,7 +19,7 @@ import { CreationDialog } from "./create/CreationDialog";
 import { Icon } from "./icons";
 
 const styles = stylex.create({
-    steps: { borderTop: "1px solid var(--line)", paddingTop: "var(--spacing-4)" },
+    steps: { borderTop: "1px solid var(--line)" },
     stepNumber: {
         display: "grid", placeItems: "center", width: 20, height: 20, flexShrink: 0,
         border: "1px solid var(--line-strong)", borderRadius: "var(--radius-full)",
@@ -29,10 +30,6 @@ const styles = stylex.create({
         paddingInline: "var(--spacing-3)", textAlign: "center", borderRadius: "var(--radius-element)",
         backgroundColor: "var(--accent)", color: "var(--on-accent)",
         outline: { default: null, ":focus-visible": "2px solid var(--focus)" }, outlineOffset: 2,
-    },
-    srOnly: {
-        position: "absolute", width: 1, height: 1, margin: -1, padding: 0, overflow: "hidden",
-        clip: "rect(0 0 0 0)", whiteSpace: "nowrap", borderWidth: 0,
     },
     codeBox: { border: "1px solid var(--line-strong)", backgroundColor: "var(--raised)", borderRadius: "var(--radius-element)" },
     form: { display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "end" },
@@ -181,7 +178,7 @@ export function AgentLogin({ protocol, name, disabled, signInOnly = false, showN
 function LoginSteps({ protocol, attempt, url, busy, onCode }: {
     protocol: string; attempt: LoginAttempt; url: string; busy: boolean; onCode: (code: string) => Promise<boolean>;
 }) {
-    return <GroveStack gap={3} xstyle={styles.steps}>
+    return <GroveStack gap={3} paddingBlockStart={4} xstyle={styles.steps}>
         {protocol === "claude_code" ? <>
             <LoginStep number={1} label="Claude에서 계정 인증">
                 <AuthLink url={url} provider="Claude" />
@@ -226,7 +223,8 @@ export function AgentAccount({ protocol, name, disabled }: { protocol: string; n
     const action = !terminalOnly && !isActive && status?.authenticated != null;
     return <GroveStack gap={1} role="group" aria-label={`${name} 계정`}>
         <GroveStack direction="horizontal" align="center" gap={1.5}>
-            {status && <GroveText type="supporting" color="secondary" role="status" xstyle={action ? styles.srOnly : undefined}>{label}</GroveText>}
+            {status && (action ? <VisuallyHidden role="status">{label}</VisuallyHidden>
+                : <GroveText type="supporting" color="secondary" role="status">{label}</GroveText>)}
             {terminalOnly && status?.authenticated === false && <HelpTip label={`${name} 인증 방법`}>
                 <SentenceText text="서버 터미널에서 claude auth login을 실행하거나 Claude Code의 API 키를 설정하세요." />
             </HelpTip>}

@@ -1,4 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
+import { Text } from "@astryxdesign/core/Text";
 import * as stylex from "@stylexjs/stylex";
 import { Button } from "../design/Button";
 import { TimedNotice } from "../design/TimedNotice";
@@ -9,7 +10,6 @@ import { Icon } from "./icons";
 
 const styles = stylex.create({
     open: { color: "inherit", minWidth: 0, maxWidth: "100%" },
-    text: { display: "block", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 });
 
 const KINDS = {
@@ -34,7 +34,7 @@ function Notice({ notice, seconds }: { notice: SessionNotice; seconds: number })
             isDismissable dismissLabel={`${name} 알림 닫기`} onDismiss={() => dismissSessionNotice(notice.id)}
             title={<Button type="button" appearance="link" xstyle={styles.open} title={label}
                 onClick={() => { dismissSessionNotice(notice.id); requestOpenSession(notice.projectId, notice.sessionId); }}>
-                <span {...stylex.props(styles.text)}>{label}</span>
+                <Text type="inherit" color="inherit" maxLines={1} textWrap="nowrap" hasTruncateTooltip={false}>{label}</Text>
             </Button>} />
     </TimedNotice>;
 }

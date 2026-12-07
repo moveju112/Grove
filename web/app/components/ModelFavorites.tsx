@@ -1,5 +1,5 @@
 import { Stack } from "@astryxdesign/core/Stack";
-import * as stylex from "@stylexjs/stylex";
+import { Grid } from "@astryxdesign/core/Grid";
 import { Text } from "@astryxdesign/core/Text";
 import { useId, useRef } from "react";
 import { api } from "../api/client";
@@ -101,8 +101,7 @@ export function FavoriteChips({ favorites: { shared, state }, current, profiles,
     const failed = state.phase === "conflict" || state.phase === "uncertain" || state.phase === "error";
     if (!rows.length && !failed && state.phase !== "saving") return null;
     return <Stack as="section" gap={1} paddingBlockEnd={2} xstyle={composerStyles.favoritesSection} aria-label="즐겨찾기">
-        {!!columns.length && <div ref={grid} {...stylex.props(composerStyles.favoriteColumns)}
-            style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))` }} data-testid="model-favorite-grid">
+        {!!columns.length && <Grid ref={grid} columns={columns.length} xstyle={composerStyles.favoriteColumns} data-testid="model-favorite-grid">
             {columns.map((column) => <Stack key={column.id} gap={1} role="group" aria-labelledby={`${headingId}-${column.id}`}
                 xstyle={composerStyles.favoriteColumn} data-favorite-group={column.id}>
                 <Text id={`${headingId}-${column.id}`} type="supporting" weight="semibold" xstyle={composerStyles.favoriteHeading}>
@@ -129,7 +128,7 @@ export function FavoriteChips({ favorites: { shared, state }, current, profiles,
                     </Button>;
                 })}
             </Stack>)}
-        </div>}
+        </Grid>}
         {state.phase === "saving" && <Text type="supporting" color="secondary" role="status">즐겨찾기 저장 중…</Text>}
         {failed && <Stack gap={1}>
             <Text type="supporting" color="error" role="alert">{state.phase === "conflict" ? "다른 기기에서 즐겨찾기를 변경했어요." : state.message ?? "즐겨찾기를 저장하지 못했어요."}</Text>

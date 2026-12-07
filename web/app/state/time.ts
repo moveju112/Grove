@@ -33,6 +33,16 @@ export function absoluteTime(at: string, p: TimePrefs, part: TimePart = "datetim
     return part === "time" ? date.toLocaleTimeString(undefined, options) : date.toLocaleString(undefined, options);
 }
 
+/// 진행 기록의 날짜·UTC 오프셋은 같은 날짜와 오프셋을 공유하는 행에서 한 번만 표시한다.
+export function timelineTime(at: string, p: TimePrefs, timeZone: string) {
+    const date = new Date(at);
+    if (Number.isNaN(date.getTime())) return { time: UNKNOWN_TIME, day: "" };
+    const offset = new Intl.DateTimeFormat(undefined, { timeZone, timeZoneName: "shortOffset" })
+        .formatToParts(date).find(({ type }) => type === "timeZoneName")?.value;
+    const day = date.toLocaleDateString(undefined, { timeZone });
+    return { time: date.toLocaleTimeString(undefined, { hour12: hour12(p), timeZone }), day: offset ? `${day} · ${offset}` : day };
+}
+
 /// absolute: 만료·예정·기준 시각처럼 상대 표시가 오해를 부르는 값은 항상 절대 시각으로 표시한다.
 export function displayTime(at: string, p: TimePrefs, now: number, opts: { absolute?: boolean; compact?: boolean; part?: TimePart } = {}): string {
     const time = new Date(at).getTime();

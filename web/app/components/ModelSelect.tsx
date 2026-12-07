@@ -192,13 +192,13 @@ export function ModelSelect({ profiles, profileId, model, effort, fast = false, 
                     <GroveText type="inherit" color="secondary">모델</GroveText>
                     <GroveStack direction="horizontal" align="center" justify="end" gap={1} xstyle={composerStyles.modelControl}>
                     <DropdownMenu placement="above" alignment="end"
-                        renderTrigger={(props) => <Button {...props} type="button" appearance="disclosure"
-                            style={{ minWidth: 0, minHeight: 44, fontSize: "inherit" }} title={detail}
+                        renderTrigger={(props) => <Button {...props} type="button" appearance="disclosure" density="touch"
+                            xstyle={composerStyles.profileTrigger} title={detail}
                             aria-label="모델 프로필" data-selected-value={value} data-selected-profile={profileId ?? ""}
                             disabled={!ready}>
                             {providerIcon(shownProtocol)}
                             <GroveText type="inherit" maxLines={1}>{summary}</GroveText>
-                            {detail !== summary && <GroveStack gap={0} maxWidth="35%" style={{ minWidth: 0, flexShrink: 2 }}>
+                            {detail !== summary && <GroveStack gap={0} maxWidth="35%" xstyle={composerStyles.profileDetail}>
                                 <GroveText type="supporting" color="secondary" maxLines={1}>{" · "}{profile!.name}</GroveText>
                             </GroveStack>}
                             <Icon name="chevronDown" size={16} />

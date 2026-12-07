@@ -7,7 +7,6 @@ import { Switch } from "@astryxdesign/core/Switch";
 import { Text as GroveText } from "@astryxdesign/core/Text";
 import { Heading as GroveHeading } from "@astryxdesign/core/Heading";
 import { Button as GroveButton } from "../design/Button";
-import * as stylex from "@stylexjs/stylex";
 import { useLayoutEffect, useRef, useState } from "react";
 import { BooleanSelect } from "./BooleanSelect";
 import { Icon } from "./icons";
@@ -95,7 +94,7 @@ export function ProfileChoice({ d, value, disabled, edit, roleEnabled, onEffortC
             aria-label={d.label} disabled={disabled || !profiles.data} width="100%"
             data-selected-value={roleEnabled === false ? ROLE_DISABLED : profileChoiceValue(value)}>
             <GroveStack as="span" width="100%" direction="horizontal" align="center" justify="between" gap={1.5}>
-                <GroveStack as="span" direction="horizontal" align="center" gap={1} style={{ minWidth: 0 }}>
+                <GroveStack as="span" direction="horizontal" align="center" gap={1} xstyle={workflowStyles.field}>
                 {roleEnabled !== false && providerIcon(selected?.protocol)}
                 <GroveText as="span" type="inherit" maxLines={1}>{roleEnabled === false ? "사용 안 함" : selected ? `${selected.name} · ${selection?.model ?? selected.model}` : id ? "사용 불가 모델" : requiresModel ? "모델 선택" : fallback}</GroveText>
                 </GroveStack>
@@ -127,10 +126,10 @@ export function ProfileChoice({ d, value, disabled, edit, roleEnabled, onEffortC
         {optionProfile && (fastTier || fast) && (() => {
             const control = <Switch label={`${d.label} Fast`} isLabelHidden value={!!fast} size="sm" isDisabled={disabled || (!fast && !fastTier)}
                 labelTooltip="켜면 사용량이 늘어날 수 있어요." onChange={(on) => chooseOptions({ effort, service_tier: on ? fastTier?.id : undefined })} />;
-            return workflow ? <div {...stylex.props(workflowStyles.field, workflowStyles.fast)}>
+            return workflow ? <GroveStack gap={2} xstyle={[workflowStyles.field, workflowStyles.fast]}>
                 <GroveText type="supporting" color="secondary">Fast</GroveText>
-                <span {...stylex.props(workflowStyles.fastControl)}>{control}</span>
-            </div> : <GroveStack direction="horizontal" align="center" gap={1.5}>
+                <GroveStack as="span" direction="horizontal" align="center" xstyle={workflowStyles.fastControl}>{control}</GroveStack>
+            </GroveStack> : <GroveStack direction="horizontal" align="center" gap={1.5}>
                 <GroveText type="supporting" color="secondary">Fast</GroveText>{control}
             </GroveStack>;
         })()}

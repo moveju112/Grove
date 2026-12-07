@@ -54,11 +54,11 @@ for (const width of [390, 1280]) for (const theme of ["light", "dark"] as const)
             await expect(panel).toBeVisible();
             if (width < 760) await expect(page.getByTestId("mobile-drawer-left")).toBeHidden();
             const quotas = panel.getByRole("region", { name: "OAuth 한도", exact: true });
-            await expect(quotas.getByRole("img", { name: "Codex CLI 5시간 사용 18.0%", exact: true })).toBeVisible();
-            await expect(quotas.getByRole("img", { name: "Codex CLI 주간 사용 61.0%", exact: true })).toBeVisible();
+            await expect(quotas.getByRole("progressbar", { name: "Codex CLI 5시간 사용", exact: true })).toHaveAttribute("aria-valuenow", "18");
+            await expect(quotas.getByRole("progressbar", { name: "Codex CLI 주간 사용", exact: true })).toHaveAttribute("aria-valuenow", "61");
             await expect(quotas.getByText("한도 조회 미지원", { exact: true })).toBeVisible();
             await expect(quotas.getByRole("link", { name: "Claude에서 확인" })).toHaveAttribute("href", "https://claude.ai/settings/usage");
-            await expect(quotas.getByRole("img", { name: /^Claude/ })).toHaveCount(0);
+            await expect(quotas.getByRole("progressbar", { name: /^Claude/ })).toHaveCount(0);
             expect(await panel.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
             await quotas.scrollIntoViewIfNeeded();
             await page.screenshot({ path: info.outputPath("usage-quota-modal.png") });
@@ -192,8 +192,8 @@ for (const [width, theme] of [[390, "dark"], [1280, "light"]] as const) test(`${
     await summary.getByRole("progressbar").first().click();
     const quotas = page.getByRole("dialog", { name: "사용량", exact: true }).getByTestId("usage-panel")
         .getByRole("region", { name: "OAuth 한도", exact: true });
-    const fableBar = quotas.getByRole("img", { name: "Claude Fable 주간 사용 80.0%", exact: true });
-    const weekBar = quotas.getByRole("img", { name: "Claude 주간 사용 62.0%", exact: true });
+    const fableBar = quotas.getByRole("progressbar", { name: "Claude Fable 주간 사용", exact: true });
+    const weekBar = quotas.getByRole("progressbar", { name: "Claude 주간 사용", exact: true });
     await expect(fableBar).toBeVisible();
     const [fableBox, weekBox] = await Promise.all([fableBar.boundingBox(), weekBar.boundingBox()]);
     expect([fableBox!.height, weekBox!.height]).toEqual([4, 6]);
@@ -245,7 +245,7 @@ test("통계 조회가 실패해도 Codex 주간 한도와 크레딧을 표시�
     await expect(panel.getByRole("alert")).toContainText("사용량을 불러오지 못했어요");
     await expect(panel.getByText("18% 사용 · 82% 남음", { exact: true })).toBeVisible();
     await expect(panel.getByText("12.5", { exact: true })).toBeVisible();
-    await expect(panel.getByRole("img", { name: /Codex CLI 5시간/ })).toHaveCount(0);
+    await expect(panel.getByRole("progressbar", { name: /Codex CLI 5시간/ })).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(panel).toBeHidden();
     remaining = 63;
@@ -302,8 +302,8 @@ test("Claude는 서버 CLI 인증의 두 구독 한도를 표시하고 캐시한
         await page.keyboard.press("Escape");
         await page.unroute("**/api/v1/usage/accounts");
         const panel = await openUsage(page);
-        await expect(panel.getByRole("img", { name: "Claude 5시간 사용 12.5%", exact: true })).toBeVisible();
-        await expect(panel.getByRole("img", { name: "Claude 주간 사용 70.0%", exact: true })).toBeVisible();
+        await expect(panel.getByRole("progressbar", { name: "Claude 5시간 사용", exact: true })).toHaveAttribute("aria-valuenow", "12.5");
+        await expect(panel.getByRole("progressbar", { name: "Claude 주간 사용", exact: true })).toHaveAttribute("aria-valuenow", "70");
         await expect(panel.getByRole("link", { name: "Claude에서 확인" })).toHaveCount(0);
         await panel.getByRole("button", { name: "사용량 새로고침" }).click();
         const cached = await Promise.all([quota(), quota()]);

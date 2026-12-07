@@ -17,30 +17,29 @@ const previewStyle = stylex.create({
         border: "1px solid var(--color-border)", borderRadius: "0.5rem",
     },
     code: { display: "block", minWidth: "max-content", fontFamily: "inherit", whiteSpace: "pre" },
-    line: { display: "block", paddingInlineEnd: "0.5rem" },
+    line: { paddingInlineEnd: "var(--spacing-2)" },
     added: { backgroundColor: "var(--color-syntax-added)" },
     removed: { backgroundColor: "var(--color-syntax-removed)" },
     number: {
-        display: "inline-block", minWidth: "4ch", paddingInline: "0.5rem", textAlign: "end",
-        color: "var(--color-text-secondary)", fontVariantNumeric: "tabular-nums", userSelect: "none",
+        display: "inline-block", minWidth: "4ch", paddingInline: "var(--spacing-2)", userSelect: "none",
     },
     sign: { display: "inline-block", minWidth: "2ch" },
 });
 
 export function CliInlineEdit({ edit }: { edit: CliEditPreview }) {
     return <Stack gap={1} width="100%" maxWidth="100%">
-        <Text type="supporting" maxLines={1}><span title={edit.path}>{edit.path}</span></Text>
+        <Text type="supporting" maxLines={1}>{edit.path}</Text>
         <Text type="supporting" color="secondary" data-testid="cli-inline-stats">
             {`+${edit.added} −${edit.removed}`}{edit.truncated && " · 일부 줄 표시"}
         </Text>
         <pre {...stylex.props(previewStyle.block)} tabIndex={0} role="region" aria-label={`${edit.path} 변경 미리보기`} data-testid="cli-inline-diff">
             <code {...stylex.props(previewStyle.code)}>{edit.lines.map(({ number, text }, index) => {
                 const sign = text[0];
-                return <span key={index} {...stylex.props(previewStyle.line,
-                    sign === "+" && previewStyle.added, sign === "-" && previewStyle.removed)}>
-                    <span {...stylex.props(previewStyle.number)} aria-hidden="true">{number}</span>
-                    <span {...stylex.props(previewStyle.sign)}>{sign}</span>{text.slice(1)}
-                </span>;
+                return <Text key={index} type="inherit" color="inherit" display="block"
+                    xstyle={[previewStyle.line, sign === "+" && previewStyle.added, sign === "-" && previewStyle.removed]}>
+                    <Text type="inherit" color="secondary" justify="end" hasTabularNumbers xstyle={previewStyle.number} aria-hidden="true">{number}</Text>
+                    <Text type="inherit" color="inherit" xstyle={previewStyle.sign}>{sign}</Text>{text.slice(1)}
+                </Text>;
             })}</code>
         </pre>
     </Stack>;
@@ -68,7 +67,7 @@ function CliFileChange({ change }: { change: FileChangeRef }) {
     };
     return <ListItem align="first-line" data-testid="cli-file-change"
         label={<Stack gap={1} width="100%" maxWidth="100%">
-            <Text type="supporting" maxLines={1}><span title={change.path}>{change.path}</span></Text>
+            <Text type="supporting" maxLines={1}>{change.path}</Text>
             <Text type="supporting" color="secondary">{LABEL[change.op] ?? change.op}</Text>
             {open && <CodeBlock data-testid="cli-change-diff" code={diff} language="plaintext" isDiff isWrapped={false} />}
             {failed && <Text type="supporting" role="alert" color="error">변경 내용을 불러오지 못했어요.</Text>}

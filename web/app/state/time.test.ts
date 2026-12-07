@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { absoluteTime, displayTime, serverTimeZone, UNKNOWN_TIME } from "./time";
+import { absoluteTime, displayTime, serverTimeZone, timelineTime, UNKNOWN_TIME } from "./time";
 
 const afternoon = new Date(2026, 0, 12, 15, 4).toISOString();
 const now = new Date(2026, 0, 12, 18, 4).getTime();
@@ -54,5 +54,17 @@ describe("시각 표시 설정", () => {
         expect(absoluteTime(at, relative, "datetime", seoul)).not.toBe(absoluteTime(at, relative, "datetime", "UTC"));
         expect(serverTimeZone(undefined)).toBe("UTC");
         expect(serverTimeZone("Invalid/Time_Zone")).toBe("UTC");
+    });
+    it("진행 기록은 날짜와 UTC 오프셋을 구분하고 시계 설정을 유지한다", () => {
+        const beforeMidnight = timelineTime("2026-12-06T14:59:56Z", relative, "Asia/Seoul");
+        const afterMidnight = timelineTime("2026-12-06T15:00:13Z", relative, "Asia/Seoul");
+        expect(beforeMidnight.time).toBe("23:59:56");
+        expect(beforeMidnight.day).not.toBe(afterMidnight.day);
+        const repeatedHour = ["2026-11-01T05:30:00Z", "2026-11-01T06:30:00Z"]
+            .map((at) => timelineTime(at, { ...relative, clock: "12h" }, "America/New_York"));
+        expect(repeatedHour[0]!.time).toMatch(/AM|오전/);
+        expect(repeatedHour[0]!.time).toBe(repeatedHour[1]!.time);
+        expect(repeatedHour[0]!.day).not.toBe(repeatedHour[1]!.day);
+        expect(timelineTime("invalid", relative, "UTC")).toEqual({ time: UNKNOWN_TIME, day: "" });
     });
 });

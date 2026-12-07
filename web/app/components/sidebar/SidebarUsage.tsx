@@ -1,8 +1,8 @@
-import * as stylex from "@stylexjs/stylex";
 import { Grid } from "@astryxdesign/core/Grid";
 import { Link } from "@astryxdesign/core/Link";
 import { Stack } from "@astryxdesign/core/Stack";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
+import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Text as GroveText } from "@astryxdesign/core/Text";
 import { useEffect, useState } from "react";
 import { api, isTransportError } from "../../api/client";
@@ -116,7 +116,7 @@ export function UsageSummary({ report, failed = false, now = Date.now(), onAuthe
                         </Stack>
                         {!expired && <Stack xstyle={usageStyles.track}>
                             <ProgressBar label={`${label} 사용`} isLabelHidden value={used} max={100} variant="accent" />
-                            {elapsed !== null && <span aria-hidden="true" {...stylex.props(usageStyles.pace(elapsed))} />}
+                            {elapsed !== null && <Stack as="span" aria-hidden="true" xstyle={usageStyles.pace(elapsed)} />}
                         </Stack>}
                         {models.map((item) => <ProgressBar key={item.label} data-testid="account-usage-model" label={`${account.name} ${item.label} 사용`}
                             isLabelHidden value={item.used} max={100} variant="accent" xstyle={usageStyles.model} />)}
@@ -142,17 +142,18 @@ function UsageQuotaCards({ report, failed, now, onAuthenticate }: {
             <Stack direction="horizontal" justify="between" align="center" gap={2}>
                 <GroveText xstyle={dashboardStyles.cardTitle}><ProviderMark protocol={account.protocol} />{providerName(account.protocol)}</GroveText>
                 <Stack direction="horizontal" align="center" xstyle={[dashboardStyles.status, account.status === "available" && dashboardStyles.connected]}>
-                    <svg width={7} height={7} aria-hidden="true"><circle cx={3.5} cy={3.5} r={3.5} fill="currentColor" /></svg>
+                    <StatusDot label="" aria-hidden="true" variant={account.status === "available" ? "success" : "neutral"}
+                        xstyle={dashboardStyles.statusDot} />
                     <GroveText type="inherit" color="inherit">{account.status === "available" ? "연결됨" : statuses[account.status] ?? "조회 실패"}</GroveText>
                 </Stack>
             </Stack>
             {account.status === "available" ? account.limits.map((limit, index) => {
                 const expired = limit.resets_at != null && Date.parse(limit.resets_at) <= now;
                 const used = limit.remaining_percent === null || expired ? null : Math.max(0, Math.min(100, 100 - limit.remaining_percent));
-                const tone = used !== null && used >= 90 ? "var(--err)" : used !== null && used >= 70 ? "var(--warn)" : "var(--accent)";
+                const severity = used !== null && used >= 90 ? "error" : used !== null && used >= 70 ? "warning" : "accent";
+                const tone = severity === "error" ? "var(--err)" : severity === "warning" ? "var(--warn)" : "var(--accent)";
                 // 모델 전용 한도(예: Fable 주간)는 같은 폭을 유지하고 글자·막대·간격만 줄여 공용 한도의 보조 줄로 둔다.
                 const model = limit.model != null;
-                const bar = model ? 4 : 6;
                 const text = model ? dashboardStyles.quotaModelText : dashboardStyles.small;
                 const value = expired ? "갱신 대기" : used === null ? limit.remaining ?? "—"
                     : account.protocol === "codex_cli" ? `${Number(used.toFixed(1))}% 사용 · ${Number(limit.remaining_percent!.toFixed(1))}% 남음`
@@ -162,9 +163,8 @@ function UsageQuotaCards({ report, failed, now, onAuthenticate }: {
                         <GroveText xstyle={text}>{limit.label}</GroveText>
                         <GroveText xstyle={[text, dashboardStyles.quotaValue(used === null ? "var(--muted)" : tone)]} weight="semibold">{value}</GroveText>
                     </Stack>
-                    {used !== null && <svg height={bar} width="100%" role="img" aria-label={`${providerName(account.protocol)} ${limit.label} 사용 ${used.toFixed(1)}%`}>
-                        <rect width="100%" height={bar} rx={bar / 2} fill="var(--raised)" /><rect width={`${used}%`} height={bar} rx={bar / 2} fill={tone} />
-                    </svg>}
+                    {used !== null && <ProgressBar label={`${providerName(account.protocol)} ${limit.label} 사용`} isLabelHidden
+                        value={used} variant={severity} data-usage-quota-bar={model ? "model" : "shared"} />}
                     {limit.resets_at && <GroveText color="secondary" xstyle={model ? dashboardStyles.quotaModelHint : dashboardStyles.hint}>초기화 {absoluteTime(limit.resets_at, prefs)}</GroveText>}
                 </Stack>;
             }) : account.status === "authentication_required" && <Button type="button" appearance="link" xstyle={usageStyles.authAction} aria-label={`${providerName(account.protocol)} 인증 설정 열기`} onClick={() => onAuthenticate(account.protocol)}>인증 설정 열기</Button>}
@@ -188,7 +188,7 @@ function UsageQuotaPlaceholder() {
             <Stack direction="horizontal" justify="between" align="center" gap={2}>
                 <GroveText xstyle={dashboardStyles.cardTitle}><ProviderMark protocol={protocol} />{providerName(protocol)}</GroveText>
                 <Stack direction="horizontal" align="center" xstyle={dashboardStyles.status}>
-                    <svg width={7} height={7} aria-hidden="true"><circle cx={3.5} cy={3.5} r={3.5} fill="currentColor" /></svg>
+                    <StatusDot label="" aria-hidden="true" variant="neutral" xstyle={dashboardStyles.statusDot} />
                     <GroveText type="inherit" color="inherit">조회 중</GroveText>
                 </Stack>
             </Stack>
@@ -197,7 +197,7 @@ function UsageQuotaPlaceholder() {
                     <GroveText xstyle={dashboardStyles.small}>{period}</GroveText>
                     <GroveText xstyle={[dashboardStyles.small, dashboardStyles.quotaValue("var(--muted)")]} weight="semibold">—</GroveText>
                 </Stack>
-                <svg height={6} width="100%"><rect width="100%" height={6} rx={3} fill="var(--raised)" /></svg>
+                <ProgressBar label={period} isLabelHidden value={0} data-usage-quota-bar="shared" />
                 <GroveText color="secondary" xstyle={dashboardStyles.hint}>{"\u00a0"}</GroveText>
             </Stack>)}
             <Stack xstyle={dashboardStyles.quotaFooter}>

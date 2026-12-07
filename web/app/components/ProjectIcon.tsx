@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
+import { Stack } from "@astryxdesign/core/Stack";
 import { rawGet } from "../api/client";
 import type { Project } from "../api/generated";
 import { base64 } from "../api/transport";
@@ -21,10 +22,10 @@ export function defaultIconColor(id: string) {
 
 const styles = stylex.create({
     tile: {
-        display: "inline-grid", placeItems: "center", flexShrink: 0, overflow: "hidden",
+        display: "inline-flex", flexShrink: 0, overflow: "hidden",
         borderRadius: 3, fontWeight: 650, lineHeight: 1, userSelect: "none",
     },
-    dimensions: (size: number, font: number) => ({ width: size, height: size, fontSize: font }),
+    fontSize: (font: number) => ({ fontSize: font }),
     tint: (ink: string, background: string) => ({ color: ink, backgroundColor: background }),
     image: { width: "100%", height: "100%", objectFit: "cover" },
 });
@@ -44,8 +45,9 @@ export function ProjectIcon({ project, size = 16, draftPhoto }: {
     const tint = iconPalette[icon_color ?? defaultIconColor(id)] ?? iconPalette[0];
     const title = name.trim();
     const initial = initialSegment?.segment(title).containing(0)?.segment ?? [...title][0] ?? "?";
-    return <span aria-hidden="true" data-testid="project-icon" {...stylex.props(styles.tile,
-        styles.dimensions(size, Math.round(size * 0.7)), styles.tint(tint.ink, tint.background))}>
+    return <Stack as="span" gap={0} align="center" justify="center" width={size} height={size}
+        aria-hidden="true" data-testid="project-icon"
+        xstyle={[styles.tile, styles.fontSize(Math.round(size * 0.7)), styles.tint(tint.ink, tint.background)]}>
         {src ? <img alt="" draggable={false} src={src} {...stylex.props(styles.image)} /> : (icon || initial)}
-    </span>;
+    </Stack>;
 }
