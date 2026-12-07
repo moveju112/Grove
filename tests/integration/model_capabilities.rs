@@ -148,6 +148,8 @@ async fn queued_followups_and_schedules_recheck_capabilities_before_execution() 
     let (_, turn) = s.post(&format!("/api/v1/sessions/{sid}/turns"), json!({ "profile_id":p["id"], "text":"first" })).await;
     let tid = turn["turn"]["id"].as_str().unwrap();
     s.wait_status(tid, "running").await;
+    // 첫 턴이 모델 요청을 보낸 뒤에 기능을 바꿔야 그 턴은 실행 직전 재검사 대신 취소 경로로 끝난다.
+    f.wait_requests(1).await;
     let (status, queued) = s.post(&format!("/api/v1/sessions/{sid}/followups"),
         json!({ "kind":"queue", "profile_id":p["id"], "text":"queued", "tools":true })).await;
     assert_eq!(status, StatusCode::CREATED);

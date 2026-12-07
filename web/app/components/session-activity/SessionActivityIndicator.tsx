@@ -14,8 +14,8 @@ import { VineGrowth } from "./VineGrowth";
 export const VINE_LENGTHS = { short: 64, medium: 104, long: 152 } as const;
 export const VINE_LEAF_SPACING = 8;
 export const VINE_DURATIONS = { slow: 36, normal: 24, fast: 14 } as const;
-// 크기는 잎과 잎 간격을 함께 키워 같은 잎 수로 무리 전체를 크게 그린다.
-export const VINE_SCALES = { normal: 1, large: 1.5, xlarge: 2 } as const;
+// 크기는 잎과 잎 간격을 함께 바꿔 같은 잎 수로 무리 전체를 작게·크게 그린다.
+export const VINE_SCALES = { xsmall: .5, small: .75, normal: 1, large: 1.5, xlarge: 2 } satisfies Record<Prefs["sessionVineSize"], number>;
 const LEAF_PATH = "M0 0C-.6 1.4 .2 3.6 2.8 4C3.2 2.2 2 .6 0 0Z";
 
 export function isWaitingForResponse(status: Turn["status"]): boolean {

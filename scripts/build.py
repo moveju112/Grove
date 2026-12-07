@@ -21,6 +21,7 @@ package 동작
 - 패키지는 임시 위치에 풀어 실제로 실행·health·웹 응답을 확인한다(BUILD-019). 실행할 수 없는 target은 정적 검사만 하고 표시한다.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import hashlib
 import json
@@ -155,14 +156,26 @@ def out(cmd):
     return subprocess.run(cmd, cwd=ROOT, env=env(), capture_output=True, text=True, check=True).stdout.strip()
 
 
+def memory_gb():
+    try:
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
+    except (ValueError, OSError):
+        return 8
+
+
 def default_jobs():
     # 병렬도는 CPU와 메모리(작업당 약 2GB)에 맞춘다(BUILD-027).
     cpus = os.cpu_count() or 2
-    try:
-        mem_gb = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
-    except (ValueError, OSError):
-        mem_gb = 8
-    return max(1, min(cpus, int(mem_gb // 2)))
+    return max(1, min(cpus, int(memory_gb() // 2)))
+
+
+# release 빌드 하나가 최대 약 4GB를 쓴다(측정 3.3~4.0GB). 메모리에 여유가 있을 때만 target을 동시에 빌드한다.
+RELEASE_BUILD_GB = 6
+
+
+def concurrent_release_builds(count):
+    # 측정(8코어): x64·arm64를 따로 빌드하면 106+114초, 동시에 빌드하면 162초.
+    return count > 1 and memory_gb() >= RELEASE_BUILD_GB * count
 
 
 # ---------- 변경 영향(BUILD-024, 042) ----------
@@ -384,14 +397,21 @@ def remap_flags():
     return " ".join(f"--remap-path-prefix={a}={b}" for a, b in pairs)
 
 
-def build_server(name, jobs):
+def build_server(name, jobs, isolated=False):
     triple, how, exe, _ = TARGETS[name]
     extra = {"RUSTFLAGS": remap_flags(), "CARGO_BUILD_JOBS": str(jobs)}
+    metadata = json.loads(out(["cargo", "metadata", "--no-deps", "--format-version", "1"]))
+    target_dir = metadata["target_directory"]
+    if isolated:
+        # Cargo는 같은 빌드 경로를 한 번에 하나만 쓰므로 동시에 빌드하는 target은 고정 하위 경로를 쓴다.
+        # 기존 캐시 아래에 두어 릴리즈 캐시 표식(.prune-last)의 범위와 재사용을 유지한다.
+        build_dir = metadata.get("build_directory", target_dir)
+        target_dir = os.path.join(target_dir, f"parallel-{name}")
+        extra |= {"CARGO_TARGET_DIR": target_dir, "CARGO_BUILD_BUILD_DIR": os.path.join(build_dir, f"parallel-{name}")}
     if how == "native":
         run(f"server release {name}", ["cargo", "build", "--release", "--locked", "--target", triple], extra_env=extra)
     else:
         run(f"server release {name}", ["cargo", "zigbuild", "--release", "--locked", "--target", how.split(":", 1)[1]], extra_env=extra)
-    target_dir = json.loads(out(["cargo", "metadata", "--no-deps", "--format-version", "1"]))["target_directory"]
     return os.path.join(target_dir, triple, "release", exe)
 
 
@@ -583,7 +603,13 @@ def cmd_package(a):
     host_name = next((k for k, v in TARGETS.items() if v[0] == host and v[1] == "native"), None)
     if host_name is None:
         raise SystemExit(f"호스트 {host}용 native target 정의가 없습니다")
-    host_v = json.loads(out([build_server(host_name, jobs), "version", "--json"]))
+    # 호스트가 아닌 target은 호스트 빌드와 동시에 시작하고, 패키징 차례에 결과를 기다린다.
+    # 실패하면 예외가 이 함수를 빠져나가도 인터프리터가 남은 빌드의 종료를 기다린다.
+    others = [p["target"] for p in plan if p["action"] == "build" and p["target"] != host_name]
+    pool = ThreadPoolExecutor(max_workers=max(1, len(others)))
+    started = {n: pool.submit(build_server, n, jobs, True) for n in others} if concurrent_release_builds(len(others) + 1) else {}
+    host_bin = build_server(host_name, jobs)
+    host_v = json.loads(out([host_bin, "version", "--json"]))
     results = []
     for p in plan:
         n = p["target"]
@@ -593,8 +619,8 @@ def cmd_package(a):
             if a.deb:
                 add_deb(results[-1], os.path.join(ROOT, p["dir"]), n, a.deb_revision)
             continue
-        print(f"{n}: 빌드")
-        binp = build_server(n, jobs)
+        print(f"{n}: 빌드{' 결과 대기' if n in started else ''}")
+        binp = host_bin if n == host_name else started[n].result() if n in started else build_server(n, jobs)
         rdir = os.path.join(ROOT, p["dir"])
         shutil.rmtree(rdir, ignore_errors=True)
         stage_parent = tempfile.mkdtemp(prefix="gstage-", dir=dist)
@@ -655,6 +681,7 @@ def cmd_package(a):
         if a.deb:
             add_deb(receipt, rdir, n, a.deb_revision)
         results.append(receipt)
+    pool.shutdown()
     log = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "jobs": jobs, "steps": LOG, "results": results}
     dump_json(os.path.join(dist, "build-log.json"), log, indent=2, ensure_ascii=False)
     print(json.dumps([{k: r[k] for k in ("target", "archive", "size", "archive_sha256")} | {"executed": r["verify"]["executed"]} for r in results], ensure_ascii=False, indent=2))

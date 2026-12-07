@@ -48,6 +48,14 @@ export const activityDisplayOptions = [
     { value: "hidden", label: "숨김" },
 ] as const;
 
+export const vineSizeOptions = [
+    { value: "xsmall", label: "아주 작게" },
+    { value: "small", label: "작게" },
+    { value: "normal", label: "기본" },
+    { value: "large", label: "크게" },
+    { value: "xlarge", label: "아주 크게" },
+] as const;
+
 // "orbit"은 기존 잎 무리, "grow"는 줄기가 자라며 잎이 피었다 지는 모양이다.
 export const vineStyleOptions = [
     { value: "orbit", label: "잎 무리" },
@@ -87,7 +95,7 @@ export type Prefs = {
     activityDisplay: (typeof activityDisplayOptions)[number]["value"];
     sessionVineLength: "short" | "medium" | "long";
     sessionVineSpeed: "slow" | "normal" | "fast";
-    sessionVineSize: "normal" | "large" | "xlarge";
+    sessionVineSize: (typeof vineSizeOptions)[number]["value"];
     sessionVineStyle: (typeof vineStyleOptions)[number]["value"];
     sessionVineGroups: (typeof VINE_GROUPS)[number];
     clock: "system" | "24h" | "12h";
@@ -150,7 +158,6 @@ const TIME_STYLES: readonly Prefs["timeStyle"][] = ["absolute", "relative"];
 const RUNNING_SEND_MODES: readonly FollowKind[] = ["queue", "steer", "interrupt"];
 const VINE_LENGTHS: readonly Prefs["sessionVineLength"][] = ["short", "medium", "long"];
 const VINE_SPEEDS: readonly Prefs["sessionVineSpeed"][] = ["slow", "normal", "fast"];
-const VINE_SIZES: readonly Prefs["sessionVineSize"][] = ["normal", "large", "xlarge"];
 const PREFS_EVENT = "grove-prefs";
 
 export function loadPrefs(): Prefs {
@@ -174,7 +181,7 @@ export function loadPrefs(): Prefs {
         }
         if (!VINE_LENGTHS.includes(prefs.sessionVineLength)) prefs.sessionVineLength = defaultPrefs.sessionVineLength;
         if (!VINE_SPEEDS.includes(prefs.sessionVineSpeed)) prefs.sessionVineSpeed = defaultPrefs.sessionVineSpeed;
-        if (!VINE_SIZES.includes(prefs.sessionVineSize)) prefs.sessionVineSize = defaultPrefs.sessionVineSize;
+        if (!vineSizeOptions.some(({ value }) => value === prefs.sessionVineSize)) prefs.sessionVineSize = defaultPrefs.sessionVineSize;
         if (!vineStyleOptions.some(({ value }) => value === prefs.sessionVineStyle)) prefs.sessionVineStyle = defaultPrefs.sessionVineStyle;
         if (!VINE_GROUPS.includes(prefs.sessionVineGroups)) prefs.sessionVineGroups = defaultPrefs.sessionVineGroups;
         prefs.recentWindows = normalizeRecentWindows(Array.isArray(prefs.recentWindows) ? prefs.recentWindows : []);

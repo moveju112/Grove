@@ -231,6 +231,9 @@ async fn steering_wakes_deferred_completion_before_the_child_finishes() {
     let run = candidate["content"]["pending_work"]["agents"][0]["id"].as_str().unwrap();
     f.push(fixture::tool_calls(&[("cancel","agent",json!({"action":"cancel","run_id":run}))]));
     f.push(fixture::text("stopped child as requested"));
+    // 취소 도구는 자식이 아직 실행 중일 때 돌아온다. 자식의 취소 결과가 위 응답보다 늦게 오면
+    // 완료 보류가 그 결과를 반영하려고 모델을 한 번 더 부른다.
+    f.push(fixture::text("child cancellation reflected"));
     let (st, body) = s.post(&format!("/api/v1/sessions/{sid}/followups"), json!({
         "kind":"steer","text":"stop this child now","profile_id":prof,"tools":true
     })).await;

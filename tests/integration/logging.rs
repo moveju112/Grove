@@ -66,7 +66,17 @@ fn file_log_rotates_at_startup_and_records_normal_shutdown() {
         assert!(Instant::now() < deadline, "서버 준비 시간 초과");
         std::thread::sleep(Duration::from_millis(25));
     }
-    let first = std::fs::read(&path).unwrap();
+    // 서버는 health에 응답한 뒤에도 준비 완료 줄을 이어 쓴다. 두 줄이 모두 기록된 뒤를 기준으로 삼아야
+    // 아래 비교가 중복 실행의 영향만 본다.
+    let first = loop {
+        let text = std::fs::read(&path).unwrap();
+        let log = String::from_utf8_lossy(&text);
+        if log.contains("서버 준비 완료") && log.contains("route=\"/api/v1/health\" transport=\"http\" status=200") {
+            break text;
+        }
+        assert!(Instant::now() < deadline, "준비 완료 로그 기록 시간 초과");
+        std::thread::sleep(Duration::from_millis(25));
+    };
     let second_data = d.path().join("second-data");
     let duplicate = grove()
         .args(["serve", "--listen", "127.0.0.1:0", "--data-dir"])

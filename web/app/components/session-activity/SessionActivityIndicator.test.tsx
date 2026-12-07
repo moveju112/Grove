@@ -52,13 +52,18 @@ describe("대기 중 새싹 인디케이터", () => {
         expect(orbitDelay(.18, 14, perimeter, duration) - orbitDelay(.18, 6, perimeter, duration))
             .toBeCloseTo(duration * VINE_LEAF_SPACING / perimeter, 10);
     });
-    it("잎 크기는 잎 수를 유지한 채 잎을 키운다", () => {
+    it("잎 크기는 잎 수를 유지한 채 잎을 줄이거나 키운다", () => {
         expect(VINE_SCALES.normal).toBe(1);
+        expect(VINE_SCALES.xsmall).toBeLessThan(VINE_SCALES.small);
+        expect(VINE_SCALES.small).toBeLessThan(VINE_SCALES.normal);
         expect(VINE_SCALES.normal).toBeLessThan(VINE_SCALES.large);
         expect(VINE_SCALES.large).toBeLessThan(VINE_SCALES.xlarge);
         const html = render("medium", 2, VINE_SCALES.xlarge);
         expect(html.match(/data-vine-leaf=""/g)).toHaveLength(24);
         expect(html).toContain("scale(2)");
+        const small = render("medium", 2, VINE_SCALES.xsmall);
+        expect(small.match(/data-vine-leaf=""/g)).toHaveLength(24);
+        expect(small).toContain("scale(0.5)");
     });
     it("설정한 2~7개 무리마다 같은 수의 잎을 렌더링한다", () => {
         for (const groups of [2, 3, 4, 5, 6, 7] as const) {

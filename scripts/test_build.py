@@ -38,6 +38,22 @@ class Environment(unittest.TestCase):
             binary = build.build_server("linux-x64", 2)
         self.assertEqual(binary, "/shared/cargo-target/x86_64-unknown-linux-gnu/release/grove")
 
+    def test_concurrent_target_uses_fixed_paths_inside_the_shared_cache(self):
+        metadata = json.dumps({"target_directory": "/release/target", "build_directory": "/cache/release"})
+        with patch.object(build, "run") as run, patch.object(build, "out", return_value=metadata):
+            binary = build.build_server("linux-arm64", 2, isolated=True)
+        self.assertEqual(binary, "/release/target/parallel-linux-arm64/aarch64-unknown-linux-gnu/release/grove")
+        extra = run.call_args.kwargs["extra_env"]
+        self.assertEqual(extra["CARGO_TARGET_DIR"], "/release/target/parallel-linux-arm64")
+        self.assertEqual(extra["CARGO_BUILD_BUILD_DIR"], "/cache/release/parallel-linux-arm64")
+
+    def test_targets_build_concurrently_only_with_enough_memory(self):
+        with patch.object(build, "memory_gb", return_value=30):
+            self.assertTrue(build.concurrent_release_builds(2))
+            self.assertFalse(build.concurrent_release_builds(1))
+        with patch.object(build, "memory_gb", return_value=8):
+            self.assertFalse(build.concurrent_release_builds(2))
+
 
 class Plan(unittest.TestCase):
     def scope(self, *files):

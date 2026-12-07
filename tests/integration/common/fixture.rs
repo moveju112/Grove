@@ -97,6 +97,14 @@ impl Fixture {
             .map(|r| r.1.clone())
             .collect()
     }
+    /// 모델 요청이 count개 도착할 때까지 기다린다. 턴의 running 상태만으로는 요청 전송 여부를 알 수 없다.
+    pub async fn wait_requests(&self, count: usize) {
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+        while self.inner.lock().unwrap().requests.len() < count {
+            assert!(tokio::time::Instant::now() < deadline, "모델 요청 {count}개 대기 시간 초과");
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    }
     pub fn headers(&self, i: usize) -> HeaderMap {
         self.inner.lock().unwrap().requests[i].0.clone()
     }

@@ -126,7 +126,7 @@ describe("진행 중 표시의 기기 설정", () => {
             saved({ activityDisplay: "hidden", sessionVineStyle });
             expect(loadPrefs()).toMatchObject({ activityDisplay: "hidden", sessionVineStyle });
         }
-        for (const sessionVineSize of ["normal", "large", "xlarge"]) {
+        for (const sessionVineSize of ["xsmall", "small", "normal", "large", "xlarge"]) {
             saved({ activityDisplay: "hidden", sessionVineSize });
             expect(loadPrefs()).toMatchObject({ activityDisplay: "hidden", sessionVineSize });
         }
