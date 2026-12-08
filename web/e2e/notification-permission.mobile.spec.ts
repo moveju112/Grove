@@ -22,7 +22,7 @@ test.describe("Android 앱 알림 권한 안내", () => {
         await page.screenshot({ path: info.outputPath("app-notification-permission-390.png"), animations: "disabled" });
         await guide.getByRole("button", { name: "앱 알림 권한 안내 닫기", exact: true }).click();
         await expect(guide).toHaveCount(0);
-        const approval = panel.getByRole("combobox", { name: "승인 요청", exact: true });
+        const approval = panel.getByRole("combobox", { name: "승인·질문 요청", exact: true });
         await selectChoice(approval, "false");
         await selectChoice(approval, "true");
         await expect(guide).toHaveCount(0);

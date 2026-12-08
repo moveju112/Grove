@@ -58,7 +58,8 @@ describe("시각 표시 설정", () => {
     it("진행 기록은 날짜와 UTC 오프셋을 구분하고 시계 설정을 유지한다", () => {
         const beforeMidnight = timelineTime("2026-12-06T14:59:56Z", relative, "Asia/Seoul");
         const afterMidnight = timelineTime("2026-12-06T15:00:13Z", relative, "Asia/Seoul");
-        expect(beforeMidnight.time).toBe("23:59:56");
+        // 표기는 실행 환경 로캘을 따르므로(예: "23:59:56", "23시 59분 56초") 서버 시간대의 24시간제 숫자만 확인한다.
+        expect(beforeMidnight.time).toMatch(/^23\D+59\D+56\D*$/);
         expect(beforeMidnight.day).not.toBe(afterMidnight.day);
         const repeatedHour = ["2026-11-01T05:30:00Z", "2026-11-01T06:30:00Z"]
             .map((at) => timelineTime(at, { ...relative, clock: "12h" }, "America/New_York"));

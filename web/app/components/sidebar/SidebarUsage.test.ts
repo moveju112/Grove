@@ -129,7 +129,7 @@ describe("탐색 하단 사용 한도", () => {
         expect(html).toContain("29일 11시간 남음");
         // 5시간 중 2시간 46분이 지났다.
         expect(html).toMatch(/55\.33\d*%/);
-        expect(html.match(/<span aria-hidden="true"/g)).toHaveLength(1);
+        expect(html.match(/<span[^>]*aria-hidden="true"/g)).toHaveLength(1);
     });
 
     it("Claude 모델 전용 주간 한도는 이름·숫자 없이 주간 막대 아래 얇은 막대로만 덧붙인다", () => {

@@ -26,7 +26,7 @@ test("기본 푸시는 설정을 열기 전에 등록되고 기기에서 끈 선
     await page.getByRole("button", { name: "알림", exact: true }).click();
     const panel = page.getByTestId("setting-notify");
     await expect(panel).toBeVisible();
-    for (const name of ["작업 완료·실패", "승인 요청", "예약·업데이트 알림", "알림 소리", "알림 진동"]) {
+    for (const name of ["작업 완료·실패", "승인·질문 요청", "예약·업데이트 알림", "알림 소리", "알림 진동"]) {
         await expect(panel.getByRole("combobox", { name, exact: true })).toHaveAttribute("data-selected-value", "true");
     }
     const push = panel.getByRole("combobox", { name: "앱을 닫아도 완료 알림", exact: true });
