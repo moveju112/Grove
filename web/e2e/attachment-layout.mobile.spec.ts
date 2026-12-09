@@ -1,7 +1,7 @@
 import { expect, test, type Locator } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { apiCall, composerOption, ensureProjects, login, openProjectFiles, startProjectConversation } from "./helpers";
+import { apiCall, composerOption, ensureProjects, login, openProjectFiles, sessionView, startProjectConversation } from "./helpers";
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
@@ -41,7 +41,7 @@ for (const theme of ["light", "dark"] as const) {
         await login(page);
         await page.getByRole("button", { name: "사이드바", exact: true }).click();
         await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(`첨부 배치 ${theme}`) }).click();
-        const view = page.getByTestId("session-view");
+        const view = sessionView(page, session.id);
         await composerOption(view, "보내기 방식", "save");
         const names = Array.from({ length: 8 }, (_, i) => `Screenshot_20261116_202906_Samsung Browser_아주_긴_이미지_파일명_${i}.png`);
         const image = await page.evaluate(() => {

@@ -29,6 +29,7 @@ describe("deployment base", () => {
         });
         const manifest = JSON.parse(readFileSync(new URL("../../public/manifest.webmanifest", import.meta.url), "utf8")) as {
             id: string; start_url: string; scope: string; icons: { src: string }[];
+            share_target: { action: string; method: string; enctype: string; params: { files: { name: string; accept: string[] }[] } };
         };
         const manifestUrl = `https://grove.invalid${paths.manifest}`;
         for (const key of ["id", "start_url", "scope"] as const) {
@@ -36,5 +37,8 @@ describe("deployment base", () => {
         }
         expect(manifest.icons.map((icon) => new URL(icon.src, manifestUrl).pathname))
             .toEqual([`${base}icon.svg`, `${base}icon-192.png`, `${base}icon-512.png`]);
+        // service worker(public/sw.js)가 받는 주소·필드와 같아야 한다.
+        expect(new URL(manifest.share_target.action, manifestUrl).pathname).toBe(`${base}share-target`);
+        expect(manifest.share_target).toMatchObject({ method: "POST", enctype: "multipart/form-data", params: { files: [{ name: "files", accept: ["image/*"] }] } });
     });
 });

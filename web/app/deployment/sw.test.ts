@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
+import { sharedFilesCache } from "../state/sharedFiles";
 
 const source = readFileSync(new URL("../../public/sw.js", import.meta.url), "utf8");
 const origin = "https://grove.invalid";
@@ -8,7 +9,7 @@ const origin = "https://grove.invalid";
 // Worker의 실제 event handler를 작은 CacheStorage 대역으로 검사한다. 브라우저 인수 검사는 별도다.
 function worker(base: string, assets?: string[]) {
     type WorkerEvent = {
-        request?: { url: string; method: string; mode: string };
+        request?: { url: string; method: string; mode: string; formData?: () => Promise<FormData> };
         data?: unknown;
         source?: { id: string; url: string; postMessage: (message: unknown) => void };
         waitUntil: (promise: Promise<unknown>) => void;
@@ -79,6 +80,34 @@ describe.each(["/", "/grove/", "/grove/child/"])("worker at %s", (base) => {
             expect(await w.dispatch("fetch", w.request(`${base.slice(0, -1)}-other/assets/app.js`))).toBeUndefined();
         }
         expect(w.caches.open).not.toHaveBeenCalled();
+        expect(w.fetch).not.toHaveBeenCalled();
+    });
+
+    it("keeps photos shared from another app on the device and opens the app", async () => {
+        const w = worker(base);
+        const share = (...files: (File | string)[]) => {
+            const form = new FormData();
+            for (const file of files) form.append("files", file);
+            return w.dispatch("fetch", { ...w.request(`${base}share-target`, "POST", "navigate"), formData: async () => form });
+        };
+        const response = await share(new File(["one"], "첫 사진.png", { type: "image/png" }), new File([], "empty.png"), "text",
+            new File(["two"], "second.jpg", { type: "image/jpeg" }));
+        expect(response!.status).toBe(303);
+        expect(response!.headers.get("location")).toBe(`${origin}${base}?shared=1`);
+        // 앱(state/sharedFiles.ts)이 읽는 이름과 같아야 한다.
+        const stored = () => w.entries.get(sharedFilesCache(origin + base))!;
+        expect([...stored().keys()]).toEqual([`${origin}${base}share-target/0`, `${origin}${base}share-target/1`]);
+        const first = stored().get(`${origin}${base}share-target/0`)!;
+        expect(decodeURIComponent(first.headers.get("x-grove-name")!)).toBe("첫 사진.png");
+        expect(first.headers.get("content-type")).toBe("image/png");
+        expect(await first.text()).toBe("one");
+
+        // 새 공유는 가져가지 않은 이전 공유를 대체한다. 읽지 못한 공유도 이전 사진을 남기지 않고 앱을 연다.
+        await share(new File(["three"], "third.webp", { type: "image/webp" }));
+        expect([...stored().keys()]).toEqual([`${origin}${base}share-target/0`]);
+        const broken = await w.dispatch("fetch", { ...w.request(`${base}share-target`, "POST", "navigate"), formData: async () => { throw new TypeError("unreadable"); } });
+        expect(broken!.headers.get("location")).toBe(`${origin}${base}?shared=1`);
+        expect(w.entries.has(sharedFilesCache(origin + base))).toBe(false);
         expect(w.fetch).not.toHaveBeenCalled();
     });
 

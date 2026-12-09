@@ -97,10 +97,14 @@ test("키보드 이벤트 없이 첨부 메뉴에서 실제 브라우저 클립�
     await expect(image).toBeVisible();
     await expect.poll(() => input.innerText()).toBe("보존할 본문");
 
-    await trigger.tap();
-    const chooserEvent = page.waitForEvent("filechooser");
-    await page.getByRole("button", { name: "파일 선택", exact: true }).tap();
-    expect(await chooserEvent).toBeTruthy();
+    // 사진 선택은 사진만 받는 선택 창을, 파일 선택은 모든 파일을 받는 선택 창을 같은 입력 요소로 연다.
+    for (const [name, accept] of [["사진 선택", "image/*"], ["파일 선택", null]] as const) {
+        await trigger.tap();
+        const chooserEvent = page.waitForEvent("filechooser");
+        await page.getByRole("button", { name, exact: true }).tap();
+        expect(await (await chooserEvent).element().getAttribute("accept")).toBe(accept);
+    }
+    await expect(view.getByTestId("attachment-picker").locator('input[type="file"]')).toHaveCount(1);
 });
 
 test("Android 입력에서 명령 자동완성을 고르면 커서가 명령 뒤에 남는다", async ({ page }) => {

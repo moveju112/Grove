@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { frames } from "./fixture";
-import { apiCall, composerOption, ensureProfile, ensureProjects, login, script, state } from "./helpers";
+import { apiCall, composerOption, ensureProfile, ensureProjects, login, script, sessionView, state } from "./helpers";
 
 // FLOW-16: 새 PWA 버전이 발행돼도 진행 중인 stream과 입력을 끊지 않고, 사용자가 고를 때만 전환한다.
 test("새 버전 발행 중에도 stream과 초안이 유지되고, 사용자가 고를 때만 새 버전으로 바뀐다", async ({ page }) => {
@@ -18,8 +18,8 @@ test("새 버전 발행 중에도 stream과 초안이 유지되고, 사용자가
         await page.waitForFunction(() => navigator.serviceWorker.controller !== null, undefined, { timeout: 15_000 });
         const oldScript = await page.evaluate(() => navigator.serviceWorker.controller!.scriptURL);
         await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: /PWA 업데이트 대화/ }).first().click();
-        const view = page.getByTestId("session-view");
-        await expect(view).toHaveAttribute("data-session", s.id);
+        const view = sessionView(page, s.id);
+        await expect(view).toBeVisible();
 
         // 1) 느린 응답 stream 시작, 그 사이에 다음 입력을 쓴다
         await script({ frames: frames.text(["업데이트 ", "중에도 ", "끊기지 ", "않는 ", "답변"]), delayMs: 500 });
@@ -48,8 +48,8 @@ test("새 버전 발행 중에도 stream과 초안이 유지되고, 사용자가
         await banner.getByRole("button", { name: "업데이트", exact: true }).click();
         await page.waitForFunction(() => (window as unknown as { __marker?: number }).__marker === undefined, undefined, { timeout: 15_000 });
         await expect(page.getByTestId("conn")).toHaveText("연결됨", { timeout: 15_000 });
-        const v2 = page.getByTestId("session-view");
-        await expect(v2).toHaveAttribute("data-session", s.id);
+        const v2 = sessionView(page, s.id);
+        await expect(v2).toBeVisible();
         await expect(v2.getByLabel("메시지 입력")).toHaveValue("");
         await expect(v2.getByTestId("msg-assistant")).toHaveCount(1);
         await expect(v2.getByTestId("msg-assistant").last()).toContainText("업데이트 중에도 끊기지 않는 답변");

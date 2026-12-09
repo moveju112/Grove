@@ -17,6 +17,28 @@ const PRECACHE = (self.__GROVE_ASSETS__ || ["/", "/manifest.webmanifest", "/icon
     .filter(inScope)
     .map((url) => url.href);
 
+// 다른 앱이 공유한 사진(manifest share_target)은 서버로 보내지 않고 이 기기의 cache에 둔다.
+// 앱의 입력창이 가져가면서 지운다(app/state/sharedFiles.ts). 새 공유는 가져가지 않은 이전 공유를 대체한다.
+const SHARE_PATH = `${BASE}share-target`;
+const SHARE_CACHE = `grove-shared-files-${encodeURIComponent(SCOPE.href)}`;
+async function receiveShare(request) {
+    const opened = new URL(SCOPE);
+    // 받지 못했어도 앱을 열어 알린다. 표시는 앱이 cache를 읽은 결과로 판단한다.
+    opened.searchParams.set("shared", "1");
+    try {
+        // 읽지 못한 공유 대신 이전 사진이 첨부되지 않게 먼저 지운다. 개수·크기 제한은 첨부를 받는 입력창이 판단한다.
+        await caches.delete(SHARE_CACHE);
+        const files = (await request.formData()).getAll("files").filter((file) => typeof file !== "string" && file.size > 0);
+        const cache = await caches.open(SHARE_CACHE);
+        for (const [index, file] of files.entries()) {
+            await cache.put(new URL(`share-target/${index}`, SCOPE).href, new Response(file, {
+                headers: { "content-type": file.type || "application/octet-stream", "x-grove-name": encodeURIComponent(file.name) },
+            }));
+        }
+    } catch { /* 앱이 빈 cache를 읽고 알린다. */ }
+    return Response.redirect(opened.href, 303);
+}
+
 // document의 shell과 controller는 다르다. worker 재시작으로 기록이 없어지면 삭제를 보류한다.
 const reportedShells = new Map();
 async function collectUnusedShells() {
@@ -107,6 +129,10 @@ self.addEventListener("message", (event) => {
 
 self.addEventListener("fetch", (event) => {
     const url = new URL(event.request.url);
+    if (event.request.method === "POST" && url.origin === SCOPE.origin && url.pathname === SHARE_PATH) {
+        event.respondWith(receiveShare(event.request));
+        return;
+    }
     if (event.request.method !== "GET" || !inScope(url)) return;
     // 제어 중인 worker와 같은 빌드의 HTML을 유지한다. 서버에 새 HTML이 있어도 사용자 확인 전에는 섞지 않는다.
     // 앱 시작 주소만 즉시 표시한다. 다른 경로의 온라인 오류는 실제 응답을 유지한다.

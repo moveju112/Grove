@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { apiCall, composerOption, ensureProfile, ensureProjects, login, runningSendMode, script, selectChoice, startProjectConversation, state } from "./helpers";
+import { apiCall, composerOption, ensureProfile, ensureProjects, login, runningSendMode, script, selectChoice, sessionView, startProjectConversation, state } from "./helpers";
 import { frames } from "./fixture";
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=", "base64");
 
@@ -128,7 +128,7 @@ test("실행 중 첨부를 대기열에 넣고 취소 뒤 직접 이어서 보�
     await apiCall("POST", "/recent/touch", { kind: "session", project_id: a.id, resource_id: s.id });
     await login(page);
     await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(title) }).first().click();
-    const view = page.getByTestId("session-view");
+    const view = sessionView(page, s.id);
     await composerOption(view, "보내기 방식", "model");
     await page.keyboard.press("Escape");
     await composerOption(view, "모델 프로필", profile);

@@ -186,14 +186,20 @@ export function AttachmentPicker({ draft, disabled, onIssue }: { draft: ReturnTy
         latest.current = { blocked: disabled, add: draft.add, onIssue };
         return () => { latest.current = null; };
     });
-    const canReadImage = /Android/.test(navigator.userAgent) && window.isSecureContext && typeof navigator.clipboard?.read === "function";
+    const android = /Android/.test(navigator.userAgent);
+    const canReadImage = android && window.isSecureContext && typeof navigator.clipboard?.read === "function";
     const blocked = disabled || reading;
-    const pickFile = () => {
+    const pickFile = (accept?: string) => {
         setOpen(false);
         const issue = attachmentIssue();
         onIssue(issue);
         if (!issue) {
-            try { input.current?.click(); }
+            try {
+                // 입력 요소 하나를 함께 쓴다. 사진만 받으면 Android가 파일 앱 대신 사진 선택 화면을 연다.
+                if (accept) input.current?.setAttribute("accept", accept);
+                else input.current?.removeAttribute("accept");
+                input.current?.click();
+            }
             catch { onIssue("파일 선택 창을 열지 못했습니다. 브라우저 설정을 확인하거나 파일 내용을 메시지에 붙여 넣으세요."); }
         }
     };
@@ -225,15 +231,16 @@ export function AttachmentPicker({ draft, disabled, onIssue }: { draft: ReturnTy
         }
     };
     const trigger = <GroveButton type="button" variant="secondary" appearance="icon" aria-label="파일 첨부" title="파일 첨부 · 최대 8개, 파일당 32MiB, 전체 128MiB · 미전송 파일은 24시간 뒤 만료"
-        disabled={blocked} onClick={canReadImage ? undefined : pickFile}><Icon name="attachment" /></GroveButton>;
+        disabled={blocked} onClick={android ? undefined : () => pickFile()}><Icon name="attachment" /></GroveButton>;
     return <GroveStack direction="horizontal" align="center" gap={0} width={32} data-testid="attachment-picker">
         <GroveStack hidden><FileInput ref={input} isMultiple label="첨부파일 선택" isLabelHidden
             isDisabled={disabled} value={null}
             onChange={(files) => { if (files) void draft.add(Array.isArray(files) ? files : [files]); }} /></GroveStack>
-        {canReadImage ? <Popover label="첨부 방식" isOpen={open && !blocked} onOpenChange={setOpen} placement="above" alignment="start"
+        {android ? <Popover label="첨부 방식" isOpen={open && !blocked} onOpenChange={setOpen} placement="above" alignment="start"
             width={208} padding={2} isModal={false} content={<GroveStack gap={1}>
-                <GroveButton type="button" variant="secondary" onClick={pickFile}>파일 선택</GroveButton>
-                <GroveButton type="button" variant="secondary" onClick={() => void pasteImage()}>클립보드 사진 붙여넣기</GroveButton>
+                <GroveButton type="button" variant="secondary" onClick={() => pickFile("image/*")}>사진 선택</GroveButton>
+                <GroveButton type="button" variant="secondary" onClick={() => pickFile()}>파일 선택</GroveButton>
+                {canReadImage && <GroveButton type="button" variant="secondary" onClick={() => void pasteImage()}>클립보드 사진 붙여넣기</GroveButton>}
             </GroveStack>}>{trigger}</Popover> : trigger}
     </GroveStack>;
 }
@@ -245,7 +252,8 @@ export function AttachmentSelection({ draft, disabled }: { draft: ReturnType<typ
     const remove = (i: Pending, image = false) => <GroveButton type="button" appearance="icon"
         xstyle={image && attachmentStyles.removeImage} aria-label={`${i.attachment?.name ?? i.file?.name ?? i.missing?.name} 첨부 제거`}
         disabled={disabled} onClick={() => draft.remove(i.key)}><Icon name="close" size={14} /></GroveButton>;
-    return <GroveStack gap={1} xstyle={attachmentStyles.row} data-testid="attachment-selection">
+    // 아직 보내지 않은 첨부가 있으면 새 버전을 자동 적용하지 않는다(pwa/pendingInput.ts).
+    return <GroveStack gap={1} xstyle={attachmentStyles.row} data-testid="attachment-selection" data-unsent-attachments={draft.items.length || undefined}>
         {draft.error && <GroveText as="div" display="block" type="inherit" color="error" role="alert">{draft.error}</GroveText>}
         {!!images.length && <GroveStack direction="horizontal" gap={2} xstyle={attachmentStyles.strip} role="list" aria-label="선택한 이미지" data-swipe-blocked>
             {images.map((i) => <ImageAttachment key={i.key} name={i.attachment?.name ?? i.file!.name}

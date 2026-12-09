@@ -85,7 +85,8 @@ test("PWA 단축키는 새 초안·탭 이동·화면 닫기를 수행하며 취
     expect(await apiCall("GET", `/sessions/${session.id}`)).toMatchObject({ id: session.id });
     const sessions = await apiCall<{ items: { id: string }[] }>("GET", `/projects/${project.id}/sessions?limit=200`);
     expect(sessions.items.some((item) => item.id === session.id)).toBe(true);
-    expect(mutations.every((path) => path === "/api/v1/recent/touch"), mutations.join(", ")).toBe(true);
+    // 입력이 있으면 1분에 한 번 보내는 사용 중 보고(/presence)는 단축키가 만든 변경이 아니다.
+    expect(mutations.every((path) => path === "/api/v1/recent/touch" || path === "/api/v1/presence"), mutations.join(", ")).toBe(true);
     const sidebar = page.getByRole("button", { name: "사이드바", exact: true });
     await page.keyboard.press("Control+b");
     await expect(sidebar).toHaveAttribute("aria-expanded", "false");

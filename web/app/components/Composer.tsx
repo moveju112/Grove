@@ -35,6 +35,8 @@ import { catalogModel, modelEfforts } from "./model-catalog";
 import { FOLLOW_LABEL, SendButton } from "./SendButton";
 import { localRecoveryStorage, requireServerAction, useServerBlockReason } from "./pwa/lifecycle";
 import { serverStorage } from "../state/serverStorage";
+import { usePaneVisible } from "../state/paneVisibility";
+import { takeSharedFiles, useSharedFiles } from "../state/sharedFiles";
 
 export type { SendOptions };
 
@@ -122,6 +124,18 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
     const [msg, setMsg] = useComposerMemory<string | null>(resourceKey, copyId, "message", () => null);
     const [expandedModel, setExpandedModel] = useState(false);
     const [inputFocused, setInputFocused] = useState(false);
+    // 다른 앱에서 공유받은 사진은 보이는 화면의 포커스된 영역(또는 직접 누른 입력창)이 한 번만 받는다.
+    const content = useRef<HTMLDivElement>(null);
+    const shared = useSharedFiles();
+    const visible = usePaneVisible();
+    useEffect(() => {
+        if (!shared || disabled || !visible) return;
+        if (!inputFocused && content.current?.closest('[data-testid="pane"]')?.getAttribute("data-focused") === "false") return;
+        const taken = takeSharedFiles();
+        if (!taken) return;
+        if (taken.failed) setMsg("공유받은 사진을 읽지 못했어요. 파일 첨부에서 다시 선택하세요.");
+        else void attachments.add(taken.files);
+    }, [shared, disabled, visible, inputFocused]);
     const profiles = useQuery<ModelProfile[]>("profiles", () => api.get("/model-profiles"));
     const defaults = useQuery<{ items: { key: string; effective: unknown }[] }>(`settings:${projectId}`,
         () => api.get(`/settings/effective?project_id=${encodeURIComponent(projectId)}`));
@@ -466,7 +480,7 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
         {beforeComposer?.(retryOptions, retryDisabled)}
         <Card width="100%" maxWidth={CHAT_COLUMN_WIDTH} padding={0} elevation="low" xstyle={chatLayout.composer} data-ui="composer" data-testid="composer">
         {statusAccessory}
-        <Grid gap={1} xstyle={composerStyles.content}>
+        <Grid ref={content} gap={1} xstyle={composerStyles.content}>
             {pendingInvalid && <Notice tone="yellow" role="alert">
                 전송 사본이 손상되어 원래 요청을 확인할 수 없습니다. 서버 대화·실행 기록을 먼저 확인하세요.
                 <GroveButton variant="secondary" density="compact" onClick={() => {
