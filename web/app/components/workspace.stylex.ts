@@ -68,18 +68,19 @@ export const workspaceStyles = stylex.create({
         outline: { default: null, ":is([data-recent-state])": { default: null, "@media (forced-colors: active)": "1px solid CanvasText" } },
         outlineOffset: -1,
     },
-    // 정지 상태에서도 트랙과 조각을 함께 보여 실행 중임을 알린다. 움직임은 recentRunningMotion만 더한다.
+    // 정지 상태는 줄을 끝까지 채운다. 일부만 찬 조각은 멈춘 진행률처럼 읽히기 때문이다. 움직임은 recentRunningMotion만 더한다.
     recentRunning: {
         position: "relative",
-        "::before": { ...runningLine, backgroundColor: "color-mix(in srgb, var(--split-line) 22%, transparent)" },
-        "::after": {
-            ...runningLine, backgroundColor: "var(--split-line)", transformOrigin: "left center",
-            transform: "translateX(30%) scaleX(0.4)",
-        },
+        "::after": { ...runningLine, backgroundColor: "var(--split-line)", transformOrigin: "left center" },
     },
-    // 가상 요소 안에는 조건 값을 둘 수 없어 모션 줄이기 판단을 행의 변수로 넘긴다.
+    // 가상 요소 안에는 조건 값을 둘 수 없어 모션 줄이기 판단을 행의 변수로 넘긴다. 모션 줄이기에서는 트랙도 숨겨 정지 상태와 같은 줄을 남긴다.
     recentRunningMotion: {
         "--recent-running-sweep": { default: "none", "@media (prefers-reduced-motion: no-preference)": runningSweep },
+        "--recent-running-track": {
+            default: "transparent",
+            "@media (prefers-reduced-motion: no-preference)": "color-mix(in srgb, var(--split-line) 22%, transparent)",
+        },
+        "::before": { ...runningLine, backgroundColor: "var(--recent-running-track)" },
         "::after": {
             animationName: "var(--recent-running-sweep)",
             animationDuration: "1.8s",

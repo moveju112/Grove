@@ -37,7 +37,7 @@ async function expectStatusBackground(row: Locator, token: string) {
     await expect(row).toHaveCSS("background-color", color);
 }
 
-test("390px: 실행 중은 행 아래 진행 줄로 표시하고 보이지 않거나 모션 줄이기에서는 줄을 멈춘다", async ({ page }, info) => {
+test("390px: 실행 중은 행 아래 진행 줄로 표시하고 보이지 않거나 모션 줄이기에서는 줄을 끝까지 채워 멈춘다", async ({ page }, info) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ reducedMotion: "no-preference" });
     const { session, profile, title } = await setup(page, "light");
@@ -70,11 +70,14 @@ test("390px: 실행 중은 행 아래 진행 줄로 표시하고 보이지 않�
             sample.remove();
             return color;
         });
+        // 멈춘 줄은 트랙 없이 끝까지 채운다. 일부만 찬 조각은 멈춘 진행률처럼 보인다.
         const line = () => row.evaluate((node) => {
             const s = getComputedStyle(node, "::after");
-            return { color: s.backgroundColor, height: s.height, moving: s.animationName !== "none" };
+            const track = getComputedStyle(node, "::before");
+            const trackHidden = track.content === "none" || track.backgroundColor === "rgba(0, 0, 0, 0)";
+            return { color: s.backgroundColor, height: s.height, moving: s.animationName !== "none", full: s.transform === "none" && trackHidden };
         });
-        await expect.poll(line).toEqual({ color: splitLine, height: "2px", moving: true });
+        await expect.poll(line).toEqual({ color: splitLine, height: "2px", moving: true, full: false });
         // 행마다 주기와 시작 위치가 달라 여러 실행 줄이 함께 맞춰 움직이지 않는다.
         const phase = await row.evaluate((node) => {
             const s = getComputedStyle(node, "::after");
@@ -95,13 +98,13 @@ test("390px: 실행 중은 행 아래 진행 줄로 표시하고 보이지 않�
             document.dispatchEvent(new Event("visibilitychange"));
         }, hidden);
         await setHidden(true);
-        await expect.poll(line).toEqual({ color: splitLine, height: "2px", moving: false });
+        await expect.poll(line).toEqual({ color: splitLine, height: "2px", moving: false, full: true });
         await setHidden(false);
-        await expect.poll(line).toEqual({ color: splitLine, height: "2px", moving: true });
+        await expect.poll(line).toEqual({ color: splitLine, height: "2px", moving: true, full: false });
 
         // 모션 줄이기는 같은 줄을 정지 상태로 남긴다.
         await page.emulateMedia({ reducedMotion: "reduce" });
-        await expect.poll(line).toEqual({ color: splitLine, height: "2px", moving: false });
+        await expect.poll(line).toEqual({ color: splitLine, height: "2px", moving: false, full: true });
         await expect(time.locator("svg")).toHaveCount(0);
         expect(await geometry()).toEqual(idle);
     } finally {
