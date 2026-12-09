@@ -78,6 +78,7 @@ export type Opener = (t: OpenTarget, how?: "here" | "right" | "down") => void;
 const UsagePanel = lazy(async () => ({ default: (await import("./UsagePanel")).UsagePanel }));
 
 const NO_PROJECTS: Project[] = [];
+const SESSION_CLOSE_HINT = "탭을 닫고 최근 목록에서 숨깁니다. 대화와 실행 중인 작업은 유지됩니다.";
 
 type LayoutActions = {
     onUpdate: (id: string, f: (layout: L.Layout) => L.Layout) => void;
@@ -509,13 +510,16 @@ export function Workspace() {
     const selectedProject = projects.data?.find((p) => p.id === selectedProjectId);
     const mobileTabs = narrow && layout ? L.allTabs(layout).filter((tab) => tab.project_id === selectedProjectId) : [];
     const mobileDrafts = mobileTabs.filter((tab) => tab.kind === "project");
+    // 좁은 화면의 상단 바에서는 대화 탭만 바로 닫는다. 빈 새 대화 화면은 조작 예산을 지키고, 터미널은 종료를 겸하므로 서랍에서 닫는다.
+    const mobileSession = narrow && layout ? L.mobileView(layout).tab : undefined;
+    const mobileSessionId = mobileSession?.kind === "session" ? mobileSession.id : undefined;
     const renderMobileTab = (tab: L.Tab) => <Stack direction="horizontal" align="center" gap={0} key={tab.id} data-testid="mobile-open-tab">
         <Button type="button" appearance="navigation" aria-current={layout && L.focusedLeaf(layout).active_tab === tab.id ? "page" : undefined}
             onClick={() => { leaveUsage(); updateAt(key, (current) => L.activate(current, tab.id)); mobile.setPanel(null); }}>
             {L.tabTitle(tab)}
         </Button>
         <Button type="button" variant="secondary" appearance="icon" aria-label={`${L.tabTitle(tab)} 탭 닫기`}
-            title={closingTabs.has(tab.id) ? "탭 닫는 중…" : tab.kind === "session" ? "탭을 닫고 최근 목록에서 숨깁니다. 대화와 실행 중인 작업은 유지됩니다." : tab.kind === "terminal" ? "터미널을 종료하고 탭을 닫습니다." : "화면만 닫습니다. 실행은 계속되며 작성 중인 입력은 저장되지 않습니다."}
+            title={closingTabs.has(tab.id) ? "탭 닫는 중…" : tab.kind === "session" ? SESSION_CLOSE_HINT : tab.kind === "terminal" ? "터미널을 종료하고 탭을 닫습니다." : "화면만 닫습니다. 실행은 계속되며 작성 중인 입력은 저장되지 않습니다."}
             disabled={closingTabs.has(tab.id)} aria-busy={closingTabs.has(tab.id)}
             onClick={() => closeTab(key, tab.id)}>{closingTabs.has(tab.id) ? "…" : "×"}</Button>
     </Stack>;
@@ -708,6 +712,8 @@ export function Workspace() {
                         open(projectTarget(selectedProject));
                         requestNewConversation(selectedProject.id);
                     }}><Icon name="plus" /></Button>}
+                {mobileSessionId && <Button variant="secondary" appearance="icon" aria-label="현재 탭 닫기" title={SESSION_CLOSE_HINT}
+                    onClick={() => closeTab(key, mobileSessionId)}><Icon name="close" /></Button>}
                 {narrow && <Button variant="secondary" appearance="icon" aria-label="열린 세션" title="열린 세션"
                     aria-expanded={mobile.panel === "right"} onClick={() => mobile.setPanel("right")}>
                     <Icon name="panel" />

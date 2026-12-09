@@ -180,15 +180,7 @@ export function useAttachments(projectId: string, resourceKey: string, copyId: s
 export function AttachmentPicker({ draft, disabled, onIssue }: { draft: ReturnType<typeof useAttachments>; disabled: boolean; onIssue: (issue: string | null) => void }) {
     const input = useRef<HTMLInputElement>(null);
     const [open, setOpen] = useState(false);
-    const [reading, setReading] = useState(false);
-    const latest = useRef<{ blocked: boolean; add: typeof draft.add; onIssue: typeof onIssue } | null>(null);
-    useLayoutEffect(() => {
-        latest.current = { blocked: disabled, add: draft.add, onIssue };
-        return () => { latest.current = null; };
-    });
     const android = /Android/.test(navigator.userAgent);
-    const canReadImage = android && window.isSecureContext && typeof navigator.clipboard?.read === "function";
-    const blocked = disabled || reading;
     const pickFile = (accept?: string) => {
         setOpen(false);
         const issue = attachmentIssue();
@@ -203,44 +195,16 @@ export function AttachmentPicker({ draft, disabled, onIssue }: { draft: ReturnTy
             catch { onIssue("파일 선택 창을 열지 못했습니다. 브라우저 설정을 확인하거나 파일 내용을 메시지에 붙여 넣으세요."); }
         }
     };
-    const pasteImage = async () => {
-        if (blocked || !canReadImage) return;
-        setOpen(false);
-        onIssue(null);
-        setReading(true);
-        const owner = authGeneration();
-        try {
-            // 버튼을 누를 때만 읽고, 텍스트나 HTML은 꺼내지 않는다.
-            const items = await navigator.clipboard.read();
-            const item = items.find((entry) => entry.types.some((type) => IMAGE_MIMES.includes(type)));
-            const mime = item?.types.find((type) => IMAGE_MIMES.includes(type));
-            const image = item && mime ? await item.getType(mime) : null;
-            const current = latest.current;
-            if (!current || current.blocked || authGeneration() !== owner) return;
-            if (image?.size && mime) {
-                const ext = mime === "image/jpeg" ? "jpg" : mime.slice("image/".length);
-                void current.add([new File([image], `clipboard.${ext}`, { type: mime })]);
-            } else {
-                const formats = [...new Set(items.flatMap((entry) => entry.types))].join(", ") || "없음";
-                current.onIssue(`붙여넣을 사진을 찾지 못했습니다 (항목 ${items.length}개 · 형식 ${formats}). 사진을 복사하거나 파일에서 선택하세요.`);
-            }
-        } catch {
-            if (authGeneration() === owner) latest.current?.onIssue("클립보드 사진을 읽지 못했습니다. 브라우저 권한을 확인하거나 파일에서 선택하세요.");
-        } finally {
-            if (latest.current) setReading(false);
-        }
-    };
     const trigger = <GroveButton type="button" variant="secondary" appearance="icon" aria-label="파일 첨부" title="파일 첨부 · 최대 8개, 파일당 32MiB, 전체 128MiB · 미전송 파일은 24시간 뒤 만료"
-        disabled={blocked} onClick={android ? undefined : () => pickFile()}><Icon name="attachment" /></GroveButton>;
+        disabled={disabled} onClick={android ? undefined : () => pickFile()}><Icon name="attachment" /></GroveButton>;
     return <GroveStack direction="horizontal" align="center" gap={0} width={32} data-testid="attachment-picker">
         <GroveStack hidden><FileInput ref={input} isMultiple label="첨부파일 선택" isLabelHidden
             isDisabled={disabled} value={null}
             onChange={(files) => { if (files) void draft.add(Array.isArray(files) ? files : [files]); }} /></GroveStack>
-        {android ? <Popover label="첨부 방식" isOpen={open && !blocked} onOpenChange={setOpen} placement="above" alignment="start"
+        {android ? <Popover label="첨부 방식" isOpen={open && !disabled} onOpenChange={setOpen} placement="above" alignment="start"
             width={208} padding={2} isModal={false} content={<GroveStack gap={1}>
                 <GroveButton type="button" variant="secondary" onClick={() => pickFile("image/*")}>사진 선택</GroveButton>
                 <GroveButton type="button" variant="secondary" onClick={() => pickFile()}>파일 선택</GroveButton>
-                {canReadImage && <GroveButton type="button" variant="secondary" onClick={() => void pasteImage()}>클립보드 사진 붙여넣기</GroveButton>}
             </GroveStack>}>{trigger}</Popover> : trigger}
     </GroveStack>;
 }

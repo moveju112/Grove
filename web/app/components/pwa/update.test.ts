@@ -4,6 +4,18 @@ class Worker extends EventTarget {
     state = "installed";
     postMessage = vi.fn();
 }
+// 브라우저가 보낸 이벤트는 listener 하나가 끝날 때마다 microtask를 비운다. 코드에서 부른 dispatchEvent는 그러지 않는다.
+class TaskWorker extends Worker {
+    private listeners: (() => void)[] = [];
+    override addEventListener(_type: string, listener: EventListenerOrEventListenerObject | null) { this.listeners.push(listener as () => void); }
+    override removeEventListener(_type: string, listener: EventListenerOrEventListenerObject | null) { this.listeners = this.listeners.filter((item) => item !== listener); }
+    async fire() {
+        for (const listener of [...this.listeners]) {
+            listener();
+            await vi.advanceTimersByTimeAsync(0);
+        }
+    }
+}
 const release = vi.hoisted(() => vi.fn());
 vi.mock("../../api/client", async (load) => {
     const client = await load<typeof import("../../api/client")>();
@@ -214,6 +226,31 @@ describe("상태 점의 수동 웹 확인", () => {
         expect(reload).not.toHaveBeenCalled();
         pwa.applyUpdate();
         expect(worker.postMessage).toHaveBeenCalledWith({ type: "skip-waiting" });
+    });
+
+    it("수동 확인이 먼저 지켜본 worker는 updatefound가 늦게 와도 자동 전환하지 않는다", async () => {
+        input.pending = false;
+        registration.waiting = null;
+        const worker = new TaskWorker();
+        worker.state = "installing";
+        pwa.registerServiceWorker();
+        await Promise.resolve();
+        // 브라우저는 update()를 먼저 끝내고 updatefound를 나중에 알린다. 수동 확인의 관찰이 앞에 등록된다.
+        registration.update.mockImplementation(async () => { registration.installing = worker; });
+        const check = pwa.checkWebUpdate();
+        await vi.advanceTimersByTimeAsync(0);
+        registration.dispatchEvent(new Event("updatefound"));
+        worker.state = "installed";
+        registration.installing = null;
+        registration.waiting = worker;
+        await worker.fire();
+        await expect(check).resolves.toBe("available");
+        expect(worker.postMessage).not.toHaveBeenCalled();
+        expect(reload).not.toHaveBeenCalled();
+        // 보류한 업데이트를 다음 자동 확인에서 적용하는 기존 동작은 유지한다.
+        registration.update.mockImplementation(async () => undefined);
+        await vi.advanceTimersByTimeAsync(30 * 60 * 1000);
+        expect(worker.postMessage).toHaveBeenCalledExactlyOnceWith({ type: "skip-waiting" });
     });
 
     it("확인 불가·최신·확인 실패를 구분한다", async () => {

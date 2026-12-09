@@ -28,6 +28,8 @@ test("모바일 빈 프로젝트는 상단 한 줄·입력창만 보이고 보�
     const panelBox = await topbar.getByRole("button", { name: "열린 세션", exact: true }).boundingBox();
     expect(connection!.x + connection!.width).toBeLessThanOrEqual(plusBox!.x);
     expect(plusBox!.x + plusBox!.width).toBeLessThanOrEqual(panelBox!.x);
+    // 현재 탭 닫기는 대화 탭에서만 보인다.
+    await expect(topbar.getByRole("button", { name: "현재 탭 닫기", exact: true })).toHaveCount(0);
     await view.getByLabel("메시지 입력", { exact: true }).fill("보존할 새 대화 입력");
     await plus.click();
     await expect(view.getByLabel("메시지 입력", { exact: true })).toHaveValue("보존할 새 대화 입력");

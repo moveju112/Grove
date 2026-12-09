@@ -3,7 +3,9 @@ import type { Layout } from "../app/state/layout";
 import { projectLayoutKey } from "../app/state/projectLayout";
 import { workspaceTabs, workspaceTabsKey } from "../app/state/workspaceTabs";
 import { randomUUID } from "node:crypto";
-import { apiCall, ensureProfile, ensureProjects, login, sessionView, useWorkspaces } from "./helpers";
+import { mkdtempSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { apiCall, ensureProfile, ensureProjects, login, sessionView, state, useWorkspaces } from "./helpers";
 
 for (const width of [390, 1400]) {
     test.describe(`${width}px 세션 닫기`, () => {
@@ -72,6 +74,86 @@ for (const width of [390, 1400]) {
         });
     });
 }
+
+test.describe("모바일 상단 바 닫기", () => {
+    test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+
+    test("상단 바의 ×는 대화 탭에서만 보이고 현재 대화 탭을 한 번에 닫는다", async ({ page }, info) => {
+        // 다른 시험이 남긴 탭 없이 닫은 뒤의 빈 화면까지 확인하도록 새 프로젝트를 쓴다.
+        const project = await apiCall<{ id: string; name: string }>("POST", "/projects", {
+            root_path: mkdtempSync(join(dirname(state().projA), "close-topbar-")),
+        });
+        await ensureProfile();
+        const title = `close-topbar-${randomUUID()}`;
+        const session = await apiCall<{ id: string }>("POST", `/projects/${project.id}/sessions`, { title });
+        await apiCall("POST", `/sessions/${session.id}/messages`, { text: "닫아도 남을 대화" });
+        await apiCall("POST", "/recent/touch", { kind: "session", project_id: project.id, resource_id: session.id });
+        const destructive: string[] = [];
+        page.on("request", (request) => {
+            if (request.method() === "DELETE" || /\/(?:cancel|archive|terminate)$/.test(new URL(request.url()).pathname))
+                destructive.push(request.url());
+        });
+        await login(page);
+        const topbar = page.getByRole("banner");
+        const close = topbar.getByRole("button", { name: "현재 탭 닫기", exact: true });
+        const sidebar = page.getByRole("button", { name: "사이드바", exact: true });
+        const row = page.getByRole("region", { name: "최근", exact: true }).getByTestId("recent-item").filter({ hasText: title });
+        const openFromRecent = async () => {
+            await sidebar.click();
+            await row.getByRole("button", { name: new RegExp(title) }).click();
+            await expect(page.getByTestId("mobile-drawer-left")).toBeHidden();
+        };
+        await openFromRecent();
+        const view = sessionView(page, session.id);
+        await expect(view).toBeVisible();
+
+        // 만들기와 열린 세션 사이에 놓이고, 세 버튼은 보이는 영역 전체를 각자 누를 수 있다.
+        for (const width of [360, 390]) {
+            await page.setViewportSize({ width, height: 844 });
+            const owned = await topbar.evaluate((bar, names) => names.map((name) => {
+                const button = bar.querySelector<HTMLElement>(`button[aria-label="${name}"]`)!;
+                const box = button.getBoundingClientRect();
+                let hit = true;
+                for (let x = box.left + 1; x < box.right; x += 2) for (const y of [box.top + 1, (box.top + box.bottom) / 2, box.bottom - 1])
+                    hit &&= document.elementFromPoint(x, y)?.closest("button") === button;
+                return { name, left: box.left, right: box.right, width: box.width, height: box.height, hit };
+            }), ["새 대화", "현재 탭 닫기", "열린 세션"]);
+            expect(owned.every((item) => item.hit && item.width >= 32 && item.height >= 32), JSON.stringify(owned)).toBe(true);
+            expect(owned[0]!.right, JSON.stringify(owned)).toBeLessThanOrEqual(owned[1]!.left);
+            expect(owned[1]!.right, JSON.stringify(owned)).toBeLessThanOrEqual(owned[2]!.left);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+            await page.screenshot({ path: info.outputPath(`topbar-close-${width}.png`) });
+        }
+
+        await view.getByLabel("메시지 입력", { exact: true }).fill("닫으면 버리는 입력");
+        const hiddenResponse = page.waitForResponse((response) => response.request().method() === "PATCH"
+            && /\/api\/v1\/recent\/[^/]+$/.test(new URL(response.url()).pathname) && response.ok());
+        await close.tap();
+        await expect(view).toHaveCount(0);
+        await hiddenResponse;
+        // 닫을 대화 탭이 없으면 버튼도 없다.
+        await expect(page.getByTestId("empty-pane").filter({ visible: true })).toBeVisible();
+        await expect(close).toHaveCount(0);
+        await sidebar.click();
+        await expect(row).toHaveCount(0);
+        await page.getByTestId("mobile-drawer-left").getByRole("button", { name: "탐색 메뉴 닫기", exact: true }).click();
+        const saved = await apiCall<{ archived_at: string | null }>("GET", `/sessions/${session.id}`);
+        expect(saved.archived_at).toBeNull();
+        expect(destructive).toEqual([]);
+
+        // 빈 새 대화 화면은 조작 예산(다섯 개)을 지키도록 버튼을 두지 않는다.
+        await topbar.getByRole("button", { name: "새 대화", exact: true }).tap();
+        await expect(page.getByTestId("project-view").filter({ visible: true }).getByTestId("composer")).toBeVisible();
+        await expect(close).toHaveCount(0);
+
+        // 다시 열면 대화는 그대로이고, 탭을 닫을 때 버린 미전송 입력은 돌아오지 않는다.
+        await apiCall("POST", "/recent/touch", { kind: "session", project_id: project.id, resource_id: session.id });
+        await openFromRecent();
+        await expect(view).toContainText("닫아도 남을 대화");
+        await expect(view.getByLabel("메시지 입력", { exact: true })).toBeEmpty();
+        await expect(close).toBeVisible();
+    });
+});
 
 test("같은 세션의 마지막 분할 탭을 닫을 때만 최근에서 숨긴다", async ({ page }) => {
     const { a } = await ensureProjects();

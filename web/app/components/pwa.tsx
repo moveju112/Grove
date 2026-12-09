@@ -21,16 +21,18 @@ let reloaded = false;
 const UPDATE_CHECK_FAILURE = "새 화면 업데이트를 확인하지 못했어요.";
 type WebUpdateResult = "published" | "available" | "up_to_date" | "unavailable" | "failed";
 let manualCheck: Promise<WebUpdateResult> | null = null;
+// 수동 확인이 설치를 지켜본 worker. 수동 확인이 먼저 끝나도 같은 설치 알림으로는 자동 전환하지 않는다.
+let manualWorker: ServiceWorker | null = null;
 let snapshot: { worker: ServiceWorker | null; error: string | null } = { worker: null, error: null };
 const subscribers = new Set<() => void>();
 function publish(worker: ServiceWorker | null, error: string | null = null) {
     snapshot = { worker, error };
     subscribers.forEach((notify) => notify());
 }
-function checkWaiting(worker: ServiceWorker | null) {
+function checkWaiting(worker: ServiceWorker | null, hold = false) {
     if (worker && navigator.serviceWorker.controller && !updateRequested) {
         waiting = worker;
-        if (!manualCheck && navigator.onLine && !hasPendingInput()) applyUpdate();
+        if (!hold && !manualCheck && navigator.onLine && !hasPendingInput()) applyUpdate();
         else publish(worker);
     }
 }
@@ -56,9 +58,11 @@ export function registerServiceWorker() {
         const observeInstalling = () => {
             const worker = reg.installing;
             const inspect = () => {
-                if (worker?.state === "installed") checkWaiting(worker);
-                if (worker?.state === "redundant" && !manualCheck) publish(snapshot.worker, "새 UI cache 설치에 실패했습니다. 현재 탭은 유지합니다. 입력을 복사하고 저장 공간·연결을 확인하세요.");
-                checkWaiting(reg.waiting);
+                // 브라우저는 update()를 끝낸 뒤 updatefound를 알리므로 수동 확인의 관찰이 이 listener보다 먼저 끝날 수 있다.
+                const hold = !!worker && worker === manualWorker;
+                if (worker?.state === "installed") checkWaiting(worker, hold);
+                if (worker?.state === "redundant" && !manualCheck && !hold) publish(snapshot.worker, "새 UI cache 설치에 실패했습니다. 현재 탭은 유지합니다. 입력을 복사하고 저장 공간·연결을 확인하세요.");
+                checkWaiting(reg.waiting, hold);
             };
             worker?.addEventListener("statechange", inspect);
             // 등록·updatefound 콜백이 실행될 때 설치가 이미 진행됐거나 끝났을 수 있다.
@@ -111,6 +115,7 @@ export function checkWebUpdate(): Promise<WebUpdateResult> {
             await reg.update();
             const installing = reg.installing;
             if (installing) {
+                manualWorker = installing;
                 await new Promise<void>((resolve) => {
                     const inspect = () => {
                         if (installing.state === "installing" || installing.state === "parsed") return;
