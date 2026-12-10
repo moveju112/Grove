@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import { apiCall, composerOption, ensureProfile, ensureProjects, login } from "./helpers";
+import { apiCall, composerOption, ensureProfile, ensureProjects, login, setWorkspaceTabs } from "./helpers";
 import type { Layout } from "../app/state/layout";
 
 test("키보드로 들어간 pane이 열기·붙여넣기 첨부·입력의 대상이 되고 다른 pane에는 섞이지 않는다", async ({ page }) => {
@@ -18,6 +18,8 @@ test("키보드로 들어간 pane이 열기·붙여넣기 첨부·입력의 대�
         ],
     } };
     await apiCall("PUT", `/layouts/${device}`, { expected_revision: 0, layout });
+    // 공유 프로젝트에 앞 시험이 남긴 탭 대신 이 시험의 탭에서 시작한다.
+    await setWorkspaceTabs(a.id, layout);
     await page.addInitScript((id) => localStorage.setItem("grove.device.id", id), device);
     await login(page);
     const leftPane = page.locator('[data-leaf="left"]');

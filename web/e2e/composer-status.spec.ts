@@ -8,7 +8,7 @@ for (const width of [390, 1280]) {
         test.describe(`${width}px ${theme} 입력창 상태줄`, () => {
             test.use({ viewport: { width, height: 844 }, isMobile: width === 390, hasTouch: width === 390 });
 
-            test("상태·시간·취소가 카드 안에 모이고 화면 크기에 맞춰 상세를 제공한다", async ({ page }, info) => {
+            test("상태·시간·취소가 카드 안에 모이고 시간은 눌러도 상세 창을 열지 않는다", async ({ page }, info) => {
                 await page.emulateMedia({ colorScheme: theme, reducedMotion: width === 390 ? "reduce" : "no-preference" });
                 await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ theme })), theme);
                 const profile = await ensureProfile();
@@ -60,19 +60,12 @@ for (const width of [390, 1280]) {
                     expect(accessibility.unnamed).toEqual([]);
                     expect(accessibility.small).toEqual([]);
                     await page.screenshot({ path: info.outputPath(`composer-running-${width}-${theme}.png`) });
-                    const detail = page.getByRole("dialog", { name: "요청 시간 상세", exact: true });
-                    if (width === 390) {
-                        const timing = status.getByTestId("turn-timing");
-                        await timing.tap();
-                        await expect(detail).toHaveCount(0);
-                        await expect(timing.getByRole("button")).toHaveCount(0);
-                    } else {
-                        const trigger = status.getByRole("button", { name: "요청 시간 상세", exact: true });
-                        await trigger.click();
-                        await expect(detail).toContainText("총 경과");
-                        await page.keyboard.press("Escape");
-                        await expect(trigger).toBeFocused();
-                    }
+                    // 경과 시간은 어느 폭에서도 누를 수 없는 표시이고 상세 창을 열지 않는다.
+                    const timing = status.getByTestId("turn-timing");
+                    if (width === 390) await timing.tap();
+                    else await timing.click();
+                    await expect(page.getByRole("dialog")).toHaveCount(0);
+                    await expect(timing.getByRole("button")).toHaveCount(0);
                     await expect(input).toHaveValue("취소해도 보존할 다음 메시지");
                     await page.reload();
                     await expect(status.getByRole("status").filter({ hasText: "실행 중" })).toBeVisible();

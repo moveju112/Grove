@@ -390,37 +390,58 @@ pub(crate) fn media_manifest(text: &str) -> Option<(&str, &str)> {
     Some((reply.trim_end(), paths))
 }
 
+const MEDIA_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "mp4", "m4v", "mov", "webm", "wav", "mp3", "m4a", "ogg", "oga", "opus"];
+
+/// 결과 목록에서 미디어로 의도한 파일인지. 첨부 실패 안내는 이 파일에만 띄우고, 나머지는 본문 링크로 남긴다.
+pub(crate) fn media_name(path: &str) -> bool {
+    FsPath::new(path).extension().and_then(|ext| ext.to_str())
+        .is_some_and(|ext| MEDIA_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
+}
+
+/// 결과 목록 경로는 프로젝트 실행 루트 아래의 일반 상대 경로만 받는다.
+pub(crate) fn result_path_valid(path: &str) -> bool {
+    path.len() <= 1024 && !path.contains(['\\', ':']) && !path.chars().any(char::is_control)
+        && FsPath::new(path).components().all(|part| matches!(part, std::path::Component::Normal(_)))
+}
+
+/// 첨부하지 않은 결과 파일을 웹의 프로젝트 파일 링크(`fileLink`)로 표시한다. 링크로 열 수 없는 경로는 None이다.
+pub(crate) fn file_link(path: &str) -> Option<String> {
+    if !result_path_valid(path) || path.contains(['<', '>', '%', '?', '#']) || path.starts_with('-') { return None; }
+    let name: String = FsPath::new(path).file_name().and_then(|name| name.to_str()).unwrap_or(path)
+        .chars().filter(|ch| !matches!(ch, '[' | ']')).collect();
+    Some(format!("[{}](<{path}>)", if name.is_empty() { path } else { &name }))
+}
+
 /// 동일한 첨부 저장·참조 경로를 사용하되 지정한 프로젝트 실행 루트 안에서만 읽는다.
-pub(crate) fn import_project_media(c: &Connection, data: &FsPath, now: &str, project: &str,
-    root: &FsPath, paths: &str, prepared: &mut Prepared) -> ApiResult<usize> {
+/// 첨부하지 못한 경로를 돌려준다. 같은 내용의 중복은 이미 첨부된 것으로 본다.
+pub(crate) fn import_project_media<'a>(c: &Connection, data: &FsPath, now: &str, project: &str,
+    root: &FsPath, paths: &'a str, prepared: &mut Prepared) -> ApiResult<Vec<&'a str>> {
     let paths = paths.lines().map(str::trim).filter(|line| !line.is_empty());
-    let Ok(fs) = crate::project_fs::ProjectFs::open(root) else { return Ok(paths.count()); };
+    let Ok(fs) = crate::project_fs::ProjectFs::open(root) else { return Ok(paths.collect()); };
     let mut total: u64 = prepared.items.iter().filter_map(|item| item["size"].as_u64()).sum();
-    let mut skipped = 0;
+    let mut skipped = vec![];
     for (i, path) in paths.enumerate() {
         let relative = FsPath::new(path);
         let name = relative.file_name().and_then(|name| name.to_str()).filter(|name| name_valid(name));
-        if i >= MAX_ATTACHMENTS || prepared.items.len() >= MAX_ATTACHMENTS || path.len() > 1024
-            || path.contains(['\\', ':']) || path.chars().any(char::is_control)
-            || relative.components().any(|part| !matches!(part, std::path::Component::Normal(_))) {
-            skipped += 1;
+        if i >= MAX_ATTACHMENTS || prepared.items.len() >= MAX_ATTACHMENTS || !result_path_valid(path) {
+            skipped.push(path);
             continue;
         }
-        let Some(name) = name else { skipped += 1; continue; };
-        let Ok(bytes) = fs.read(&root.join(relative), MAX_FILE_BYTES as u64) else { skipped += 1; continue; };
+        let Some(name) = name else { skipped.push(path); continue; };
+        let Ok(bytes) = fs.read(&root.join(relative), MAX_FILE_BYTES as u64) else { skipped.push(path); continue; };
         let mime = sniff(&bytes);
         let image = if mime.starts_with("image/") {
-            let Ok((meta, _)) = model_thumbnail(&bytes) else { skipped += 1; continue; };
+            let Ok((meta, _)) = model_thumbnail(&bytes) else { skipped.push(path); continue; };
             Some(meta)
         } else if mime.starts_with("video/") || mime.starts_with("audio/") {
             None
         } else {
-            skipped += 1;
+            skipped.push(path);
             continue;
         };
         let sha = crate::util::sha256_hex(&bytes);
         if prepared.items.iter().any(|item| item["sha256"] == sha) { continue; }
-        if total + bytes.len() as u64 > MAX_MESSAGE_BYTES as u64 { skipped += 1; continue; }
+        if total + bytes.len() as u64 > MAX_MESSAGE_BYTES as u64 { skipped.push(path); continue; }
         total += bytes.len() as u64;
         store_blob(data, &sha, &bytes)?;
         let mut item = insert_attachment(c, now, project, "generated", name, mime, bytes.len(), &sha, image)?;

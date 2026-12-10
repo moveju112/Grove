@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import type { Layout } from "../app/state/layout";
-import { apiCall, ensureProfile, ensureProjects, login, openSettings, openTool, sessionView } from "./helpers";
+import { apiCall, ensureProfile, ensureProjects, login, openSettings, openTool, sessionView, setWorkspaceTabs } from "./helpers";
 
 for (const theme of ["light", "dark"] as const) {
     test(`${theme}: 탭과 프로젝트 제목은 단정하게 유지하고 설정은 작업을 유지하는 별도 창에서 연다`, async ({ page }, info) => {
@@ -26,6 +26,8 @@ for (const theme of ["light", "dark"] as const) {
             narrow.root.active_tab = "chat-narrow";
         }
         await apiCall("PUT", `/layouts/${device}-narrow`, { expected_revision: 0, layout: narrow });
+        // 공유 프로젝트에 앞 시험이 남긴 탭 대신 이 시험의 탭에서 시작한다.
+        await setWorkspaceTabs(a.id, layout);
         await page.addInitScript(({ device, theme }) => {
             localStorage.setItem("grove.device.id", device);
             localStorage.setItem("grove.device.prefs", JSON.stringify({ theme }));

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import type { Layout, Tab } from "../app/state/layout";
-import { apiCall, ensureProjects, login } from "./helpers";
+import { apiCall, ensureProjects, login, setWorkspaceTabs } from "./helpers";
 
 test("최근에서 선택된 스플릿만 강조하고 재선택·모션 줄이기·전체 보기를 처리한다", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -21,6 +21,8 @@ test("최근에서 선택된 스플릿만 강조하고 재선택·모션 줄이�
         ],
     } };
     await apiCall("PUT", `/layouts/${device}`, { expected_revision: 0, layout });
+    // 공유 프로젝트에 앞 시험이 남긴 탭 대신 이 시험의 탭에서 시작한다.
+    await setWorkspaceTabs(a.id, layout);
     await page.addInitScript((id) => localStorage.setItem("grove.device.id", id), device);
     await login(page);
 

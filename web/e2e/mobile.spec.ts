@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { audit } from "./a11y-audit";
-import { apiCall, apiText, composerOption, ensureProjects, login, openProjectTerminal } from "./helpers";
+import { apiCall, apiText, composerOption, ensureProjects, login, openProjectTerminal, sessionView } from "./helpers";
 
 // 좁은 화면: PC 분할을 강제로 복사하지 않고 단일 pane으로 보인다(FLOW-12).
 test("좁은 화면은 기기별 배치를 따로 쓰고 한 pane만 보여 준다", async ({ page }) => {
@@ -10,8 +10,9 @@ test("좁은 화면은 기기별 배치를 따로 쓰고 한 pane만 보여 준�
     await login(page);
     await page.getByRole("button", { name: "사이드바" }).click();
     await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: /폰 대화/ }).first().click();
-    await expect(page.getByTestId("pane")).toHaveCount(1);
-    await expect(page.getByTestId("session-view")).toHaveAttribute("data-session", s.id);
+    // 이어보기로 먼저 열린 다른 프로젝트의 배치는 숨겨진 채 남으므로 보이는 pane과 이 대화의 화면으로 확인한다.
+    await expect(page.getByTestId("pane").filter({ visible: true })).toHaveCount(1);
+    await expect(sessionView(page, s.id)).toBeVisible();
     await expect(page.getByRole("button", { name: "오른쪽으로 분할" })).toHaveCount(0);
 });
 
@@ -63,7 +64,8 @@ test("모바일 입력창은 화면 키보드 Enter가 줄바꿈이고 보내기
     await page.reload();
     await page.getByRole("button", { name: "사이드바" }).click();
     await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: /폰 입력 대화/ }).first().click();
-    const view = page.getByTestId("session-view");
+    // 앞 시험이 연 대화가 숨겨진 채 남으므로 이 대화의 화면으로 고른다.
+    const view = sessionView(page, s.id);
     await composerOption(view, "보내기 방식", "save");
     const box = view.getByLabel("메시지 입력");
     await expect(box).toHaveAttribute("enterkeyhint", "enter");
@@ -116,7 +118,7 @@ test("모바일에서 첨부만 저장하고 원문을 미리본다", async ({ p
     await login(page);
     await page.getByRole("button", { name: "사이드바" }).click();
     await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: /폰 첨부/ }).first().click();
-    const view = page.getByTestId("session-view");
+    const view = sessionView(page, s.id);
     await composerOption(view, "보내기 방식", "save");
     await view.getByTestId("attachment-picker").locator('input[type="file"]').setInputFiles({ name: "폰-원문.txt", mimeType: "text/plain", buffer: Buffer.from("모바일 첨부 원문") });
     await expect(view.getByTestId("attachment-card")).toContainText("폰-원문.txt");

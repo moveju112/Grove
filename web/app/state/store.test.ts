@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { applyEvent, batchEventQueries, cacheStats, clearServerCache, IDLE_ENTRY_LIMIT, invalidate, PARTIAL_FLUSH_MS, queuePartial, querySnapshot, resyncAll, revalidateQuery, retryWaiting, setLive, setTransportFailureHandler, subscribeQuery } from "./store";
 import { ApiError, isTransportError } from "../api/client";
-import { deliveryTiming } from "./deliveryTiming";
 import { RANGE_WINDOW } from "./conversationPages";
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -145,26 +144,6 @@ describe("임시 응답의 수명", () => {
             expect(partials()).toEqual({});
         } finally { clearServerCache(); }
     });
-});
-
-it("종료 이벤트의 화면 반영 측정은 재동기화·로그아웃 때 정리한다", () => {
-    const off = deliveryTiming.watch("delivery");
-    const event = (id: string, status: string) => applyEvent({
-        kind: "turn.updated", session_id: "delivery", project_id: null,
-        payload: { id, status }, seq: 1, created_at: "2026-01-01T00:00:00Z",
-    });
-    try {
-        event("running", "running");
-        expect(deliveryTiming.applied("running")).toBeNull();
-        event("done", "completed");
-        expect(deliveryTiming.applied("done")).toBeGreaterThanOrEqual(0);
-        resyncAll();
-        expect(deliveryTiming.applied("done")).toBeNull();
-        event("cancelled", "cancelled");
-        expect(deliveryTiming.applied("cancelled")).not.toBeNull();
-        clearServerCache();
-        expect(deliveryTiming.applied("cancelled")).toBeNull();
-    } finally { off(); clearServerCache(); }
 });
 
 describe("이벤트 무효화 범위", () => {

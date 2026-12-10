@@ -126,7 +126,7 @@ test("로그아웃은 파일 편집·위치·보류 요청 사본을 정리한�
     await page.getByTestId("sidebar").getByRole("button", { name: "설정", exact: true }).click();
     await page.getByLabel("설정 검색").fill("로그아웃");
     await page.getByRole("button", { name: "이 브라우저에서 로그아웃" }).click();
-    await expect(page.getByRole("form", { name: "로그인" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "페어링 링크·QR로 등록", exact: true })).toBeVisible();
     expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("grove.file.")))).toEqual([]);
 });
 

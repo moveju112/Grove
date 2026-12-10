@@ -492,13 +492,6 @@ test("사용량 패널은 기간·묶음별 token과 가격 미설정 상태를 
     await login(page);
     await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: /사용량 대화/ }).first().click();
     const view = page.getByTestId("session-view").first();
-    // 종료 이벤트 수신 뒤 다시 읽는 턴 시간 조회의 의도적 지연도 화면 반영 시간에 포함된다.
-    // 메시지는 이벤트로 바로 붙으므로 메시지 조회 지연은 이 경로에 들어오지 않는다.
-    await page.route("**/api/v1/turns/*", async (route) => {
-        const response = await route.fetch();
-        await new Promise((resolve) => setTimeout(resolve, 500));
-        await route.fulfill({ response });
-    });
     await script({ frames: [...frames.text(["답"]).slice(0, 2), JSON.stringify({ choices: [], usage: { prompt_tokens: 120, completion_tokens: 30 } }), "[DONE]"] });
     await composerOption(view, "보내기 방식", "model");
     await view.getByLabel("메시지 입력").fill("질문");
@@ -508,16 +501,13 @@ test("사용량 패널은 기간·묶음별 token과 가격 미설정 상태를 
     await expect(timing).toHaveAttribute("data-running", "false");
     await expect(timing).toContainText("소요 시간");
     await expect(timing).not.toContainText("공급자");
-    await timing.getByRole("button", { name: "요청 시간 상세", exact: true }).click();
-    const detail = page.getByRole("dialog", { name: "요청 시간 상세" });
-    await expect(detail).toContainText("공급자");
-    await expect(view.getByTestId("ui-delivery")).toContainText("화면 반영(수신 후)");
-    expect(Number((await view.getByTestId("ui-delivery").innerText()).match(/(\d+)ms/)?.[1])).toBeGreaterThanOrEqual(450);
+    // 소요 시간은 누를 수 없는 표시이고 상세 창을 열지 않는다. 새로고침 뒤에도 같다.
+    await timing.click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(timing.getByRole("button")).toHaveCount(0);
     await page.reload();
-    await timing.getByRole("button", { name: "요청 시간 상세", exact: true }).click();
-    await expect(detail).toContainText("공급자");
-    await expect(view.getByTestId("ui-delivery")).toHaveCount(0);
-    await detail.getByRole("button", { name: "닫기", exact: true }).click();
+    await expect(timing).toContainText("소요 시간");
+    await expect(timing.getByRole("button")).toHaveCount(0);
     const panel = await openUsage(page);
     await expect(panel.getByTestId("usage-total")).toContainText("평균 모델 속도");
     await expect(panel.locator('[data-testid^="usage-speed-"]:visible').first()).not.toHaveText("— tok/s");

@@ -13,6 +13,7 @@ const PATHS = {
     star: <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-3-5.5 3 1-6.2L3 9.6l6.2-.9Z" />,
     starFilled: <path fill="currentColor" d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-3-5.5 3 1-6.2L3 9.6l6.2-.9Z" />,
     copy: <><rect x="8" y="8" width="13" height="13" rx="2" /><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" /></>,
+    fork: <><path d="M16 3h5v5M8 3H3v5" /><path d="M12 21v-7.3a4 4 0 0 0-1.2-2.9L3 3M15 9l6-6" /></>,
     send: <path d="M12 20V4m-7 7 7-7 7 7" />,
     stop: <rect x="5" y="5" width="14" height="14" rx="1" />,
     fast: <path d="m13 2-9 12h7l-1 8 10-12h-7z" fill="currentColor" stroke="none" />,

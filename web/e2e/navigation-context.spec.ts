@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import type { Layout } from "../app/state/layout";
 import { frames } from "./fixture";
-import { activateMobileTab, apiCall, closeMobileSidebar, ensureProfile, ensureProjects, login, requireToolApproval, script } from "./helpers";
+import { activateMobileTab, apiCall, closeMobileSidebar, ensureProfile, ensureProjects, login, requireToolApproval, script, setWorkspaceTabs } from "./helpers";
 
 async function setup(page: Page, crossProject = false) {
     const { a, b } = await ensureProjects();
@@ -30,6 +30,9 @@ async function setup(page: Page, crossProject = false) {
         leaf.active_tab += "-narrow";
     }
     await apiCall("PUT", `/layouts/${device}-narrow`, { expected_revision: 0, layout: narrow });
+    // 공유 프로젝트에 앞 시험이 남긴 탭 대신 이 시험의 탭에서 시작한다. 처음 보일 a를 마지막에 맞춘다.
+    if (crossProject) await setWorkspaceTabs(b.id, layout);
+    await setWorkspaceTabs(a.id, layout);
     await page.addInitScript((id) => localStorage.setItem("grove.device.id", id), device);
     return { a, b, left, right, title };
 }
@@ -92,7 +95,7 @@ test("실제 pane·탭의 부모 탐색은 다른 pane·초안·진행 중 작�
         await expect(rightPane.getByLabel("메시지 입력")).toHaveValue("오른쪽 초안");
         expect(await rightInput!.evaluate((node) => node.isConnected)).toBe(true);
         expect((await apiCall<{ status: string }>("GET", `/turns/${accepted.turn.id}`)).status).toBe("awaiting_approval");
-        await leftPane.getByRole("tab").filter({ hasText: "이전 제목" }).getByRole("button").first().click();
+        await leftPane.getByRole("tab").filter({ hasText: title }).getByRole("button").first().click();
         await expect(nav).toHaveAttribute("data-session-id", left.id);
         await expect(leftPane.getByLabel("메시지 입력")).toHaveValue("왼쪽 초안");
         await expect(leftPane.getByTestId("approval")).toBeVisible();
@@ -160,7 +163,7 @@ test("긴 이름·좁은 화면에서도 한 줄 위치·부모 탐색·폭별 �
     await narrowInput.fill("좁은 화면 초안");
     await nav.getByRole("button", { name: `프로젝트: ${a.name} (${a.id}) 프로젝트 화면으로`, exact: true }).click();
     await expect(nav.locator('[aria-current="page"]')).toHaveText(a.name);
-    await activateMobileTab(page, "이전 제목");
+    await activateMobileTab(page, longTitle);
     await expect(narrowInput).toHaveValue("좁은 화면 초안");
     const selectSession = async (id: string) => {
         await apiCall("POST", "/recent/touch", { kind: "session", project_id: a.id, resource_id: id });

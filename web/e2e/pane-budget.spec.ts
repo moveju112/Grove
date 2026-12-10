@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import type { Layout, Node } from "../app/state/layout";
-import { apiCall, composerOption, ensureProfile, ensureProjects, login, script, state } from "./helpers";
+import { apiCall, composerOption, ensureProfile, ensureProjects, login, script, setWorkspaceTabs, state } from "./helpers";
 import { frames } from "./fixture";
 
 // UI-008의 pane당 80행 한도와 서버의 최대 16 pane에서 지킬 브라우저 회귀 예산.
@@ -30,6 +30,8 @@ async function seed(page: Page, count: number, shared = true) {
     const device = `budget-${randomUUID()}`;
     const layout: Layout = { schema: 1, focused_leaf: "pane-0", root: tree(0, count) };
     await apiCall("PUT", `/layouts/${device}`, { expected_revision: 0, layout });
+    // 공유 프로젝트에 앞 시험이 남긴 탭 대신 이 시험의 탭에서 시작한다.
+    await setWorkspaceTabs(a.id, layout);
     await page.addInitScript((id) => localStorage.setItem("grove.device.id", id), device);
     return { session: sessions[0]!, sessions, title };
 }

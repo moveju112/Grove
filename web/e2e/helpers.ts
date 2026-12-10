@@ -1,4 +1,7 @@
 import { type Locator, type Page, expect } from "@playwright/test";
+import type { Layout } from "../app/state/layout";
+import { projectLayout } from "../app/state/projectLayout";
+import { workspaceTabs, workspaceTabsKey } from "../app/state/workspaceTabs";
 
 /// 특정 대화 화면. 앞선 시험이 분할 배치를 남겨 대화 화면이 여러 개일 수 있어 항상 대화 ID로 고른다.
 export function sessionView(page: Page, sessionId: string): Locator {
@@ -328,6 +331,23 @@ export async function ensureProjects(): Promise<{ a: { id: string; name: string 
     const list = await apiCall<{ id: string; root_path: string; name: string }[]>("GET", "/projects");
     const find = async (root: string) => list.find((p) => p.root_path === root) ?? (await apiCall<{ id: string; name: string }>("POST", "/projects", { root_path: root }));
     return { a: await find(s.projA), b: await find(s.projB) };
+}
+
+/// 프로젝트의 공유 대화 탭을 이 시험의 배치로 맞춘다. 같은 프로젝트를 쓴 앞 시험의 탭이 기기 배치에 합쳐지지 않게 한다.
+/// 서버는 마지막에 저장한 공유 탭의 프로젝트에서 이어가므로, 처음 보일 프로젝트를 마지막에 맞춘다.
+export async function setWorkspaceTabs(projectId: string, layout: Layout) {
+    const path = `/layouts/${workspaceTabsKey(projectId)}`;
+    const tabs = workspaceTabs(projectLayout(layout, projectId));
+    for (let attempt = 0; ; attempt++) {
+        const { revision } = await apiCall<{ revision: number }>("GET", path);
+        try {
+            await apiCall("PUT", path, { expected_revision: revision, layout: tabs });
+            return;
+        } catch (error) {
+            // 닫히는 화면이 보낸 마지막 저장이 조회와 저장 사이에 도착하면 최신 revision으로 다시 맞춘다.
+            if (attempt === 2 || !String(error).includes("revision_conflict")) throw error;
+        }
+    }
 }
 
 export async function ensureProfile(): Promise<string> {

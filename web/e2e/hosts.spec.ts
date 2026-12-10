@@ -82,6 +82,8 @@ test("로그인 전 호스트 등록·수정·삭제·영속화와 좁은 화면
 });
 
 test("두 실제 서버의 인증·지연 응답·이벤트·초안이 섞이지 않고 독립적으로 재접속한다", async ({ page, context, remote }) => {
+    // 두 번째 실제 서버를 띄우고 양쪽을 여러 번 다시 읽어 빠른 실행의 20초 한도를 넘는다.
+    test.setTimeout(60_000);
     const { a } = await ensureProjects();
     const title = `로컬 호스트 대화 ${Date.now()}`;
     const session = await apiCall<{ id: string }>("POST", `/projects/${a.id}/sessions`, { title });
@@ -148,7 +150,7 @@ test("두 실제 서버의 인증·지연 응답·이벤트·초안이 섞이지
         await other.route("**/api/v1/auth/refresh", (route) => route.abort("connectionrefused"));
         await other.reload();
         await expect(other.getByTestId("auth-recovery")).toBeVisible();
-        await expect(other.getByRole("form", { name: "로그인" })).toHaveCount(0);
+        await expect(other.getByRole("button", { name: "페어링 링크·QR로 등록", exact: true })).toHaveCount(0);
         await expect(page.getByTestId("conn")).toHaveText("연결됨");
         await expect(page.getByTestId("session-view").getByLabel("메시지 입력")).toHaveValue("");
         await other.unrouteAll();

@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import { apiCall, ensureProjects, login, openProjectTerminal, openSettings, selectChoice } from "./helpers";
+import type { Layout } from "../app/state/layout";
+import { apiCall, ensureProjects, login, openProjectTerminal, openSettings, selectChoice, setWorkspaceTabs } from "./helpers";
 
 async function openTerminal(page: Page, split = false) {
     const { a } = await ensureProjects();
@@ -8,7 +9,7 @@ async function openTerminal(page: Page, split = false) {
     const terminal = await apiCall<{ id: string }>("POST", `/projects/${a.id}/terminals`, { name });
     if (split) {
         const device = `clipboard-${randomUUID()}`;
-        await apiCall("PUT", `/layouts/${device}`, { expected_revision: 0, layout: {
+        const layout: Layout = {
             schema: 1, focused_leaf: "terminal", root: { type: "split", direction: "row", ratio: 0.5, children: [
                 { type: "leaf", id: "terminal", active_tab: "term", tabs: [
                     { id: "term", kind: "terminal", project_id: a.id, resource_id: terminal.id, title: name },
@@ -17,7 +18,10 @@ async function openTerminal(page: Page, split = false) {
                     { id: "project", kind: "project", project_id: a.id, resource_id: a.id, title: a.name },
                 ] },
             ] },
-        } });
+        };
+        await apiCall("PUT", `/layouts/${device}`, { expected_revision: 0, layout });
+        // 공유 프로젝트에 앞 시험이 남긴 대화 탭이 터미널 영역에 합쳐지지 않게 한다.
+        await setWorkspaceTabs(a.id, layout);
         await page.addInitScript((id) => localStorage.setItem("grove.device.id", id), device);
     }
     await login(page);
@@ -187,10 +191,11 @@ test("다른 pane으로 이동했다 돌아와도 늦은 클립보드 읽기를 
         const received = await captureInput(page, view);
         await view.locator(".xterm").click({ button: "right" });
         await page.waitForFunction(() => typeof (window as Window & { finishClipboard?: unknown }).finishClipboard === "function");
-        await page.locator('[data-leaf="other"]').getByLabel("메시지 입력", { exact: true }).click();
-        await expect(page.locator('[data-leaf="other"]')).toHaveAttribute("data-focused", "true");
+        // 숨겨진 다른 배치에도 같은 영역 ID가 있을 수 있어 보이는 영역으로 고른다.
+        await page.locator('[data-leaf="other"]:visible').getByLabel("메시지 입력", { exact: true }).click();
+        await expect(page.locator('[data-leaf="other"]:visible')).toHaveAttribute("data-focused", "true");
         await view.locator(".xterm").click();
-        await expect(page.locator('[data-leaf="terminal"]')).toHaveAttribute("data-focused", "true");
+        await expect(page.locator('[data-leaf="terminal"]:visible')).toHaveAttribute("data-focused", "true");
         await page.evaluate(() => (window as Window & { finishClipboard?: (text: string) => void }).finishClipboard!("STALE"));
         await page.keyboard.type("z");
         await received("z");

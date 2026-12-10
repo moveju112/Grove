@@ -21,7 +21,7 @@ test("로그아웃하면 기기 내 대화 사본·배치를 지우고 기기 �
     await page.getByTestId("sidebar").getByRole("button", { name: "설정", exact: true }).click();
     await page.getByLabel("설정 검색").fill("로그아웃");
     await page.getByRole("button", { name: "이 브라우저에서 로그아웃" }).click();
-    await expect(page.getByRole("form", { name: "로그인" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "페어링 링크·QR로 등록", exact: true })).toBeVisible();
     await expect(page.getByTestId("auth-expired")).toHaveCount(0);
     const left = await keys(page);
     expect(left.filter((k) => k.startsWith("grove.draft.") || k.startsWith("grove.layout.") || k === "grove.composer.options")).toEqual([]);

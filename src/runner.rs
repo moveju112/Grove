@@ -630,7 +630,8 @@ fn load_step(c: &Connection, turn_id: &str, epoch: &str, data: &std::path::Path)
             ```grove-media\nresults/preview.png\n```\n\
             Grove attaches the file itself, not a link. Only list the requested outputs after they exist. \
             Do not substitute a text mockup merely because the model has no native image output. \
-            Supported types include PNG, JPEG, GIF, WebP, MP4, WebM, MOV, WAV and MP3; at most 8 files, 32 MiB per file, 128 MiB total.\n");
+            Supported types include PNG, JPEG, GIF, WebP, MP4, WebM, MOV, WAV and MP3; at most 8 files, 32 MiB per file, 128 MiB total. \
+            Other result files (documents, archives, data) are not attachments: link them in the answer as a Markdown link to the file path instead of listing them in `grove-media`.\n");
     }
     // 질문 창은 사용자가 보는 대화에서만 쓴다. 예약·관리 실행은 답할 사람이 없다.
     if ((cli_backend && !managed_cli) || tools_enabled) && !def["limits"].is_object()
@@ -1175,18 +1176,25 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
                     let read = crate::tools::spec("read").expect("read tool");
                     let can_read = (native_execution || input.request.tools.iter().any(|tool| tool.name == read.name))
                         && !matches!(crate::approvals::tool_policy(&tx, &s.project_id, &s.id, &read)?, crate::approvals::PolicyDecision::Deny(..));
-                    let skipped = if can_read {
+                    let missed = if can_read {
                         let root = crate::sessions::exec_root(&tx, &s.id)?;
                         crate::attachments::import_project_media(&tx, &data, &now, &s.project_id, &root, paths, &mut images)?
                     } else {
-                        paths.lines().filter(|line| !line.trim().is_empty()).count()
+                        paths.lines().map(str::trim).filter(|line| !line.is_empty()).collect()
                     };
+                    // 미디어가 아닌 결과 파일은 첨부 대상이 아니다. 본문에 없으면 파일 링크만 덧붙인다.
+                    // 미디어 첨부 실패와 링크로 열 수 없는 경로만 실패로 알려 답변이 비지 않게 한다.
+                    let (mut skipped, mut links) = (0, vec![]);
+                    for path in missed {
+                        match crate::attachments::file_link(path).filter(|_| !crate::attachments::media_name(path)) {
+                            Some(link) => if !reply.contains(path) { links.push(format!("- {link}")) },
+                            None => skipped += 1,
+                        }
+                    }
+                    let links = links.join("\n");
                     let notice = (skipped != 0).then(|| format!("파일 {skipped}개를 첨부하지 못했어요. 파일 경로, 형식, 크기 또는 읽기 권한을 확인해 주세요."));
-                    let format_reply = |reply: &str| match (&notice, reply.is_empty()) {
-                        (Some(notice), false) => format!("{reply}\n\n{notice}"),
-                        (Some(notice), true) => notice.clone(),
-                        (None, _) => reply.to_owned(),
-                    };
+                    let format_reply = |reply: &str| [reply, &links, notice.as_deref().unwrap_or("")].into_iter()
+                        .filter(|part| !part.is_empty()).collect::<Vec<_>>().join("\n\n");
                     if let Some(last) = parts.last_mut()
                         && let Some((part, _)) = crate::attachments::media_manifest(last) {
                         *last = format_reply(part);

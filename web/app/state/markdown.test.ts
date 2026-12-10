@@ -117,6 +117,10 @@ describe("markdown", () => {
             { t: "text", v: " · " },
             { t: "file", href: "docs/my notes.md", c: [{ t: "text", v: "문서" }] },
         ]);
+        // 서버가 첨부하지 않은 결과 문서를 덧붙이는 형식이다.
+        expect(parseInline("[표 1.hwpx](<results/표 1.hwpx>)")).toEqual([
+            { t: "file", href: "results/표 1.hwpx", c: [{ t: "text", v: "표 1.hwpx" }] },
+        ]);
         expect(fileLink("/project/src/app.rs:12:4", "/project/")).toEqual({ path: "src/app.rs", line: 12 });
         expect(fileLink("docs/my%20notes.md", "/project")).toEqual({ path: "docs/my notes.md" });
         expect(fileLink("/my project/docs/note.md", "/my project")).toEqual({ path: "docs/note.md" });

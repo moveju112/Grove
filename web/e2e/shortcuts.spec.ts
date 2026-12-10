@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { apiCall, login, openSettings, selectChoice, state } from "./helpers";
+import { apiCall, login, openSettings, selectChoice, setWorkspaceTabs, state } from "./helpers";
 import { emptyLayout, MAX_TABS, type Layout } from "../app/state/layout";
 import { projectLayoutKey } from "../app/state/projectLayout";
 import { workspaceTabs, workspaceTabsKey } from "../app/state/workspaceTabs";
@@ -12,9 +12,7 @@ test.afterEach(async ({ page }) => {
     const id = shortcutProjects.get(page);
     if (!id) return;
     await page.close();
-    const path = `/layouts/${workspaceTabsKey(id)}`;
-    const { revision } = await apiCall<{ revision: number }>("GET", path);
-    await apiCall("PUT", path, { expected_revision: revision, layout: workspaceTabs(emptyLayout()) });
+    await setWorkspaceTabs(id, emptyLayout());
 });
 
 async function setup(page: Page, installed = true) {

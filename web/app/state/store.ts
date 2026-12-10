@@ -5,7 +5,6 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { EventRecord, Message, MessagePage, RecentPage, ToolCallRow } from "../api/generated";
 import { conversationVisibility, mergeToolCall, RANGE_WINDOW } from "./conversationPages";
 import { refreshFiles } from "./fileWatch";
-import { deliveryTiming } from "./deliveryTiming";
 import { isTransportError } from "../api/client";
 import { usePageVisible, usePaneVisible } from "./paneVisibility";
 
@@ -297,7 +296,6 @@ export function applyEvent(e: EventRecord) {
             if (sid) {
                 const turn = e.payload as { id: string; status: string };
                 if (["completed", "failed", "cancelled", "interrupted"].includes(turn.status)) {
-                    deliveryTiming.receive(sid, turn.id);
                     // 이전 턴의 종료 이벤트가 다음 턴의 응답을 지우면 안 된다.
                     if ((live.partials[sid] as { turn_id?: string } | null)?.turn_id === turn.id) {
                         setLive((l) => {
@@ -470,7 +468,6 @@ export function resyncAll(keepPending = false) {
 }
 
 export function resetStreamPartials() {
-    deliveryTiming.clear();
     dropPendingPartials();
     setLive((l) => ({ ...l, partials: {} }));
 }
@@ -536,7 +533,6 @@ export function useLive<T>(select: (value: Live) => T): T {
 
 /// 로그아웃·인증 만료(UI-032): 서버에서 읽은 모든 상태와 중간 응답을 메모리에서 지운다.
 export function clearServerCache() {
-    deliveryTiming.clear();
     dropPendingPartials();
     generation += 1;
     entries.clear();

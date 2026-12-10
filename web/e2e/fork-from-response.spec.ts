@@ -31,8 +31,10 @@ test("응답의 '여기에서 채팅 분기'는 그 응답까지의 대화를 �
     const view = sessionView(page, source.id);
     const first = view.getByTestId("msg-assistant").filter({ hasText: `첫 답 ${stamp}` });
     await expect(first).toBeVisible();
-    await first.getByRole("button", { name: "응답 작업", exact: true }).click();
-    await page.getByRole("button", { name: "여기에서 채팅 분기", exact: true }).click();
+    // 분기는 메뉴 없이 복사 옆 아이콘 한 번으로 실행한다.
+    await expect(first.getByRole("button", { name: "응답 작업", exact: true })).toHaveCount(0);
+    // 바로 드러난 버튼이라 연달아 눌러도 분기는 한 번만 실행한다.
+    await first.getByRole("button", { name: "여기에서 채팅 분기", exact: true }).dblclick();
 
     const forks = async () => (await apiCall<{ items: Session[] }>("GET", `/projects/${a.id}/sessions?limit=200`)).items.filter((s) => s.parent_session_id === source.id);
     await expect.poll(async () => (await forks()).length).toBe(1);
@@ -44,6 +46,7 @@ test("응답의 '여기에서 채팅 분기'는 그 응답까지의 대화를 �
     const forked = sessionView(page, fork.id);
     await expect(forked).toBeVisible();
     await expect(forked).toContainText("분기된 대화 · 모델 컨텍스트 계승");
+    expect((await forks()).length).toBe(1);
 
     // 새 대화의 모델 입력에는 분기 지점까지의 대화만 들어간다.
     const before = (await requests()).length;

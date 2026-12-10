@@ -37,7 +37,6 @@ import { WorktreeSelect } from "./WorktreesPanel";
 import { loadScrollPosition, saveScrollPosition } from "../state/scrollPosition";
 import { VirtualMessages } from "./VirtualMessages";
 import { usePaneVisible } from "../state/paneVisibility";
-import { deliveryTiming } from "../state/deliveryTiming";
 import { subscribeSecondTick } from "../state/secondTick";
 import { AssistantIdentity } from "./assistant-identity";
 import { ApprovalCard, currentApprovalContract } from "./approvals";
@@ -68,7 +67,6 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
         return () => document.removeEventListener("visibilitychange", changed);
     }, []);
     const serverBlocked = useServerBlockReason();
-    useEffect(() => visible ? deliveryTiming.watch(sessionId) : undefined, [visible, sessionId]);
     const prefs = usePrefs("progressVisibility", "timeStyle", "clock", "fontSize", "theme");
     const session = useQuery<Session>(`session:${sessionId}`, () => readConversation.session(sessionId));
     useEffect(() => {
@@ -597,7 +595,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                             {m.role === "assistant"
                                 ? <AssistantTurn row={transcript.assistants.get(m.id)!}
                                     showProgress={showProgress} showCliActivity={showCliActivity} progressOpen={progressOpen(m.turn_id)} progressActive={isActiveTurn(m.turn_id)}
-                                    onFork={archived || forking.busy ? undefined : () => void act(() => fork(transcript.assistants.get(m.id)!.latest.seq, true))} />
+                                    onFork={archived ? undefined : () => void act(() => fork(transcript.assistants.get(m.id)!.latest.seq, true))} forkBusy={forking.busy} />
                                 : isTurnEnded(m)
                                 ? <TurnEndLine m={m} turn={turns.data?.find((t) => t.id === m.turn_id)} latest={m.turn_id === lastTurn?.id} />
                                 : <MessageView m={m} />}
@@ -669,7 +667,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                                     <GroveText weight="semibold">요청이 {failedTurn.status === "failed" ? "실패" : "중단"}했어요</GroveText>
                                 </Stack>
                                 <Stack direction="horizontal" align="center" gap={1} xstyle={chatLayout.turnErrorMeta}>
-                                    <TurnTiming sessionId={sessionId} turn={failedTurn} messagesReady={false} showStatus={false} />
+                                    <TurnTiming sessionId={sessionId} turn={failedTurn} showStatus={false} />
                                     <ServerActionButton type="button" appearance="icon" density="compact" aria-label="닫기(포기)" title="닫기(포기)"
                                         onClick={() => void act(() => api.post(`/turns/${failedTurn.id}/acknowledge`))}>
                                         <Icon name="close" size={16} />
@@ -692,8 +690,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                     </Stack>
                 </Card>
             )}
-            {!active && !failedTurn && timedTurn && <Stack width="100%" maxWidth={CHAT_COLUMN_WIDTH} align="end" xstyle={chatLayout.centered}><TurnTiming sessionId={sessionId} turn={timedTurn}
-                messagesReady={latest.data?.items.some((m) => m.turn_id === timedTurn.id && m.created_at === timedTurn.finished_at) ?? false} /></Stack>}
+            {!active && !failedTurn && timedTurn && <Stack width="100%" maxWidth={CHAT_COLUMN_WIDTH} align="end" xstyle={chatLayout.centered}><TurnTiming sessionId={sessionId} turn={timedTurn} /></Stack>}
             <BudgetNote sessionId={sessionId} active={active} />
             <FollowupsPanel sessionId={sessionId} running={!!active} onError={setErr} />
                 </>}
@@ -716,7 +713,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                                   : active.status === "queued"
                                     ? "대기 중"
                                     : "실행 중"}</GroveText>
-                            <TurnTiming sessionId={sessionId} turn={active} messagesReady={false} compact showStatus={false} />
+                            <TurnTiming sessionId={sessionId} turn={active} compact showStatus={false} />
                         </Stack>
                     </Stack>
                     <PendingServerActionButton key={active.id} pendingLabel="취소 요청 중…" appearance="choice" density="compact" aria-label="취소" xstyle={chatLayout.turnStatusAction}
@@ -795,9 +792,9 @@ function TurnEndLine({ m, turn, latest }: { m: Message; turn?: Turn; latest: boo
     );
 }
 
-function AssistantTurn({ row, showProgress, showCliActivity, progressOpen, progressActive, onFork }: {
+function AssistantTurn({ row, showProgress, showCliActivity, progressOpen, progressActive, onFork, forkBusy = false }: {
     row: AssistantRow; showProgress: boolean; showCliActivity: boolean; progressOpen: boolean; progressActive: boolean;
-    onFork?: () => void;
+    onFork?: () => void; forkBusy?: boolean;
 }) {
     const { latest, content, prior, attachments, live } = row;
     const meta = latest.content as { model?: string };
@@ -812,10 +809,10 @@ function AssistantTurn({ row, showProgress, showCliActivity, progressOpen, progr
             progressActive={progressActive} progressStart={row.progressStart} />
         {!live && answer.trim() && <Stack direction="horizontal" align="center" gap={2}>
             <CopyButton text={answer} />
+            {/* 분기 중에도 자리를 지켜 뒤의 시각이 밀리지 않게 한다. */}
+            {onFork && <ServerActionButton variant="secondary" appearance="icon" data-testid="msg-fork" disabled={forkBusy}
+                aria-label="여기에서 채팅 분기" title="여기에서 채팅 분기" onClick={onFork}><Icon name="fork" size={16} /></ServerActionButton>}
             <When at={latest.created_at} absolute part="time" titlePart="datetime" />
-            {onFork && <ActionMenu label="응답 작업">
-                <ServerActionButton variant="secondary" density="compact" onClick={onFork}>여기에서 채팅 분기</ServerActionButton>
-            </ActionMenu>}
         </Stack>}
         {attachments.length > 0 && <AttachmentList attachments={attachments} gallery />}
     </ChatMessage>;

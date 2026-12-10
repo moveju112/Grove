@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import { apiCall, ensureProfile, ensureProjects, login } from "./helpers";
+import { apiCall, ensureProfile, ensureProjects, login, setWorkspaceTabs } from "./helpers";
 import { leaves, type Layout } from "../app/state/layout";
 import { projectLayoutKey } from "../app/state/projectLayout";
 
@@ -21,6 +21,8 @@ async function setup(page: Page) {
         ],
     } };
     await apiCall("PUT", `/layouts/${device}`, { expected_revision: 0, layout });
+    // 공유 프로젝트에 앞 시험이 남긴 탭 대신 이 시험의 탭에서 시작한다.
+    await setWorkspaceTabs(a.id, layout);
     await page.addInitScript((id) => localStorage.setItem("grove.device.id", id), device);
     await login(page);
     const left = page.locator('[data-leaf="left"]');
@@ -60,11 +62,13 @@ test("옆 분할의 탭 이름과 탭 줄 빈 곳은 새 분할 없이 탭을 �
     await expect(page.getByTestId("pane")).toHaveCount(2);
     await expect(right.getByLabel("메시지 입력")).toHaveValue("탭 줄로 옮겨도 남는 초안");
 
-    const list = left.getByRole("tablist");
-    const listBox = (await list.boundingBox())!;
-    const lastTab = (await left.getByRole("tab").last().boundingBox())!;
-    expect(listBox.x + listBox.width - 2).toBeGreaterThan(lastTab.x + lastTab.width);
-    await dragOver(title(one), list, listBox.width - 2);
+    // 탭 목록은 탭 너비만큼만 차지한다. 탭 줄의 빈 곳은 새 대화 버튼과 오른쪽 조작 사이다.
+    const row = left.getByRole("tablist").locator("..");
+    const rowBox = (await row.boundingBox())!;
+    const add = (await left.getByRole("button", { name: "새 대화 탭", exact: true }).boundingBox())!;
+    const actions = (await left.getByTestId("pane-tab-actions").boundingBox())!;
+    expect(actions.x - (add.x + add.width)).toBeGreaterThan(8);
+    await dragOver(title(one), row, (add.x + add.width + actions.x) / 2 - rowBox.x);
     await expect.poll(async () => tabIds(await saved())).toEqual([["two", "one"], ["project"]]);
     await expect(page.getByTestId("pane")).toHaveCount(2);
     await expect(left.getByLabel("메시지 입력")).toHaveValue("탭 줄로 옮겨도 남는 초안");

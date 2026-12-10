@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import type { Layout } from "../app/state/layout";
 import { frames } from "./fixture";
-import { activateMobileTab, apiCall, closeMobileSidebar, ensureProfile, ensureProjects, login, openSettings, requireToolApproval, script, startProjectConversation } from "./helpers";
+import { activateMobileTab, apiCall, closeMobileSidebar, ensureProfile, ensureProjects, login, openSettings, requireToolApproval, script, setWorkspaceTabs, startProjectConversation } from "./helpers";
 
 async function setup(page: Page) {
     const { a } = await ensureProjects();
@@ -33,6 +33,8 @@ async function setup(page: Page) {
         }
     }
     await apiCall("PUT", `/layouts/${device}-narrow`, { expected_revision: 0, layout: narrow });
+    // 공유 프로젝트에 앞 시험이 남긴 탭 대신 이 시험의 탭에서 시작한다.
+    await setWorkspaceTabs(a.id, layout);
     await page.addInitScript((id) => localStorage.setItem("grove.device.id", id), device);
     await login(page);
     await expect(page.locator('[data-leaf="reading"]:visible').getByLabel("메시지 입력")).toBeEnabled();
@@ -76,7 +78,7 @@ test("폭·가로세로·키보드 높이 전환 뒤에도 배치별 입력 DOM�
     await expect(narrowInput).toBeVisible();
     await narrowInput.fill("narrow reading draft");
     const narrow = await narrowInput.elementHandle();
-    await activateMobileTab(page, project.name);
+    await activateMobileTab(page, "새 대화");
     await startProjectConversation(page.locator('[data-leaf="writing"]:visible'));
     await page.locator('[data-leaf="writing"]:visible').getByLabel("메시지 입력").fill("narrow writing draft");
     await expect(page.locator('[data-testid="pane"]:visible')).toHaveCount(1);
@@ -111,7 +113,7 @@ test("숨긴 배치의 승인 대기는 유지하고 그동안 도착한 메시�
     await page.clock.install();
     await page.setViewportSize({ width: 390, height: 844 });
     await closeMobileSidebar(page);
-    await activateMobileTab(page, project.name);
+    await activateMobileTab(page, "새 대화");
     await startProjectConversation(page.locator('[data-leaf="writing"]:visible'));
     const touches: number[] = [];
     page.on("request", (request) => {
@@ -154,7 +156,7 @@ test("로그아웃은 숨긴 배치까지 폐기하고 늦은 저장이 기기 �
     await openSettings(page, "local");
     await page.getByLabel("설정 검색").fill("로그아웃");
     await page.getByRole("button", { name: "이 브라우저에서 로그아웃" }).click();
-    await expect(page.getByRole("form", { name: "로그인" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "페어링 링크·QR로 등록", exact: true })).toBeVisible();
     expect(await wideInput!.evaluate((node) => node.isConnected)).toBe(false);
     expect(await narrowInput!.evaluate((node) => node.isConnected)).toBe(false);
     await page.clock.install();

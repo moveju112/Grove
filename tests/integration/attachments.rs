@@ -107,7 +107,9 @@ async fn final_media_is_snapshotted_and_never_reads_outside_the_project_or_past_
         let content = &message["content"];
         let text = content["text"].as_str().unwrap();
         assert!(!text.contains("grove-media"));
-        assert!(text.contains("첨부하지 못했어요"));
+        // 미디어가 아닌 파일은 실패로 세지 않고 링크로 남긴다. 상위 경로·루트 밖 링크는 미디어 실패로 센다.
+        assert!(text.contains(if blocked { "파일 5개를 첨부하지 못했어요" } else { "파일 2개를 첨부하지 못했어요" }), "{text}");
+        assert!(text.contains("- [unsafe.html](<unsafe.html>)"), "{text}");
         if blocked {
             assert!(content.get("attachments").is_none());
             continue;
@@ -124,6 +126,39 @@ async fn final_media_is_snapshotted_and_never_reads_outside_the_project_or_past_
             // 다음 턴에서 미디어가 존재해도 정책이 거절하는지 확인한다.
             std::fs::write(root.join(a["name"].as_str().unwrap()), expected).unwrap();
         }
+    }
+}
+
+#[tokio::test]
+async fn non_media_results_stay_project_links_without_failure_notice() {
+    let s = TestServer::start().await;
+    let f = Fixture::start().await;
+    let profile = s.fixture_profile(&f.base).await;
+    let project = s.create_project("documents").await;
+    let pid = project["id"].as_str().unwrap();
+    let session = s.create_session(pid).await;
+    let sid = session["id"].as_str().unwrap();
+    let root = Path::new(project["root_path"].as_str().unwrap());
+    std::fs::create_dir_all(root.join("results")).unwrap();
+    std::fs::write(root.join("보고서.hwpx"), b"PK\x03\x04hwpx fixture").unwrap();
+    std::fs::write(root.join("results/표 1.hwpx"), b"PK\x03\x04hwpx fixture 2").unwrap();
+    for (manifest, expected) in [
+        // 본문에 이미 링크한 파일은 다시 덧붙이지 않는다.
+        ("결과 파일: [보고서.hwpx](보고서.hwpx)\n\n```grove-media\n보고서.hwpx\n```", "결과 파일: [보고서.hwpx](보고서.hwpx)"),
+        // 목록에만 있는 파일은 링크로 남긴다. 링크로 열 수 없는 루트 밖 경로는 실패로 알려 답변이 비지 않게 한다.
+        ("```grove-media\nresults/표 1.hwpx\n../outside.hwpx\n```",
+            "- [표 1.hwpx](<results/표 1.hwpx>)\n\n파일 1개를 첨부하지 못했어요. 파일 경로, 형식, 크기 또는 읽기 권한을 확인해 주세요."),
+    ] {
+        f.push(fixture::text(manifest));
+        let (status, body) = s.post(&format!("/api/v1/sessions/{sid}/turns"),
+            json!({"profile_id":profile,"text":"결과 문서를 줘"})).await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+        s.wait_status(body["turn"]["id"].as_str().unwrap(), "completed").await;
+        let messages = s.get(&format!("/api/v1/sessions/{sid}/messages")).await.1;
+        let message = messages["items"].as_array().unwrap().iter().find(|m|
+            m["role"] == "assistant" && m["turn_id"] == body["turn"]["id"]).unwrap();
+        assert_eq!(message["content"]["text"], expected);
+        assert!(message["content"].get("attachments").is_none());
     }
 }
 
