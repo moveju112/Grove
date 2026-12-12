@@ -12,7 +12,7 @@ import { HintText } from "../../design/HintText";
 import { Button } from "../../design/Button";
 import { usePrefs } from "../../state/device";
 import { absoluteTime } from "../../state/time";
-import { revalidateQuery, useQuery } from "../../state/store";
+import { revalidateQuery, subscribeQuery, useQuery } from "../../state/store";
 import { usePageVisible, usePaneVisible } from "../../state/paneVisibility";
 import { usageStyles } from "./usage.stylex";
 import { dashboardStyles } from "../usage/dashboard.stylex";
@@ -229,8 +229,29 @@ function UsageQuotaPlaceholder() {
 const accountUsageKey = "usage:accounts";
 const refreshInterval = 60_000;
 
+const readAccountUsage = () => api.getContract("AccountUsageReport", "/usage/accounts");
+
+export function useMobileUsagePrefetch(enabled: boolean) {
+    const visible = usePageVisible();
+    useEffect(() => {
+        if (!enabled || !visible) return;
+        const prefetch = () => {
+            // 기존 캐시가 오래된 경우에도 한 번만 갱신하고, 닫힌 서랍에 구독을 남기지 않는다.
+            const release = subscribeQuery(accountUsageKey, readAccountUsage, () => undefined);
+            revalidateQuery(accountUsageKey, refreshInterval);
+            release();
+        };
+        if (typeof window.requestIdleCallback === "function") {
+            const id = window.requestIdleCallback(prefetch, { timeout: 1500 });
+            return () => window.cancelIdleCallback(id);
+        }
+        const timer = window.setTimeout(prefetch, 500);
+        return () => window.clearTimeout(timer);
+    }, [enabled, visible]);
+}
+
 export function useAccountUsage() {
-    return useQuery(accountUsageKey, () => api.getContract("AccountUsageReport", "/usage/accounts"));
+    return useQuery(accountUsageKey, readAccountUsage);
 }
 
 export function SidebarUsage({ onAuthenticate, onOpen, showEmpty = false, presentation = "summary" }: { onAuthenticate: (protocol: string) => void; onOpen?: () => void; showEmpty?: boolean; presentation?: "summary" | "cards" }) {

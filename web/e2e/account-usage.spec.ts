@@ -28,6 +28,32 @@ test.afterEach(async () => {
     if (process.env.GROVE_E2E_FAKE_CLI === "1") await writeFile(join(state().cliDir!, "claude-auth"), "in");
 });
 
+test("모바일에서 닫힌 서랍의 사용량은 주기적으로 조회하지 않고 복귀할 때 갱신한다", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.clock.install();
+    let queries = 0;
+    await page.route("**/api/v1/usage/accounts", (route) => {
+        queries++;
+        return route.fulfill({ json: report });
+    });
+    await login(page);
+    const sidebar = page.getByRole("button", { name: "사이드바", exact: true });
+    await expect(sidebar).toHaveAttribute("aria-expanded", "false");
+    await expect.poll(() => queries).toBe(1);
+    await page.clock.fastForward(65_000);
+    const visibility = (value: DocumentVisibilityState) => page.evaluate((state) => {
+        Object.defineProperty(document, "visibilityState", { configurable: true, value: state });
+        document.dispatchEvent(new Event("visibilitychange"));
+    }, value);
+    await visibility("hidden");
+    expect(queries).toBe(1);
+    await visibility("visible");
+    await expect.poll(() => queries).toBe(2);
+    await sidebar.click();
+    await expect(page.getByTestId("sidebar-usage").getByRole("progressbar")).toHaveCount(2);
+    expect(queries).toBe(2);
+});
+
 for (const width of [390, 1280]) test(`${width}px 첫 조회 중에도 최근 목록과 사용 한도의 위치를 유지한다`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 844 });
     let release!: () => void;
@@ -77,10 +103,10 @@ for (const width of [390, 1280]) for (const theme of ["light", "dark"] as const)
             });
             await login(page);
             const sidebar = page.getByRole("button", { name: "사이드바", exact: true });
-            // 닫힌 모바일 서랍은 한도를 조회하지 않는다.
+            // 닫힌 모바일 서랍도 첫 화면 이후 한 번 미리 읽는다.
             if (width < 760) {
                 await expect(sidebar).toHaveAttribute("aria-expanded", "false");
-                expect(queries).toBe(0);
+                await expect.poll(() => queries).toBe(1);
                 await sidebar.click();
             }
             const side = page.getByRole("complementary", { name: "탐색" });
@@ -89,6 +115,7 @@ for (const width of [390, 1280]) for (const theme of ["light", "dark"] as const)
             await expect(summary.getByLabel("Codex 주간 사용 61%", { exact: false })).toBeVisible();
             await expect(summary.getByRole("progressbar")).toHaveCount(2);
             await expectOnePercentFill(summary);
+            if (width < 760) expect(queries).toBe(1);
             await expect(summary.getByText("한도 조회 미지원", { exact: true })).toBeVisible();
             const [recent, usage, navigation] = await Promise.all([side.getByTestId("recent-scroll"), summary, side].map((node) => node.boundingBox()));
             expect(usage!.y).toBeGreaterThanOrEqual(recent!.y + recent!.height);

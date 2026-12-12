@@ -40,7 +40,7 @@ import { PANE_REVEAL_DURATION, splitStyles } from "./split-layout.stylex";
 import { Icon } from "./icons";
 import { ActionMenu } from "./ui/Controls";
 import { SidebarProject } from "./sidebar";
-import { SidebarUsage } from "./sidebar/SidebarUsage";
+import { SidebarUsage, useMobileUsagePrefetch } from "./sidebar/SidebarUsage";
 import { touchOrderStyles } from "./touchOrder.stylex";
 import { useTouchProjectOrder } from "./sidebar/useTouchProjectOrder";
 import { ServerActionButton } from "./pwa/ServerActionButton";
@@ -129,6 +129,8 @@ export function Workspace() {
     const pushStatus = usePushSync(notifyPush, notifyVibrate, !!serverBlocked);
     const [settingsTarget, setSettingsTarget] = useState<OpenTarget | null>(null);
     const status = useLive((live) => live.status);
+    // 첫 연결의 전체 재동기화가 끝난 뒤 선조회해야 서랍을 열 때 다시 읽지 않는다.
+    useMobileUsagePrefetch(narrow && showSidebarUsage && !serverBlocked && status === "live");
     const retryAt = useLive((live) => live.retryAt);
     const [wideSidebar, setWideSidebar] = useState(true);
     const sidebarToggle = useRef<HTMLButtonElement | null>(null);
@@ -690,7 +692,6 @@ export function Workspace() {
                     </StackItem>
                     <Stack gap={0} paddingInline={2} xstyle={workspaceStyles.recentDock}>
                         <RecentPanel warmProject={warmProject} hides={recentHides} open={openRecent} splitGroups={splitGroups} shown={sidebar} />
-                        {/* 닫힌 탐색 영역이나 숨김 설정에서는 한도를 조회하지 않는다. */}
                         {showSidebarUsage && <PaneVisibility value={sidebar}>
                             <SidebarUsage onOpen={showUsage} onAuthenticate={(protocol) => open({ kind: "settings", resource_id: `agent-auth:${protocol}`, title: "설정" })} />
                         </PaneVisibility>}
