@@ -100,7 +100,7 @@ impl ModelProfile {
 
     pub(crate) fn check_model_capabilities(&self, model: &str, tools: bool, effort: Option<&str>, images: bool) -> ApiResult<()> {
         let native_anthropic = self.protocol == "anthropic" && crate::provider::anthropic_uses_native_effort(model);
-        if effort.is_some_and(|e| matches!(e, "xhigh" | "max" | "ultra")
+        if effort.is_some_and(|e| !matches!(e, "low" | "medium" | "high")
             && !is_codex(&self.protocol)
             && !((self.protocol == "claude_code" || native_anthropic) && crate::provider::CLAUDE_EFFORTS.contains(&e))) {
             return Err(ApiError::unsupported("선택한 모델은 이 추론 옵션을 지원하지 않습니다"));

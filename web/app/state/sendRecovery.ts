@@ -1,5 +1,5 @@
 // 보내기를 누른 요청만 보관한다. 작성 중인 입력·첨부는 저장하지 않는다.
-import { EFFORTS, sendOptionsSignature, type FollowKind, type SendOptions } from "./sendOptions";
+import { isEffort, sendOptionsSignature, type FollowKind, type SendOptions } from "./sendOptions";
 
 export type Attachment = { id: string; project_id: string; name: string; mime: string; size: number; stored: boolean; image?: { width: number; height: number; model_width: number; model_height: number } | null };
 export type MissingUpload = { index: number; name: string; size: number };
@@ -20,7 +20,7 @@ export function validSendOptions(o: SendOptions | undefined): o is SendOptions {
     return !!o && ["model", "save"].includes(o.mode) && (o.profileId === null || typeof o.profileId === "string")
         && (o.agentId === null || typeof o.agentId === "string") && (o.tools === undefined || typeof o.tools === "boolean")
         && (o.toolOverride === undefined || typeof o.toolOverride === "boolean")
-        && (o.effort === undefined || EFFORTS.includes(o.effort))
+        && (o.effort === undefined || isEffort(o.effort))
         && (o.serviceTier == null || (typeof o.serviceTier === "string" && /^[a-zA-Z0-9_-]{1,40}$/.test(o.serviceTier)))
         && (o.nativeCommand === undefined || (typeof o.nativeCommand === "string" && /^cmd_[a-f0-9]{64}$/.test(o.nativeCommand)))
         && (o.model == null || (typeof o.model === "string" && o.model.length > 0 && o.model.length <= 200 && !/\s/.test(o.model)));

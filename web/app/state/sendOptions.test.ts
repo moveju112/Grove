@@ -31,7 +31,8 @@ describe("inheritTurnModel", () => {
     it("속도를 지정하지 않은 턴과 예전 서버 응답은 이 입력창의 추론·Fast를 유지한다", () => {
         expect(inheritTurnModel(local, { ...turn, effort: "low", service_tier: null })).toMatchObject({ effort: "low", serviceTier: "default" });
         expect(inheritTurnModel(local, turn)).toMatchObject({ profileId: "codex", model: "sol", effort: "medium", serviceTier: "default" });
-        expect(inheritTurnModel(local, { ...turn, effort: "unknown" })).toMatchObject({ effort: "medium" });
+        expect(inheritTurnModel(local, { ...turn, effort: "persistent" })).toMatchObject({ effort: "persistent" });
+        expect(inheritTurnModel(local, { ...turn, effort: "bad value" })).toMatchObject({ effort: "medium" });
     });
 });
 

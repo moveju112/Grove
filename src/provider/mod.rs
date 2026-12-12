@@ -558,10 +558,12 @@ pub(crate) async fn stream_with_service_tier(
 }
 
 /// effort 값 검증(auto는 None).
+/// Codex처럼 공급자가 모델 목록으로 추론값을 알려주는 경우 새 값(예: persistent)도 그대로 전달하도록 형식만 검사한다.
+/// 기본 값(low·medium·high) 밖의 값을 어떤 protocol이 받는지는 `check_model_capabilities`가 정한다.
 pub fn parse_effort(v: Option<&str>) -> Result<Option<String>, String> {
     match v {
         None | Some("auto") | Some("") => Ok(None),
-        Some(e @ ("low" | "medium" | "high" | "xhigh" | "max" | "ultra")) => Ok(Some(e.to_string())),
+        Some(e) if e.len() <= 40 && e.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-') => Ok(Some(e.to_string())),
         Some(_) => Err("지원하지 않는 추론 옵션입니다".into()),
     }
 }
@@ -804,7 +806,10 @@ mod effort_tests {
         for effort in ["xhigh", "max", "ultra"] {
             assert_eq!(parse_effort(Some(effort)).unwrap().as_deref(), Some(effort));
         }
-        assert!(parse_effort(Some("invalid")).is_err());
+        assert_eq!(parse_effort(Some("persistent")).unwrap().as_deref(), Some("persistent"));
+        for invalid in ["bad value", "High", "x".repeat(41).as_str(), "a\"b"] {
+            assert!(parse_effort(Some(invalid)).is_err(), "{invalid}");
+        }
 
         let o = openai::build_body(&prof("openai"), &req(Some("high")));
         assert_eq!(o["reasoning_effort"], "high");

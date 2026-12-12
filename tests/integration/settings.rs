@@ -229,7 +229,7 @@ async fn role_model_selection_validates_and_preserves_atomic_profile_and_model()
     let selected = json!({"profile_id":profile,"model":"title-small","effort":"low"});
     assert_eq!(s.send(Method::PUT,path,json!({"expected_revision":0,"value":selected})).await.0,StatusCode::OK);
     for invalid in [json!({"profile_id":profile,"model":"bad model"}),json!({"profile_id":"","model":"small"}),
-        json!({"profile_id":profile,"model":""}), json!({"profile_id":profile,"effort":"invalid"}),
+        json!({"profile_id":profile,"model":""}), json!({"profile_id":profile,"effort":"bad value"}),
         json!({"profile_id":profile,"model":"small","service_tier":"bad tier"}), json!({"profile_id":profile,"model":"small","fast":true})] {
         assert_eq!(s.send(Method::PUT,path,json!({"expected_revision":1,"value":invalid})).await.0,StatusCode::BAD_REQUEST);
     }

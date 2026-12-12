@@ -912,13 +912,13 @@ async fn list_models_with(protocol: &str, configured_model: &str, executable: Op
             } else {
                 if let Some(efforts) = row.get("supportedReasoningEfforts") {
                     let efforts = efforts.as_array().ok_or_else(|| ProviderError::new("catalog_invalid", "CLI 추론 옵션 형식 오류"))?;
-                    let parsed = efforts.iter().map(|e| e["reasoningEffort"].as_str()
+                    // CLI가 새 추론값(예: persistent)을 추가하면 그대로 노출하고, 형식이 잘못된 값만 빼서 목록 전체를 실패시키지 않는다.
+                    model.reasoning_efforts = Some(efforts.iter().filter_map(|e| e["reasoningEffort"].as_str())
                         .filter(|e| super::parse_effort(Some(e)).is_ok_and(|value| value.is_some()))
-                        .map(str::to_string).ok_or_else(|| ProviderError::new("catalog_invalid", "CLI 추론 옵션 형식 오류")))
-                        .collect::<Result<Vec<_>, _>>()?;
-                    model.reasoning_efforts = Some(parsed);
+                        .map(str::to_string).collect());
                 }
-                model.default_reasoning_effort = row["defaultReasoningEffort"].as_str().map(str::to_string);
+                model.default_reasoning_effort = row["defaultReasoningEffort"].as_str()
+                    .filter(|e| super::parse_effort(Some(e)).is_ok_and(|value| value.is_some())).map(str::to_string);
                 model.is_default = row["isDefault"].as_bool();
                 if let Some(tiers) = row.get("serviceTiers") {
                     let tiers: Vec<super::ModelServiceTier> = serde_json::from_value(tiers.clone())
@@ -1342,7 +1342,7 @@ echo '{"id":1,"result":{}}'
 read -r initialized
 read -r listing
 [[ "$listing" == *'"method":"model/list"'* ]] || exit 8
-echo '{"id":2,"result":{"data":[{"model":"fixture-codex","displayName":"Codex fixture","isDefault":true,"defaultReasoningEffort":"medium","supportedReasoningEfforts":[{"reasoningEffort":"low"},{"reasoningEffort":"xhigh"},{"reasoningEffort":"max"}],"serviceTiers":[{"id":"priority","name":"Fast","description":"Increased usage"}]}],"nextCursor":"next"}}'
+echo '{"id":2,"result":{"data":[{"model":"fixture-codex","displayName":"Codex fixture","isDefault":true,"defaultReasoningEffort":"medium","supportedReasoningEfforts":[{"reasoningEffort":"low"},{"reasoningEffort":"xhigh"},{"reasoningEffort":"max"},{"reasoningEffort":"persistent"},{"reasoningEffort":"Bad Value"}],"serviceTiers":[{"id":"priority","name":"Fast","description":"Increased usage"}]}],"nextCursor":"next"}}'
 read -r listing
 [[ "$listing" == *'"cursor":"next"'* ]] || exit 9
 echo '{"id":2,"result":{"data":[{"model":"fixture-codex-2","displayName":"Second fixture"}]}}'
@@ -1363,7 +1363,7 @@ echo '{"id":2,"result":{"data":[{"model":"fixture-codex-2","displayName":"Second
                 }
             }
             if protocol == "codex_cli" {
-                assert_eq!(result[0].reasoning_efforts.as_ref().unwrap(), &["low", "xhigh", "max"]);
+                assert_eq!(result[0].reasoning_efforts.as_ref().unwrap(), &["low", "xhigh", "max", "persistent"]);
                 assert_eq!(result[0].default_reasoning_effort.as_deref(), Some("medium"));
                 assert_eq!(result[0].is_default, Some(true));
                 let tiers = result[0].service_tiers.as_ref().unwrap();

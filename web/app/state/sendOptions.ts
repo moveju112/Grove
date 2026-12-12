@@ -1,8 +1,16 @@
 import type { AvailableModel, ModelCapabilities, SessionTurnModel } from "../api/generated";
 
 /// effort(UI-020): auto면 provider 기본값(아무것도 보내지 않음).
-export const EFFORTS = ["auto", "low", "medium", "high", "xhigh", "max", "ultra"] as const;
-export type Effort = typeof EFFORTS[number];
+/// 공급자 모델 목록이 새 추론값(예: persistent)을 알려주면 그대로 쓰도록 값은 형식만 검사한다.
+export type Effort = string;
+const BASIC_EFFORTS = ["auto", "low", "medium", "high"];
+export function isEffort(value: unknown): value is Effort {
+    return typeof value === "string" && /^[a-z0-9_-]{1,40}$/.test(value);
+}
+/// 기본 값 밖의 추론값은 모델 목록이 지원한다고 알려준 경우에만 보낸다.
+export function isExtendedEffort(effort: string | undefined): boolean {
+    return !!effort && !BASIC_EFFORTS.includes(effort);
+}
 export type SendOptions = { mode: "model" | "save"; profileId: string | null; model?: string | null; agentId: string | null; tools?: boolean; toolOverride?: boolean; effort?: Effort; serviceTier?: string | null; nativeCommand?: string };
 export type FollowKind = "queue" | "steer" | "interrupt";
 
@@ -29,7 +37,7 @@ export function inheritTurnModel(o: SendOptions, last: SessionTurnModel): SendOp
     const effort = last.effort === undefined ? o.effort : last.effort ?? "auto";
     return {
         ...o, profileId: last.profile_id, model: last.model,
-        effort: (EFFORTS as readonly string[]).includes(effort ?? "") ? effort as Effort : o.effort,
+        effort: isEffort(effort) ? effort : o.effort,
         ...(last.service_tier ? { serviceTier: last.service_tier } : {}),
     };
 }
@@ -62,7 +70,7 @@ export function sendOptionsSignature(o: SendOptions, attachments: readonly strin
 export function modelOptionCapabilities(o: SendOptions): string[] {
     return [
         ...(o.model ? ["turn_model_selection_v1"] : []),
-        ...(o.serviceTier || (o.effort && ["xhigh", "max", "ultra"].includes(o.effort)) ? ["turn_model_options_v1"] : []),
+        ...(o.serviceTier || isExtendedEffort(o.effort) ? ["turn_model_options_v1"] : []),
         ...(o.nativeCommand ? ["native_skills_v1"] : []),
     ];
 }
@@ -72,7 +80,7 @@ export function capabilityProblem(c: ModelCapabilities | undefined, options: Sen
     if (options.tools && c?.tools === false) return "선택한 모델은 Grove 도구 루프 미지원입니다. 도구를 끄거나 다른 모델을 선택하세요.";
     if (options.effort && options.effort !== "auto" && c?.effort === false) return "선택한 모델은 추론 미지원입니다. auto 또는 다른 모델을 선택하세요.";
     if (images && c?.images === false) return "선택한 모델은 이미지 입력 미지원입니다. 첨부를 제거하거나 다른 모델을 선택하세요.";
-    if (options.effort && ["xhigh", "max", "ultra"].includes(options.effort) && !model?.reasoning_efforts?.includes(options.effort)) {
+    if (isExtendedEffort(options.effort) && !model?.reasoning_efforts?.includes(options.effort!)) {
         return "선택한 모델이 지원하는 추론 옵션을 선택하세요.";
     }
     if (options.effort && options.effort !== "auto" && model?.reasoning_efforts && !model.reasoning_efforts.includes(options.effort)) {

@@ -19,7 +19,7 @@ import type { ModelProfile, SessionTurnModel } from "../api/generated";
 import { usePrefs } from "../state/device";
 import { useComposerMemory, useComposerMemoryStore } from "../state/useComposerMemory";
 import { clearInvalidRecovery, loadRecovery, saveRecovery, settleRecovery, validSendOptions, type PendingSend } from "../state/sendRecovery";
-import { EFFORTS, type FollowKind, type SendOptions, capabilityProblem, inheritTurnModel, initialProfile, resolveOptions, sendOptionsSignature, supportedServiceTier } from "../state/sendOptions";
+import { type FollowKind, type SendOptions, capabilityProblem, inheritTurnModel, initialProfile, resolveOptions, sendOptionsSignature, supportedServiceTier } from "../state/sendOptions";
 import { type SlashCommand, parseSlash, suggest } from "../state/slash";
 import { useQuery } from "../state/store";
 import { addOutgoing, outgoingResource, readOutgoing, removeOutgoing, type DraftFile } from "../state/outgoing";
@@ -213,11 +213,11 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
         },
         {
             name: "effort",
-            args: "auto|low|medium|high|xhigh|max",
+            args: ["auto", ...efforts].join("|"),
             description: "추론 옵션 바꾸기",
             run: (a) => {
                 const v = a || "auto";
-                if (!EFFORTS.includes(v as typeof EFFORTS[number]) || (v !== "auto" && !efforts.includes(v))) throw new Error("선택한 모델이 지원하는 추론 옵션을 선택하세요");
+                if (v !== "auto" && !efforts.includes(v)) throw new Error("선택한 모델이 지원하는 추론 옵션을 선택하세요");
                 update({ effort: v as SendOptions["effort"] });
                 return `추론을 ${v}로 바꿨습니다`;
             },
