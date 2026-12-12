@@ -19,12 +19,16 @@ test("원격 작업 감시는 원격 성공과 알림 단계를 따로 보여 �
         const title = `원격 감시 ${Date.now()}`;
         const s = await apiCall<{ id: string }>("POST", `/projects/${a.id}/sessions`, { title });
         await apiCall("POST", "/recent/touch", { kind: "session", project_id: a.id, resource_id: s.id });
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.emulateMedia({ colorScheme: "dark" });
         await login(page);
+        await page.getByRole("button", { name: "사이드바", exact: true }).click();
         await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(title) }).first().click();
         const panel = page.getByTestId("session-view").getByTestId("remote-watches");
         await openTool(page.getByTestId("session-view"), "원격 감시");
         await openDetails(panel, "원격 감시");
         const add = async (name: string, path: string) => {
+            await panel.getByRole("button", { name: "새 감시 추가" }).click();
             await panel.getByLabel("감시 이름").fill(name);
             await panel.getByLabel("상태 URL").fill(`http://127.0.0.1:${port}${path}`);
             await panel.getByLabel("상태 위치(JSON pointer)").fill("/job/state");
@@ -41,7 +45,10 @@ test("원격 작업 감시는 원격 성공과 알림 단계를 따로 보여 �
         await expect(deploy).toContainText("원격 성공");
         await expect(page.getByTestId("session-view").getByTestId("msg-remote-watch")).toContainText("원격 작업 배포: 원격 성공 · 원격 상태 success");
         // 알림함을 제거한 화면은 서버 기록을 자동으로 전달·열람 확정하지 않는다.
-        await expect(deploy.getByTestId("remote-watch-notice")).toContainText("알림 저장됨 · 앱 전달 미확인 · 미열람", { timeout: 10_000 });
+        await expect(panel.getByTestId("watch-counts")).toContainText(/감시 중0성공1실패0/);
+        for (const step of ["알림 저장됨", "앱 전달 미확인", "미열람"]) {
+            await expect(deploy.getByTestId("remote-watch-notice").getByText(step, { exact: true })).toBeVisible({ timeout: 10_000 });
+        }
         await expect(page.getByTestId("notifications")).toHaveCount(0);
 
         // 감시 취소는 이 서버의 조회만 멈춘다
@@ -49,6 +56,9 @@ test("원격 작업 감시는 원격 성공과 알림 단계를 따로 보여 �
         await add("빌드", "/build");
         const build = panel.getByTestId("remote-watch").filter({ hasText: "빌드" });
         await expect(build).toContainText("확인 1회", { timeout: 10_000 });
+        await expect(panel).toBeVisible();
+        expect(await panel.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+        await panel.screenshot({ path: test.info().outputPath("watches.png") });
         await build.getByRole("button", { name: "감시 취소(원격 작업은 계속)" }).click();
         await expect(build).toHaveAttribute("data-status", "cancelled");
         const before = hits.length;

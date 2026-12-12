@@ -204,7 +204,10 @@ test("Goal을 추가·완료·순서 변경하고 다른 화면의 변경이 실
     const { a } = await ensureProjects();
     const s = await apiCall<{ id: string }>("POST", `/projects/${a.id}/sessions`, { title: "Goal 대화" });
     await apiCall("POST", "/recent/touch", { kind: "session", project_id: a.id, resource_id: s.id });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ colorScheme: "dark" });
     await login(page);
+    await page.getByRole("button", { name: "사이드바", exact: true }).click();
     await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: /Goal 대화/ }).first().click();
     const panel = page.getByTestId("goals-panel");
     await openTool(page, "Goal");
@@ -232,10 +235,15 @@ test("Goal을 추가·완료·순서 변경하고 다른 화면의 변경이 실
     await expect(panel.getByTestId("goal").first()).toContainText("둘째");
     await selectChoice(panel.getByTestId("goal").filter({ hasText: "첫째" }).getByRole("combobox"), "true");
     await expect(panel.getByTestId("goal").filter({ hasText: "첫째" })).toHaveAttribute("data-status", "done");
-    await expect(panel.getByRole("heading")).toContainText("남은 1/2");
+    await expect(panel.getByRole("heading")).toContainText("남은 목표 1개");
+    await expect(panel.getByTestId("goal-progress")).toContainText("50% 완료");
     // 다른 기기(API)에서 추가하면 이벤트로 반영
     await apiCall("POST", `/sessions/${s.id}/goals`, { title: "밖에서 추가" });
     await expect(panel.getByTestId("goal").filter({ hasText: "밖에서 추가" })).toHaveCount(1);
+    await expect(panel.getByTestId("goal-progress")).toContainText("33% 완료");
+    await expect(panel).toBeVisible();
+    expect(await panel.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    await panel.screenshot({ path: test.info().outputPath("goals.png") });
 });
 
 test("Git 변경에서 hunk 하나만 올리고 커밋하면 나머지 변경은 작업 트리에 남는다", async ({ page }) => {
@@ -286,10 +294,10 @@ test("context 사용량을 추정/실측으로 표시하고 수동 압축 결과
         await expect(view.getByTestId("msg-assistant").last()).toContainText(ans!, { timeout: 15_000 });
     }
     const meter = await openContext(view);
-    await expect(meter).toContainText("context");
-    await expect(meter).toContainText("(추정)");
+    await expect(meter).toContainText("컨텍스트");
+    await expect(meter).toContainText("추정");
     await script({ frames: frames.text(["요약: 첫 질문에 답했다"]), marker: "You compress a conversation" });
-    await meter.getByRole("button", { name: "압축" }).click();
+    await meter.getByRole("button", { name: "대화 압축", exact: true }).click();
     await expect(view.getByTestId("msg-compaction")).toHaveCount(1, { timeout: 15_000 });
     await expect(view.getByTestId("msg-compaction")).toContainText("수동 압축");
     // CMP-011: 적용 구간과 원문 보존을 함께 보여 준다

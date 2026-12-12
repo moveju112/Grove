@@ -41,7 +41,7 @@ for (const width of [390, 1400]) {
             expect(Math.abs(ring.y + ring.height / 2 - send.y - send.height / 2)).toBeLessThanOrEqual(1);
             if (width === 390) await trigger.tap();
             else await trigger.hover();
-            await expect(context.getByRole("button", { name: "압축", exact: true })).toBeEnabled();
+            await expect(context.getByRole("button", { name: "대화 압축", exact: true })).toBeEnabled();
             await expect(context).toHaveCSS("opacity", "1");
             await page.screenshot({ path: info.outputPath(`session-header-${width}.png`) });
             await page.keyboard.press("Escape");
@@ -50,7 +50,7 @@ for (const width of [390, 1400]) {
             await trigger.focus();
             await expect(context).toBeVisible();
             await trigger.press("Tab");
-            await expect(context.getByRole("button", { name: "압축", exact: true })).toBeFocused();
+            await expect(context.getByRole("button", { name: "대화 압축", exact: true })).toBeFocused();
             await page.keyboard.press("Escape");
             await openTool(view, "대화");
             await expect(view.getByRole("combobox", { name: "워크플로우", exact: true })).toBeVisible();
@@ -71,7 +71,7 @@ for (const width of [390, 1400]) {
             try {
                 await expect(view.getByTestId("turn-status")).toBeVisible();
                 const busyContext = await openContext(view);
-                await expect(busyContext.getByRole("button", { name: "압축", exact: true })).toBeDisabled();
+                await expect(busyContext.getByRole("button", { name: "대화 압축", exact: true })).toBeDisabled();
             } finally {
                 await apiCall("POST", `/turns/${active.turn.id}/cancel`);
             }

@@ -17,12 +17,18 @@ const record: CompactionRecord = {
     pricing: { currency: "USD", version: "2026-09" }, cost_status: "estimated", estimated_cost: 0.000028,
     usage: { input_tokens: 11, output_tokens: 3 }, source: { from_seq: 10, upto_seq: 20, messages: 8 },
 };
-const render = (r: CompactionRecord) => renderToStaticMarkup(createElement(CompactionDetails, { sessionId: "s", record: r }));
+const render = (r: CompactionRecord) => renderToStaticMarkup(createElement(CompactionDetails, { sessionId: "s", record: r })).replace(/<[^>]+>/g, "");
 
 describe("압축 기록", () => {
     it("생성 당시 모델·가격 기준·사용량·추정치를 표시한다", () => {
         const html = render(record);
-        for (const text of ["수동", "1500", "15", "요약 전용", "openai", "summary-model", "0.000028 USD", "2026-09", "실제 청구액이 아닙니다", "모델 context를 복원하지 않습니다"]) expect(html).toContain(text);
+        for (const text of ["수동", "1,500", "15", "99%", "1,485", "요약 전용", "openai", "summary-model", "0.000028 USD", "2026-09", "실제 청구액이 아닙니다", "모델 context를 복원하지 않습니다"]) expect(html).toContain(text);
+    });
+    it("기준값이 없거나 토큰이 늘면 절약률을 꾸미지 않는다", () => {
+        expect(render({ ...record, estimated_before: 0 })).toContain("미확인");
+        const larger = render({ ...record, estimated_after: 1600 });
+        expect(larger).toContain("증가");
+        expect(larger).toContain("0%");
     });
     it("legacy 기록을 현재 프로필로 보충하지 않는다", () => {
         const html = render({ summary: "과거", auto: true, profile_id: "deleted" });

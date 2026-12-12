@@ -2,12 +2,13 @@ import { HoverCard } from "@astryxdesign/core/HoverCard";
 import { Stack } from "@astryxdesign/core/Stack";
 import { Text as GroveText } from "@astryxdesign/core/Text";
 import { useState } from "react";
-import * as stylex from "@stylexjs/stylex";
+import { UsageRing } from "./UsageRing";
 import { ApiError, api } from "../api/client";
 import type { ContextUsage } from "../api/generated";
 import { Button } from "../design/Button";
 import { useLive, useQuery } from "../state/store";
-import { contextMeterStyles } from "./context-meter.stylex";
+import { Icon } from "./icons";
+import { contextMeterStyles as styles } from "./context-meter.stylex";
 import { ServerActionButton } from "./pwa/ServerActionButton";
 
 type Usage = {
@@ -63,32 +64,45 @@ export function ContextMeter({ sessionId, profileId, activeTurnId, busy, onError
             q.reload();
         }
     };
+    const stats = [
+        ["전체 한도", u.context_window?.toLocaleString() ?? "미확인"],
+        ["사용 중", tokens.toLocaleString()],
+        ["입출력 예약", u.reserve_tokens.toLocaleString()],
+    ];
     return (
-        <HoverCard label="context 사용량" placement="above" alignment="end" touchTrigger="tap"
-            content={<Stack gap={2} maxWidth={280} data-testid="context-meter">
-            <GroveText type="supporting" color={warning ? "warning" : "secondary"}>
-                context {label} ({basisLabel})
-            </GroveText>
-            <GroveText type="supporting" color="secondary">
-                {u.basis === "native" ? "CLI가 보고한 현재 컨텍스트 사용량" : u.basis === "measured" ? "마지막 응답의 실측 input token + 이후 메시지 추정" : "문자 수 기반 추정(실측 아님)"}
-                {u.context_window === null && " · 컨텍스트 한도 미확인"}
-                {" · "}출력·다음 입력 여유 {u.reserve_tokens.toLocaleString()} tokens
-            </GroveText>
-            {short && <GroveText type="supporting" color="warning" data-testid="context-short">여유 부족(압축 권장)</GroveText>}
-            {!!u.auto_clear_minutes && <GroveText type="supporting" color="secondary">idle {u.auto_clear_minutes}분 뒤 다음 요청에서 이전 대화 요약</GroveText>}
-            <ServerActionButton type="button" variant="secondary" density="compact" disabled={!profileId || busy || working} onClick={() => void compact()}>
-                {working ? "압축 중…" : "압축"}
-            </ServerActionButton>
+        <HoverCard label="context 사용량" placement="above" alignment="end" touchTrigger="tap" xstyle={styles.card}
+            content={<Stack xstyle={styles.content} data-testid="context-meter">
+                <Stack direction="horizontal" justify="between" align="center">
+                    <GroveText xstyle={styles.title}>컨텍스트</GroveText>
+                    <GroveText color="secondary" xstyle={styles.caption}>{basisLabel}</GroveText>
+                </Stack>
+                <Stack direction="horizontal" align="center" xstyle={styles.body}>
+                    <Stack align="center" justify="center" gap={0} xstyle={[styles.gauge, warning && styles.warning]}>
+                        <UsageRing progress={progress} large />
+                        <GroveText hasTabularNumbers color={warning ? "warning" : "primary"} xstyle={styles.percent}>
+                            {u.percent === null ? "—" : `${u.percent}%`}
+                        </GroveText>
+                        <GroveText color="secondary" xstyle={styles.caption}>사용 중</GroveText>
+                    </Stack>
+                    <Stack gap={0} xstyle={styles.stats}>
+                        {stats.map(([name, value]) => <Stack key={name} direction="horizontal" justify="between" align="center" gap={1}>
+                            <GroveText color="secondary" xstyle={styles.name}>{name}</GroveText>
+                            <GroveText hasTabularNumbers xstyle={styles.value}>{value}</GroveText>
+                        </Stack>)}
+                        <GroveText color="secondary" xstyle={styles.unit}>단위 · 토큰</GroveText>
+                    </Stack>
+                </Stack>
+                {short && <GroveText type="supporting" color="warning" data-testid="context-short">여유 부족(압축 권장)</GroveText>}
+                {!!u.auto_clear_minutes && <GroveText type="supporting" color="secondary">idle {u.auto_clear_minutes}분 뒤 다음 요청에서 이전 대화 요약</GroveText>}
+                <ServerActionButton type="button" variant="secondary" width="100%" xstyle={styles.compress}
+                    disabled={!profileId || busy || working} onClick={() => void compact()}>
+                    <Icon name="compress" />{working ? "압축 중…" : "대화 압축"}
+                </ServerActionButton>
             </Stack>}>
             <Button type="button" appearance="icon" aria-label="context 사용량"
                 aria-description={`${label} · ${basisLabel}${u.context_window === null ? " · 컨텍스트 한도 미확인" : ""}`}
-                xstyle={warning && contextMeterStyles.warning}>
-                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" {...stylex.props(contextMeterStyles.ring)}>
-                    <circle cx="12" cy="12" r="9" strokeWidth="2" {...stylex.props(contextMeterStyles.track)} />
-                    {progress !== null && progress > 0 && <circle cx="12" cy="12" r="9" strokeWidth="2" pathLength="100"
-                        stroke="currentColor" strokeLinecap="round" transform="rotate(-90 12 12)"
-                        strokeDasharray={`${progress} ${100 - progress}`} />}
-                </svg>
+                xstyle={warning && styles.warning}>
+                <UsageRing progress={progress} />
             </Button>
         </HoverCard>
     );

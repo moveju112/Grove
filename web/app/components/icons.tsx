@@ -19,6 +19,7 @@ const PATHS = {
     fast: <path d="m13 2-9 12h7l-1 8 10-12h-7z" fill="currentColor" stroke="none" />,
     expand: <><path d="M14 3h7v7M21 3l-9 9M10 21H3v-7" /></>,
     maximize: <path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6" />,
+    compress: <path d="M4 9h5V4M20 9h-5V4M4 15h5v5m11-5h-5v5M3 3l6 6m12-6-6 6M3 21l6-6m12 6-6-6" />,
     minimize: <path d="M9 3v6H3m12-6v6h6M3 15h6v6m12-6h-6v6" />,
     changes: <><path d="M4 7h16M4 17h16M9 3v8M15 13v8" /></>,
     file: <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" /><path d="M14 2v6h6" /></>,

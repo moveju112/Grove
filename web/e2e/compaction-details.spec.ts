@@ -40,7 +40,7 @@ test("실제 압축의 생성 당시 모델·비용을 보존하고 페이지 �
         const refreshed = page.waitForResponse(async (r) => r.request().method() === "GET" && r.url().endsWith(conversationPagePath(s.id))
             && (await r.json()).items.some((m: { content: { type?: string } }) => m.content.type === "compaction"));
         const context = await openContext(view);
-        await context.getByRole("button", { name: "압축", exact: true }).click();
+        await context.getByRole("button", { name: "대화 압축", exact: true }).click();
         expect((await applied).status()).toBe(201);
         await refreshed;
         // 긴 대화는 화면 밖 행을 렌더링하지 않는다. 기존 feed 탐색으로 마지막 기록을 연다.
@@ -53,6 +53,12 @@ test("실제 압축의 생성 당시 모델·비용을 보존하고 페이지 �
         await expect(note.getByTestId("compaction-cost")).toContainText("0.000034 EUR");
         await expect(note).toContainText("fixture-v1");
         await expect(note).toContainText("모델 context를 복원하지 않습니다");
+        const tokens = note.getByTestId("compaction-tokens");
+        await expect(tokens).toContainText("압축 후");
+        await expect(tokens.locator("svg")).toBeVisible();
+        await note.getByRole("dialog").screenshot({ path: test.info().outputPath("compression.png") });
+        await note.getByTestId("compaction-cost").locator("summary").click();
+        await expect(note.getByText(/생성 당시 가격표 version/)).toBeVisible();
         await apiCall("PUT", `/model-profiles/${summary.id}`, { expected_revision: summary.revision, name: "수정 후", model: "edited-model", options: {} });
         await apiCall("DELETE", `/model-profiles/${summary.id}`);
         await page.reload();
