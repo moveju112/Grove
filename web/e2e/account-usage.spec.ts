@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { AccountUsageLimit, AccountUsageReport } from "../app/api/generated";
@@ -7,9 +7,19 @@ import { apiCall, login, openSettings, openUsage, profileAction, selectChoice, s
 const limit = (label: string, remaining_percent: number): AccountUsageLimit =>
     ({ label, remaining_percent, remaining: null, resets_at: "2100-01-01T00:00:00Z" });
 const report: AccountUsageReport = { accounts: [
-    { protocol: "codex_cli", name: "Codex", status: "available", checked_at: "2026-01-01T00:00:00Z", limits: [limit("5시간", 82), limit("주간", 39)] },
+    { protocol: "codex_cli", name: "Codex", status: "available", checked_at: "2026-01-01T00:00:00Z", limits: [limit("5시간", 99), limit("주간", 39)] },
     { protocol: "claude_code", name: "Claude", status: "unsupported", checked_at: "2026-01-01T00:00:00Z", limits: [] },
 ] };
+
+async function expectOnePercentFill(region: Locator) {
+    const track = region.getByRole("progressbar", { name: /Codex.*5시간/ });
+    const percent = await track.evaluate((node) => {
+        const rail = node.getBoundingClientRect();
+        const fill = node.querySelector(".astryx-progress-bar-fill")!.getBoundingClientRect();
+        return 100 * (Math.min(rail.right, fill.right) - Math.max(rail.left, fill.left)) / rail.width;
+    });
+    expect(percent).toBeCloseTo(1, 1);
+}
 
 test.beforeEach(async () => {
     if (process.env.GROVE_E2E_FAKE_CLI === "1") await writeFile(join(state().cliDir!, "claude-auth"), "out");
@@ -75,9 +85,10 @@ for (const width of [390, 1280]) for (const theme of ["light", "dark"] as const)
             }
             const side = page.getByRole("complementary", { name: "탐색" });
             const summary = side.getByRole("region", { name: "사용 한도", exact: true });
-            await expect(summary.getByLabel("Codex 5시간 사용 18%", { exact: false })).toBeVisible();
+            await expect(summary.getByLabel("Codex 5시간 사용 1%", { exact: false })).toBeVisible();
             await expect(summary.getByLabel("Codex 주간 사용 61%", { exact: false })).toBeVisible();
             await expect(summary.getByRole("progressbar")).toHaveCount(2);
+            await expectOnePercentFill(summary);
             await expect(summary.getByText("한도 조회 미지원", { exact: true })).toBeVisible();
             const [recent, usage, navigation] = await Promise.all([side.getByTestId("recent-scroll"), summary, side].map((node) => node.boundingBox()));
             expect(usage!.y).toBeGreaterThanOrEqual(recent!.y + recent!.height);
@@ -91,7 +102,8 @@ for (const width of [390, 1280]) for (const theme of ["light", "dark"] as const)
             await expect(panel).toBeVisible();
             if (width < 760) await expect(page.getByTestId("mobile-drawer-left")).toBeHidden();
             const quotas = panel.getByRole("region", { name: "OAuth 한도", exact: true });
-            await expect(quotas.getByRole("progressbar", { name: "Codex CLI 5시간 사용", exact: true })).toHaveAttribute("aria-valuenow", "18");
+            await expect(quotas.getByRole("progressbar", { name: "Codex CLI 5시간 사용", exact: true })).toHaveAttribute("aria-valuenow", "1");
+            await expectOnePercentFill(quotas);
             await expect(quotas.getByRole("progressbar", { name: "Codex CLI 주간 사용", exact: true })).toHaveAttribute("aria-valuenow", "61");
             await expect(quotas.getByText("한도 조회 미지원", { exact: true })).toBeVisible();
             await expect(quotas.getByRole("link", { name: "Claude에서 확인" })).toHaveAttribute("href", "https://claude.ai/settings/usage");

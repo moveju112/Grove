@@ -1,3 +1,4 @@
+import { PanelCounts, PanelHeading } from "./PanelOverview";
 import { usePendingAction } from "../state/usePendingAction";
 import { Stack } from "@astryxdesign/core/Stack";
 import * as stylex from "@stylexjs/stylex";
@@ -51,10 +52,10 @@ export function RemoteWatchesPanel({ sessionId, disabled }: { sessionId: string;
     const watches = q.data ?? [];
     const [adding, setAdding] = useState(false);
     const metrics = [
-        { status: "watching", label: "감시 중", tone: styles.running },
-        { status: "succeeded", label: "성공", tone: styles.success },
-        { status: "failed", label: "실패", tone: styles.failure },
-    ];
+        { status: "watching", label: "감시 중", tone: "running" },
+        { status: "succeeded", label: "성공", tone: "success" },
+        { status: "failed", label: "실패", tone: "failure" },
+    ] as const;
     const creation = usePendingAction();
     const act = async (f: () => Promise<unknown>) => {
         setErr(null);
@@ -67,23 +68,19 @@ export function RemoteWatchesPanel({ sessionId, disabled }: { sessionId: string;
     };
     const split = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
     return (
-        <Panel data-testid="remote-watches" title={<span {...stylex.props(styles.heading)}>원격 작업 감시
-            {watches.length > 0 && <span {...stylex.props(styles.count)}>전체 {watches.length}개</span>}
-        </span>}>
+        <Panel data-testid="remote-watches" title={<PanelHeading title="원격 작업 감시" count={watches.length} />}>
             {err && <GroveText as="p" display="block" type="inherit" color="error" role="alert">{err}</GroveText>}
-            {watches.length > 0 && <Stack direction="horizontal" gap={2} xstyle={styles.card} data-testid="watch-counts">
-                {metrics.map(({ status, label, tone }, i) => <Stack gap={1} key={status} xstyle={[styles.metric, i > 0 && styles.separate]}>
-                    <GroveText color="secondary" type="supporting">{label}</GroveText>
-                    <strong {...stylex.props(styles.value, tone)}>{watches.filter((w) => w.status === status).length}</strong>
-                </Stack>)}
-            </Stack>}
+            {watches.length > 0 && <PanelCounts testId="watch-counts" metrics={metrics.map(({ status, label, tone }) => ({
+                label, tone, count: watches.filter((w) => w.status === status).length,
+            }))} />}
             {watches.map((w) => {
+                const tone = metrics.find((m) => m.status === w.status)?.tone;
                 const note = notes.data?.items.find((x) => x.id === w.notification_id);
                 return <Stack key={w.id} data-testid="remote-watch" data-status={w.status} gap={3} xstyle={styles.card}>
                     <Stack gap={1}>
                         <Stack direction="horizontal" align="center" justify="between" gap={2} wrap="wrap">
                             <strong {...stylex.props(styles.title)}>{w.title}</strong>
-                            <strong {...stylex.props(metrics.find((m) => m.status === w.status)?.tone)}>{STATUS[w.status] ?? w.status}</strong>
+                            <strong {...stylex.props(tone && styles[tone])}>{STATUS[w.status] ?? w.status}</strong>
                         </Stack>
                         <Stack direction="horizontal" justify="between" wrap="wrap" gap={1}>
                             <GroveText type="supporting" color="secondary">원격 상태 {w.remote_value ?? "아직 없음"} · 확인 {w.checks}회</GroveText>

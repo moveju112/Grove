@@ -120,3 +120,29 @@ test("worktree를 변경 처리 선택 후 만들고, 대화를 그 위치에서
     expect(existsSync(wt.path)).toBe(false);
     expect(run("branch", "--list", "grove/feat")).toContain("grove/feat");
 });
+
+test("워크스페이스 기준 커밋과 변경 수를 표시하고 미확인을 깨끗함과 구분한다", async ({ page }) => {
+    const root = join(state().projA, "workspace-preview");
+    mkdirSync(root);
+    const p = await apiCall<{ id: string; name: string }>("POST", "/projects", { root_path: root });
+    await useWorkspaces(p.id);
+    const worktrees = ["feature", "review"].map((name, index) => ({
+        id: name, project_id: p.id, name, path: join(root, name.repeat(16)), branch: `grove/${name}`, base: "1234567890abcdef",
+        status: "active", created_at: new Date().toISOString(), removed_at: null, exists: true, dirty_count: index ? null : 3, sessions: index,
+    }));
+    await page.route(`**/projects/${p.id}/worktrees`, (route) => route.fulfill({ json: { is_repo: true, worktrees, unowned: [] } }));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await login(page);
+    await page.getByRole("button", { name: "사이드바", exact: true }).click();
+    await page.getByTestId("projects").getByRole("button", { name: new RegExp(p.name) }).first().click();
+    const panel = page.getByTestId("worktrees-panel");
+    await openDetails(panel, "워크스페이스");
+    const rows = panel.getByTestId("worktree-row");
+    await expect(rows.first()).toContainText("기준 커밋 12345678");
+    await expect(rows.first()).toContainText("변경 3개");
+    await expect(rows.last()).toContainText("변경 미확인");
+    await expect(rows.last().getByRole("button", { name: "제거" })).toBeDisabled();
+    expect(await panel.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    await panel.screenshot({ path: test.info().outputPath("workspace.png") });
+});

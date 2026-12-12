@@ -15,6 +15,7 @@ import { useProfileCatalog } from "../ProfileCatalog";
 import { ProfileCapabilities } from "../ProfileCapabilities";
 import { ProfileContextPolicy } from "../ProfileContextPolicy";
 import { fallbackOptions, ProfileFallback } from "../ProfileFallback";
+import { progressStyles as progress } from "../panel-progress.stylex";
 import { ProviderMark } from "../usage/ProviderMark";
 
 const AgentAccount = lazy(async () => ({ default: (await import("../AgentLogin")).AgentAccount }));
@@ -65,11 +66,39 @@ function CheckFailure({ c }: { c: NonNullable<Check> }) {
 
 function CheckDetail({ profile: p }: { profile: ModelProfile }) {
     const c = p.last_check;
-    return <Text as="p" display="block" type="supporting" color="secondary" wordBreak="break-word">
-        {p.protocol === "codex_cli" ? "Codex CLI" : p.protocol}
-        {p.base_url ? ` · ${p.base_url}` : CLI_PROTOCOLS.has(p.protocol) ? " · 서버 CLI · 프로젝트 수정·검사 가능" : ""}
-        {c ? <> · {c.ok ? `확인 ${c.latency_ms}ms` : "연결 실패"} · <When at={c.checked_at} />{detail(c).cli_version && ` · ${detail(c).cli_version}`}</> : " · 연결 확인 안 함"}
-    </Text>;
+    const d = c && detail(c);
+    const cli = CLI_PROTOCOLS.has(p.protocol);
+    const protocol = p.protocol === "codex_cli" ? "Codex CLI" : p.protocol === "claude_code" ? "Claude Code" : PROTOCOL_LABELS[p.protocol] ?? p.protocol;
+    return <Stack gap={3} xstyle={progress.card} data-testid="connection-detail">
+        <Stack direction="horizontal" justify="between" align="center" gap={2} wrap="wrap">
+            <Stack direction="horizontal" align="center" gap={2}>
+                <ProviderMark protocol={p.protocol} /><strong {...stylex.props(progress.title)}>{protocol}</strong>
+            </Stack>
+            <strong {...stylex.props(c && (c.ok ? progress.success : progress.failure))}>
+                {!c ? "연결 확인 안 함" : !c.ok ? "연결 실패" : cli ? "설치됨" : "연결됨"}
+            </strong>
+        </Stack>
+        <Stack direction="horizontal" gap={3}>
+            <Stack gap={1} xstyle={progress.metric}>
+                <Text type="supporting" color="secondary">응답 시간</Text>
+                <strong {...stylex.props(progress.value)}>{c?.ok ? `${c.latency_ms}ms` : "—"}</strong>
+            </Stack>
+            <Stack gap={1} xstyle={[progress.metric, progress.separate]}>
+                <Text type="supporting" color="secondary">모델</Text>
+                <strong>{p.model || "기본 모델"}</strong>
+                {c?.ok && d?.models !== undefined && <Text type="supporting" color={d.model_listed ? "secondary" : "warning"}>
+                    {d.model_listed ? "모델 확인됨" : `목록(${d.models}개)에 이 모델 없음`}
+                </Text>}
+            </Stack>
+        </Stack>
+        <Stack gap={1} xstyle={progress.divider}>
+            {c && !c.ok && <Text type="supporting" color="error"><code>{c.code}</code> {c.message}</Text>}
+            {p.base_url ? <Text type="supporting" color="secondary" wordBreak="break-word">{p.base_url}</Text>
+                : cli && <Text type="supporting" color="secondary">서버 CLI · 프로젝트 수정·검사 가능</Text>}
+            {d?.cli_version && <Text type="supporting" color="secondary">{d.cli_version}</Text>}
+            {c && <Text type="supporting" color="secondary">마지막 확인 <When at={c.checked_at} /></Text>}
+        </Stack>
+    </Stack>;
 }
 
 type Run = (action: () => Promise<unknown>) => Promise<void>;

@@ -41,6 +41,10 @@ body > [data-astryx-theme] { min-height: 100%; }
 [data-testid="sidebar-usage"] [data-testid="account-usage-model"] .astryx-progress-bar-track { height: 3px; }
 [data-usage-quota-bar] .astryx-progress-bar-track { height: 6px; background-color: var(--raised); }
 [data-usage-quota-bar="model"] .astryx-progress-bar-track { height: 4px; }
+/* Astryx가 터치 화면에 인라인으로 지정하는 최소 길이를 없애 실제 사용률만 표시한다. */
+:is([data-testid="sidebar-usage"], [data-usage-quota-bar]) .astryx-progress-bar-fill {
+    --_progress-bar-min: 0px !important;
+}
 [data-usage-quota-bar] .astryx-progress-bar-fill[data-variant="warning"] { background-color: var(--warn); }
 [data-usage-quota-bar] .astryx-progress-bar-fill[data-variant="error"] { background-color: var(--err); }
 /* Astryx의 바깥 제어 상자가 아니라 실제 입력 요소의 브라우저 크기 조절을 끈다. */

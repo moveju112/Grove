@@ -13,6 +13,12 @@ test("모델 프로필 연결 확인은 생성 요청 없이 상태와 지연을
     await expect(item.getByTestId("profile-check")).toContainText("연결됨");
     await expect(item.getByTestId("profile-check")).toContainText(/\d+ms/);
     await expect(item.getByTestId("profile-check")).toContainText("모델 확인됨");
+    await item.getByRole("button", { name: /상세 설정/ }).click();
+    const detail = item.getByTestId("connection-detail");
+    await expect(detail).toContainText(/응답 시간\d+ms/);
+    await expect(detail).toContainText("fixture-model");
+    await expect(detail).toContainText("모델 확인됨");
+    await detail.screenshot({ path: test.info().outputPath("connection.png") });
     const after = ((await (await fetch(`http://127.0.0.1:${state().fixturePort}/requests`)).json()) as unknown[]).length;
     expect(after).toBe(before);
 });

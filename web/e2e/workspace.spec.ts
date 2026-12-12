@@ -189,6 +189,8 @@ test("자식 에이전트 위임을 승인하면 자식 대화가 생기고 결�
     await openTool(view, "에이전트");
     await expect(runs.getByTestId("agent-run").first()).toHaveAttribute("data-status", "completed");
     await openDetails(runs);
+    await expect(runs.getByTestId("agent-counts")).toContainText("완료1");
+    await runs.screenshot({ path: test.info().outputPath("agent-runs.png") });
     // 자식 대화를 열면 부모 연결이 보인다
     await runs.getByRole("button", { name: "자식 대화" }).first().click();
     await expect(page.getByTestId("pane")).toHaveCount(2);
@@ -452,8 +454,11 @@ test("백그라운드 작업은 시작·취소할 수 있지만 결과는 작업
     await panel.getByRole("button", { name: "실행", exact: true }).click();
     const runningRow = panel.locator('[data-testid="task-row"][data-status="running"]');
     await expect(runningRow).toHaveCount(1);
+    await expect(panel.getByTestId("task-counts")).toContainText("실행 중1완료1");
+    await panel.screenshot({ path: test.info().outputPath("tasks.png") });
     await runningRow.getByRole("button", { name: "취소" }).click();
     await expect(panel.locator('[data-testid="task-row"][data-status="cancelled"]')).toHaveCount(1);
+    await expect(panel.getByTestId("task-counts")).toContainText("취소됨 1");
     await expect(view.getByTestId("msg-task-result")).toHaveCount(0);
 });
 

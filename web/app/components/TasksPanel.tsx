@@ -1,8 +1,9 @@
 import { HintText } from "../design/HintText";
-import { Code } from "@astryxdesign/core/Code";
+import * as stylex from "@stylexjs/stylex";
+import { PanelCounts, PanelHeading } from "./PanelOverview";
+import { progressStyles as styles } from "./panel-progress.stylex";
+import { When } from "./When";
 import { CodeBlock } from "../design/CodeBlock";
-import { StatusBadge } from "../design/StatusBadge";
-import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
 import { Stack as GroveStack } from "@astryxdesign/core/Stack";
 import { Text as GroveText } from "@astryxdesign/core/Text";
 import { Button as GroveButton } from "../design/Button";
@@ -47,7 +48,7 @@ export function TasksPanel({ sessionId, disabled }: { sessionId: string; disable
     const [busy, setBusy] = useState(false);
     const starting = useRef(false);
     const list = tasks.data?.tasks ?? [];
-    const running = list.filter((t) => t.status === "running");
+    const count = (status: TaskRow["status"]) => list.filter((t) => t.status === status).length;
     const start = async () => {
         if (starting.current || disabled || !cmd.trim()) return;
         starting.current = true;
@@ -79,9 +80,15 @@ export function TasksPanel({ sessionId, disabled }: { sessionId: string; disable
         tasks.reload();
     };
     return (
-        <Panel data-testid="tasks-panel" title={<>
-                백그라운드 작업 {running.length > 0 ? <strong>· 실행 중 {running.length}</strong> : list.length > 0 ? `· ${list.length}` : ""}
-            </>}>
+        <Panel data-testid="tasks-panel" title={<PanelHeading title="백그라운드 작업" count={list.length} />}>
+            {list.length > 0 && <PanelCounts testId="task-counts" metrics={[
+                { label: LABEL.running, count: count("running"), tone: "running" },
+                { label: LABEL.completed, count: count("completed"), tone: "success" },
+                { label: LABEL.failed, count: count("failed"), tone: "failure" },
+                { label: "시간 초과", count: count("timeout"), tone: "failure" },
+                { label: LABEL.unknown, count: count("unknown"), tone: "warning" },
+                { label: LABEL.cancelled, count: count("cancelled") },
+            ]} />}
             <GroveStack as="form"
                 gap={1.5} direction="horizontal" align="center"
                 onSubmit={(e) => {
@@ -93,30 +100,39 @@ export function TasksPanel({ sessionId, disabled }: { sessionId: string; disable
                 <ServerActionButton type="submit" disabled={disabled || busy || attempt !== null || !cmd.trim()}>실행</ServerActionButton>
             </GroveStack>
             {err && <GroveText as="p" display="block" type="inherit" color="error" role="alert">{err}</GroveText>}
-            {attempt && !busy && <GroveStack direction="horizontal" align="center" gap={1.5}>
+            {attempt && !busy && <GroveStack direction="horizontal" align="center" gap={1.5} wrap="wrap">
                 <ServerActionButton variant="secondary" density="compact" disabled={disabled} onClick={() => void start()}>같은 요청 결과 확인</ServerActionButton>
                 <GroveButton variant="secondary" density="compact" onClick={() => { setAttempt(null); setCmd(""); setErr(null); }}>다른 명령 입력</GroveButton>
                 <GroveText type="supporting" color="secondary">기존 작업 상태는 아래 목록에서 확인하세요.</GroveText>
             </GroveStack>}
-            <GroveList density="compact" edge="flush" hasDividers>
-                {list.slice(0, 20).map((t) => (
-                    <GroveListItem key={t.id} data-testid="task-row" data-status={t.status} label={<>
-                        {t.script && <StatusBadge>script · {t.script.name} · r{t.script.revision}</StatusBadge>}
-                        <Code>{t.command}</Code>
+            {!tasks.data && <GroveText type="supporting" role="status" color={tasks.error ? "error" : "secondary"}>
+                {tasks.error ? "작업 목록을 불러오지 못했습니다." : "작업 불러오는 중…"}
+            </GroveText>}
+            {list.length > 20 && <GroveText type="supporting" color="secondary">최근 20개 작업</GroveText>}
+            {list.slice(0, 20).map((t) => (
+                <GroveStack key={t.id} gap={3} xstyle={styles.card} data-testid="task-row" data-status={t.status}>
+                    <GroveStack direction="horizontal" justify="between" align="center" gap={1} wrap="wrap">
+                        <strong {...stylex.props(t.status === "running" && styles.running, t.status === "completed" && styles.success,
+                            (t.status === "failed" || t.status === "timeout") && styles.failure, t.status === "unknown" && styles.warning)}>
+                            {LABEL[t.status]}{t.exit_code !== null && t.status !== "completed" ? ` (코드 ${t.exit_code})` : ""}
+                        </strong>
+                        <GroveText type="supporting" color="secondary">시작 <When at={t.started_at} absolute /></GroveText>
+                    </GroveStack>
+                    <GroveStack gap={1}>
+                        {t.script && <strong>script · {t.script.name} · r{t.script.revision}</strong>}
+                        <code {...stylex.props(styles.command)}>{t.command}</code>
                         <GroveText type="supporting" color="secondary" data-testid="task-cwd">실행 위치: <code>{t.cwd}</code></GroveText>
-                        <StatusBadge status={t.status}>
-                            {LABEL[t.status]}
-                            {t.exit_code !== null && t.status !== "completed" ? ` (코드 ${t.exit_code})` : ""}
-                        </StatusBadge>
-                        <GroveButton variant="secondary" density="compact" onClick={() => setView(view === t.id ? null : t.id)}>출력</GroveButton>
-                        {t.status === "running" && (
-                            <PendingServerActionButton variant="secondary" density="compact" pendingLabel="취소 요청 중…" action={() => act(() => api.post(`/tasks/${t.id}/cancel`))}>취소</PendingServerActionButton>
-                        )}
-                        {t.status === "unknown" && <HintText type="supporting" color="secondary" hint={t.reason}>프로세스가 남아 있을 수 있습니다</HintText>}
-                        {view === t.id && <TaskOutput id={t.id} />}
-                    </>} />
-                ))}
-            </GroveList>
+                        {t.status === "unknown" && <HintText type="supporting" color="warning" hint={t.reason}>프로세스가 남아 있을 수 있습니다</HintText>}
+                    </GroveStack>
+                    <GroveStack direction="horizontal" gap={2}>
+                        <GroveButton variant="secondary" xstyle={[styles.metric, styles.action]} aria-expanded={view === t.id}
+                            onClick={() => setView(view === t.id ? null : t.id)}>출력</GroveButton>
+                        {t.status === "running" && <PendingServerActionButton variant="secondary" xstyle={[styles.metric, styles.action]}
+                            pendingLabel="취소 요청 중…" action={() => act(() => api.post(`/tasks/${t.id}/cancel`))}>취소</PendingServerActionButton>}
+                    </GroveStack>
+                    {view === t.id && <TaskOutput id={t.id} />}
+                </GroveStack>
+            ))}
         </Panel>
     );
 }
@@ -172,7 +188,7 @@ function TaskOutput({ id }: { id: string }) {
     const info = view?.info ?? null;
     return (
         <GroveStack gap={0}>
-            <GroveStack direction="horizontal" align="center" gap={1.5}>
+            <GroveStack direction="horizontal" align="center" gap={1.5} wrap="wrap">
                 {(["stdout", "stderr"] as const).map((s) => (
                     <GroveButton key={s} appearance="choice" aria-pressed={stream === s} onClick={() => { setStream(s); void load(s, "resume"); }}>{s}</GroveButton>
                 ))}

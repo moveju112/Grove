@@ -1,5 +1,8 @@
-import { StatusBadge } from "../design/StatusBadge";
-import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
+import * as stylex from "@stylexjs/stylex";
+import { BranchRow, PanelCounts, PanelHeading } from "./PanelOverview";
+import { progressStyles as styles } from "./panel-progress.stylex";
+import { Icon } from "./icons";
+import { When } from "./When";
 import { Stack as GroveStack } from "@astryxdesign/core/Stack";
 import { Text as GroveText } from "@astryxdesign/core/Text";
 import { Button as GroveButton } from "../design/Button";
@@ -67,32 +70,51 @@ export function AgentRunsPanel({ sessionId, projectId, open, onError }: { sessio
             {q.loading ? "불러오는 중…" : q.error ? "맡긴 작업을 읽지 못했습니다." : "맡긴 작업 없음"}
         </GroveText>
     </Panel>;
+    const children = runs.map((run) => ({ run, ...runLabel(run) }));
+    const waiting = children.filter((child) => child.needsUser).length;
     return (
-        <GroveStack gap={0} data-testid="agent-runs">
-            {parent && (
-                <GroveText as="p" display="block" type="supporting" color="inherit">
-                    자식 작업({parent.agent_id}, {runLabel(parent).text}) · 결과는 부모 대화에 보고됩니다{" "}
+        <Panel data-testid="agent-runs" title={<PanelHeading title="맡긴 작업" count={runs.length} />}>
+            {runs.length > 0 && <PanelCounts testId="agent-counts" metrics={[
+                { label: "진행 중", count: runs.filter((r) => r.status === "running").length - waiting, tone: "running" },
+                { label: "확인 필요", count: waiting, tone: "warning" },
+                { label: LABEL.completed, count: runs.filter((r) => r.status === "completed").length, tone: "success" },
+                { label: LABEL.failed, count: runs.filter((r) => r.status === "failed").length, tone: "failure" },
+                { label: LABEL.interrupted, count: runs.filter((r) => r.status === "interrupted").length, tone: "warning" },
+                { label: LABEL.cancelled, count: runs.filter((r) => r.status === "cancelled").length },
+            ]} />}
+            <GroveStack gap={0}>
+                {parent && <>
                     <GroveButton appearance="link" onClick={() => openSession(parent.parent_session_id, "부모 대화")}>부모 대화 열기</GroveButton>
-                </GroveText>
-            )}
-            {runs.length > 0 && (
-                <Panel title={<>
-                        맡긴 작업 {runs.length}
-                        {runs.some((r) => r.status === "running") && <strong> · 진행 중 {runs.filter((r) => r.status === "running").length}</strong>}
-                        {runs.some((r) => runLabel(r).needsUser) && <strong> · 확인 필요 {runs.filter((r) => runLabel(r).needsUser).length}</strong>}
-                    </>}>
-                    <GroveList density="compact" edge="flush" hasDividers>
-                        {runs.map((r) => (
-                            <GroveListItem key={r.id} data-testid="agent-run" data-status={r.status} data-turn-status={r.turn_status ?? ""} label={<>
-                                <GroveText type="supporting" color="secondary">{r.agent_id}</GroveText>
-                                <StatusBadge status={runLabel(r).needsUser ? "awaiting_approval" : r.status}>{runLabel(r).text}</StatusBadge>
-                                <GroveButton appearance="link" onClick={() => openSession(r.child_session_id, r.agent_id)}>자식 대화</GroveButton>
-                                {r.status === "running" && <PendingServerActionButton variant="secondary" density="compact" pendingLabel="취소 요청 중…" action={() => cancel(r.id)}>취소</PendingServerActionButton>}
-                            </>} />
-                        ))}
-                    </GroveList>
-                </Panel>
-            )}
-        </GroveStack>
+                    <BranchRow last>
+                        <GroveStack gap={1} xstyle={styles.branchCard}>
+                            <strong>{parent.agent_id} · {runLabel(parent).text}</strong>
+                            <GroveText type="supporting" color="secondary">결과는 부모 대화에 보고됩니다.</GroveText>
+                        </GroveStack>
+                    </BranchRow>
+                </>}
+                {runs.length > 0 && <GroveStack direction="horizontal" align="center" gap={2}>
+                    <Icon name="chat" /><strong>현재 대화</strong>
+                </GroveStack>}
+                {children.map(({ run: r, text, needsUser }, i) => (
+                    <BranchRow key={r.id} last={i === children.length - 1}>
+                        <GroveStack gap={2} data-testid="agent-run" data-status={r.status} data-turn-status={r.turn_status ?? ""}
+                            xstyle={[styles.branchCard, styles.card]}>
+                            <GroveStack direction="horizontal" align="center" justify="between" gap={2} wrap="wrap">
+                                <strong {...stylex.props(styles.title)}>{r.agent_id}</strong>
+                                <strong {...stylex.props(needsUser ? styles.warning : r.status === "running" ? styles.running
+                                    : r.status === "completed" ? styles.success : r.status === "failed" && styles.failure)}>{text}</strong>
+                            </GroveStack>
+                            <GroveText type="supporting" color="secondary">시작 <When at={r.created_at} absolute /></GroveText>
+                            <GroveStack direction="horizontal" gap={2}>
+                                <GroveButton variant={needsUser ? "primary" : "secondary"} xstyle={[styles.metric, styles.action]}
+                                    onClick={() => openSession(r.child_session_id, r.agent_id)}>자식 대화</GroveButton>
+                                {r.status === "running" && <PendingServerActionButton variant="secondary" xstyle={[styles.metric, styles.action]}
+                                    pendingLabel="취소 요청 중…" action={() => cancel(r.id)}>취소</PendingServerActionButton>}
+                            </GroveStack>
+                        </GroveStack>
+                    </BranchRow>
+                ))}
+            </GroveStack>
+        </Panel>
     );
 }

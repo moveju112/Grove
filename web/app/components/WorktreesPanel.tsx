@@ -1,3 +1,7 @@
+import * as stylex from "@stylexjs/stylex";
+import { BranchRow, PanelHeading } from "./PanelOverview";
+import { progressStyles as styles } from "./panel-progress.stylex";
+import { Icon } from "./icons";
 import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
 import { Stack as GroveStack } from "@astryxdesign/core/Stack";
 import { Text as GroveText } from "@astryxdesign/core/Text";
@@ -137,7 +141,7 @@ function WorktreesPanelBody({ projectId, mode }: { projectId: string; mode: "sin
         );
     }
     return (
-        <Panel data-testid="worktrees-panel" title={`워크스페이스${rows.length > 0 ? ` · ${rows.length}` : ""}`}>
+        <Panel data-testid="worktrees-panel" title={<PanelHeading title="워크스페이스" count={rows.length} />}>
             <WorkspaceModeSwitch projectId={projectId} />
             {err && <GroveText as="p" display="block" type="inherit" color="error" role="alert">{err}</GroveText>}
             {Boolean(q.error) && <GroveText as="p" display="block" type="inherit" color="error" role="alert">worktree 목록을 불러오지 못했습니다</GroveText>}
@@ -178,59 +182,75 @@ function WorktreesPanelBody({ projectId, mode }: { projectId: string; mode: "sin
                     <GroveButton variant="secondary" density="compact" onClick={() => setChoice(null)}>취소</GroveButton>
                 </Notice>
             )}
-            <GroveList density="compact" edge="flush" hasDividers>
-                {rows.map((w) => (
-                    <GroveListItem key={w.id} data-testid="worktree-row" data-status={w.status} label={<>
-                        <strong>{w.name}</strong> <Code>{w.branch}</Code>{" "}
-                        {w.status === "unknown" ? <GroveText type="supporting" color="error">생성 결과 미확정 · 파일 보존</GroveText> : w.status === "missing" || !w.exists ? (
-                            <GroveText type="supporting" color="error">경로 없음</GroveText>
-                        ) : (
-                            <GroveText type="supporting" color="secondary">{w.dirty_count ? `변경 ${w.dirty_count}개` : "깨끗함"}{w.sessions > 0 ? ` · 대화 ${w.sessions}개` : ""}</GroveText>
-                        )}
-                        <Code color="secondary"> {w.path}</Code>
-                        {w.status === "unknown" && w.exists && <ServerActionButton variant="secondary" density="compact" disabled={busy || attempt !== null} onClick={() => {
-                            if (!confirm("실제 폴더·브랜치와 복사된 파일을 검토했나요? 일부 파일이 복사되지 않았을 수 있습니다.\n이전 요청의 완료로 단정하지 않고, 확인한 현재 상태를 새 작업 위치로 사용합니다. 파일은 변경하지 않습니다.")) return;
-                            void act({ label: "현재 상태 사용", target: w.path, key: newKey(), run: (key) => api.post(`/worktrees/${w.id}/review`, { reviewed: true }, { key, requires: WT }) });
-                        }}>확인한 현재 상태 사용</ServerActionButton>}
-                        {w.status === "active" && w.exists && (
-                            <ServerActionButton
-                                variant="secondary" density="compact"
-                                disabled={busy || attempt !== null}
-                                onClick={() => {
-                                    if (confirm(`${w.branch}를 프로젝트 폴더의 현재 브랜치에 merge할까요? 충돌하면 merge 전 상태로 되돌립니다.`))
-                                        void act({ label: "merge", target: w.branch, key: newKey(), run: (key) => api.post(`/worktrees/${w.id}/merge`, {}, { key, requires: WT }) });
-                                }}
-                            >
-                                merge
-                            </ServerActionButton>
-                        )}
-                        <ServerActionButton
-                            variant="secondary" density="compact"
-                            disabled={busy || attempt !== null || w.sessions > 0}
-                            title={w.sessions > 0 ? "대화를 프로젝트 폴더로 돌린 뒤 제거할 수 있습니다" : undefined}
-                            onClick={() => {
-                                if (!confirm(`worktree를 제거할까요? 브랜치 ${w.branch}는 남습니다.`)) return;
-                                // 변경 여부는 화면의 목록이 아니라 서버가 지금 확인한 결과로 판단한다.
-                                const force = () => void act({ label: "강제 제거", target: w.path, key: newKey(), run: (key) => api.del(`/worktrees/${w.id}?force=true`, { key, requires: WT }) });
-                                void act({
-                                    label: "제거",
-                                    target: w.path,
-                                    key: newKey(),
-                                    run: (key) => api.del(`/worktrees/${w.id}`, { key, requires: WT }),
-                                    onConflict: (e) => {
-                                        if (e.code !== "worktree_dirty") return false;
-                                        const n = (e.details as { changed?: number } | undefined)?.changed ?? 0;
-                                        if (confirm(`커밋하지 않은 변경 ${n}개가 사라집니다. 그래도 제거할까요? 브랜치 ${w.branch}는 남습니다.`)) setTimeout(force, 0);
-                                        return true;
-                                    },
-                                });
-                            }}
-                        >
-                            제거
-                        </ServerActionButton>
-                    </>} />
+            {rows.length > 0 && <GroveStack gap={0}>
+                <GroveStack direction="horizontal" align="center" gap={2}><Icon name="folder" /><strong>프로젝트 폴더</strong></GroveStack>
+                {rows.map((w, i) => (
+                    <BranchRow key={w.id} last={i === rows.length - 1}>
+                        <GroveStack data-testid="worktree-row" data-status={w.status} gap={3} xstyle={[styles.branchCard, styles.card]}>
+                            <GroveStack direction="horizontal" align="center" justify="between" gap={2} wrap="wrap">
+                                <strong {...stylex.props(styles.title)}>{w.name}</strong>
+                                {w.status === "unknown" ? <GroveText type="supporting" color="error">생성 결과 미확정 · 파일 보존</GroveText>
+                                    : w.status === "missing" || !w.exists ? <GroveText type="supporting" color="error">경로 없음</GroveText>
+                                    : <strong {...stylex.props(w.dirty_count ? styles.running : w.dirty_count === 0 && styles.success)}>
+                                        {w.dirty_count == null ? "변경 미확인" : w.dirty_count ? `변경 ${w.dirty_count}개` : "깨끗함"}
+                                    </strong>}
+                            </GroveStack>
+                            <GroveStack gap={1}>
+                                <GroveStack direction="horizontal" gap={2} align="center">
+                                    <Icon name="fork" size={16} /><code {...stylex.props(styles.command)}>{w.branch}</code>
+                                </GroveStack>
+                                <GroveStack direction="horizontal" justify="between" gap={1} wrap="wrap">
+                                    {w.base && <GroveText color="secondary" type="supporting">기준 커밋 <code>{w.base.slice(0, 8)}</code></GroveText>}
+                                    <GroveText color="secondary" type="supporting">대화 {w.sessions}개</GroveText>
+                                </GroveStack>
+                                <GroveText type="supporting" color="secondary" wordBreak="break-word">{w.path}</GroveText>
+                            </GroveStack>
+                            <GroveStack direction="horizontal" gap={2} wrap="wrap">
+                                {w.status === "unknown" && w.exists && <ServerActionButton variant="secondary" xstyle={[styles.metric, styles.action]} disabled={busy || attempt !== null} onClick={() => {
+                                    if (!confirm("실제 폴더·브랜치와 복사된 파일을 검토했나요? 일부 파일이 복사되지 않았을 수 있습니다.\n이전 요청의 완료로 단정하지 않고, 확인한 현재 상태를 새 작업 위치로 사용합니다. 파일은 변경하지 않습니다.")) return;
+                                    void act({ label: "현재 상태 사용", target: w.path, key: newKey(), run: (key) => api.post(`/worktrees/${w.id}/review`, { reviewed: true }, { key, requires: WT }) });
+                                }}>확인한 현재 상태 사용</ServerActionButton>}
+                                {w.status === "active" && w.exists && (
+                                    <ServerActionButton
+                                        variant="secondary" xstyle={[styles.metric, styles.action]}
+                                        disabled={busy || attempt !== null}
+                                        onClick={() => {
+                                            if (confirm(`${w.branch}를 프로젝트 폴더의 현재 브랜치에 merge할까요? 충돌하면 merge 전 상태로 되돌립니다.`))
+                                                void act({ label: "merge", target: w.branch, key: newKey(), run: (key) => api.post(`/worktrees/${w.id}/merge`, {}, { key, requires: WT }) });
+                                        }}
+                                    >
+                                        merge
+                                    </ServerActionButton>
+                                )}
+                                <ServerActionButton
+                                    variant="secondary" xstyle={[styles.metric, styles.action]}
+                                    disabled={busy || attempt !== null || w.sessions > 0}
+                                    title={w.sessions > 0 ? "대화를 프로젝트 폴더로 돌린 뒤 제거할 수 있습니다" : undefined}
+                                    onClick={() => {
+                                        if (!confirm(`worktree를 제거할까요? 브랜치 ${w.branch}는 남습니다.`)) return;
+                                        // 변경 여부는 화면의 목록이 아니라 서버가 지금 확인한 결과로 판단한다.
+                                        const force = () => void act({ label: "강제 제거", target: w.path, key: newKey(), run: (key) => api.del(`/worktrees/${w.id}?force=true`, { key, requires: WT }) });
+                                        void act({
+                                            label: "제거",
+                                            target: w.path,
+                                            key: newKey(),
+                                            run: (key) => api.del(`/worktrees/${w.id}`, { key, requires: WT }),
+                                            onConflict: (e) => {
+                                                if (e.code !== "worktree_dirty") return false;
+                                                const n = (e.details as { changed?: number } | undefined)?.changed ?? 0;
+                                                if (confirm(`커밋하지 않은 변경 ${n}개가 사라집니다. 그래도 제거할까요? 브랜치 ${w.branch}는 남습니다.`)) setTimeout(force, 0);
+                                                return true;
+                                            },
+                                        });
+                                    }}
+                                >
+                                    제거
+                                </ServerActionButton>
+                            </GroveStack>
+                        </GroveStack>
+                    </BranchRow>
                 ))}
-            </GroveList>
+            </GroveStack>}
             {(data?.unowned.length ?? 0) > 0 && (
                 <>
                     <GroveText as="p" display="block" type="supporting" color="secondary">Grove가 만들지 않은 worktree(표시만 하고 변경하지 않음)</GroveText>
