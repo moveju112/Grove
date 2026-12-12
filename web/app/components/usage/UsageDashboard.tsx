@@ -1,4 +1,5 @@
 import { Fragment, useState, type ReactNode } from "react";
+import { Skeleton } from "../../design/Skeleton";
 import { Stack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -59,6 +60,32 @@ const GROUPS: { value: Group; label: string }[] = [
     { value: "models", label: "모델별" }, { value: "projects", label: "프로젝트별" }, { value: "agents", label: "에이전트별" },
     { value: "workflows", label: "워크플로우별" }, { value: "sessions", label: "대화별" }, { value: "efforts", label: "Effort·Fast별" },
 ];
+
+/** 한도 카드 위 통계도 실제 요약 표와 같은 열·행 간격으로 자리를 잡는다. */
+export function UsageDashboardPlaceholder() {
+    const rows = ["first", "second"];
+    const value = <Skeleton height="1rem" radius={1} />;
+    return <Stack role="status" aria-label="사용량 불러오는 중" xstyle={styles.flow}>
+        <Skeleton width="55%" height="1.2rem" />
+        <Stack xstyle={styles.card} aria-hidden="true">
+            <Stack xstyle={styles.desktop}>
+                <UsageTable columns={summaryColumns} label="제공자별 사용량 요약"
+                    rows={rows.map((key) => ({ key, cells: summaryColumns.map(() => value) }))} />
+            </Stack>
+            <Stack xstyle={[styles.mobile, styles.flow]}>
+                {rows.map((key) => <Stack key={key} gap={2}>
+                    <Skeleton width="32%" height="1.5rem" />
+                    <UsageTable columns={[{ label: "지표", width: 148, left: true }, { label: "값", width: 120 }]} label="사용량 요약"
+                        rows={summaryColumns.slice(1).map(({ label }) => ({ key: label, cells: [label, value] }))} />
+                </Stack>)}
+            </Stack>
+        </Stack>
+        <Stack gap={0.5}>
+            <Skeleton width="70%" height="1.1rem" />
+            <Skeleton width="40%" height="1.1rem" />
+        </Stack>
+    </Stack>;
+}
 
 export function UsageDashboard({ report, quotas }: { report: Report; quotas?: ReactNode }) {
     const [group, setGroup] = useState<Group>("models");

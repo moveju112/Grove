@@ -1,3 +1,4 @@
+import { SidebarLoading } from "./sidebar/SidebarLoading";
 import { HintText } from "../design/HintText";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { LayoutPanel, LayoutHeader } from "@astryxdesign/core/Layout";
@@ -681,6 +682,7 @@ export function Workspace() {
                                 <ServerActionButton type="button" appearance="link" onClick={() => void saveFolderMove(pendingFolderMove.path, pendingFolderMove.body)}>같은 요청 결과 확인</ServerActionButton>
                             </>}</GroveText>}
                             <VisuallyHidden role="status">{touchOrder ? `${shown.find((p) => p.id === touchOrder.id)?.name ?? ""} 이동 중` : ""}</VisuallyHidden>
+                            {!projects.data && projects.loading && <SidebarLoading label="프로젝트 불러오는 중" />}
                             <ProjectFolderTree projects={shown} folders={folders.data ?? []} dropFolderId={dropFolderId} renderProject={renderProject} />
                         </Stack>
                     </Stack>

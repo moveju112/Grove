@@ -1,3 +1,4 @@
+import { Skeleton } from "../design/Skeleton";
 import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
 import { Stack as GroveStack } from "@astryxdesign/core/Stack";
 import { Heading as GroveHeading } from "@astryxdesign/core/Heading";
@@ -8,7 +9,7 @@ import { ApiError, api } from "../api/client";
 import { type QueueInfo, queueText } from "../state/queue";
 import { useQuery } from "../state/store";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
-import { UsageDashboard } from "./usage/UsageDashboard";
+import { UsageDashboard, UsageDashboardPlaceholder } from "./usage/UsageDashboard";
 import { usageRange, number, type Period } from "./usage/dashboardModel";
 import { dashboardStyles } from "./usage/dashboard.stylex";
 import { SidebarUsage, useAccountUsage } from "./sidebar/SidebarUsage";
@@ -32,7 +33,13 @@ function CapacitySection() {
     const q = useQuery<Capacity>("usage-capacity", () => api.get("/usage/capacity"));
     const [err, setErr] = useState<string | null>(null);
     const c = q.data;
-    if (!c) return null;
+    if (!c) return q.error != null
+        ? <GroveText role="alert" color="error">실행 용량을 불러오지 못했어요.</GroveText>
+        : <GroveStack gap={2} role="status" aria-label="실행 용량 불러오는 중">
+            <Skeleton width="25%" height="1.4rem" />
+            <Skeleton width="90%" height="1rem" />
+            <Skeleton width="55%" height="1rem" />
+        </GroveStack>;
     const cancel = async (id: string) => {
         setErr(null);
         try {
@@ -137,7 +144,7 @@ export function UsagePanel({ onClose, onAuthenticate }: { onClose: () => void; o
                 {!valid && <GroveText type="supporting" color="secondary">시작일과 종료일을 선택해 주세요. 최대 400일까지 볼 수 있어요.</GroveText>}
                 {report && <GroveText xstyle={dashboardStyles.small} color="secondary">{absoluteTime(report.from, prefs)} ~ {absoluteTime(report.to, prefs)} · 2분마다 자동 갱신</GroveText>}
             </GroveStack>
-            {valid && !report && !q.error && <GroveText role="status" color="secondary">사용량 불러오는 중…</GroveText>}
+            {valid && !report && !q.error && <UsageDashboardPlaceholder />}
             {q.error != null && <GroveText role="alert" color="error">사용량을 불러오지 못했어요.{report ? " 마지막 조회값을 표시해요." : ""}</GroveText>}
             {!report && quotas}
             {report && <GroveStack xstyle={dashboardStyles.flow} aria-busy={q.loading}>

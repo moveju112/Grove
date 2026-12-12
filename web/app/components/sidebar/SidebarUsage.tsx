@@ -1,3 +1,4 @@
+import { Skeleton } from "../../design/Skeleton";
 import { Grid } from "@astryxdesign/core/Grid";
 import { Link } from "@astryxdesign/core/Link";
 import { Stack } from "@astryxdesign/core/Stack";
@@ -52,6 +53,24 @@ function usedText(used: number): string {
         : `${used.toLocaleString(undefined, { maximumFractionDigits: 1 })}%`;
 }
 
+function UsageSummaryPlaceholder() {
+    return <Stack as="section" gap={0.5} paddingInline={2} xstyle={usageStyles.summary}
+        aria-label="사용 한도" aria-busy="true" data-testid="sidebar-usage">
+        <VisuallyHidden role="status">사용량 불러오는 중</VisuallyHidden>
+        {accounts.map(({ protocol }, index) => <Grid key={protocol} columns={2} gap={2} aria-hidden="true"
+            xstyle={[usageStyles.limits, index > 0 && usageStyles.divided]}>
+            {periods.map((period) => <Stack key={period} gap={0.5}>
+                <Stack direction="horizontal" justify="between" align="center" height={13}>
+                    <Skeleton width="42%" height={9} radius={1} />
+                    <Skeleton width="24%" height={9} radius={1} />
+                </Stack>
+                <Skeleton height={6} radius="rounded" />
+                <Stack height={13} justify="center"><Skeleton width="60%" height={8} radius={1} /></Stack>
+            </Stack>)}
+        </Grid>)}
+    </Stack>;
+}
+
 /** 연결된 Claude·Codex의 공용 5시간·주간 사용률을 계정마다 한 줄로 표시하고, 모델 전용 주간 한도는 주간 막대 아래 얇은 막대로만 덧붙인다. */
 export function UsageSummary({ report, failed = false, now = Date.now(), onAuthenticate, onOpen }: {
     report: AccountUsageReport; failed?: boolean; now?: number; onAuthenticate?: (protocol: string) => void; onOpen?: () => void;
@@ -64,7 +83,7 @@ export function UsageSummary({ report, failed = false, now = Date.now(), onAuthe
             limit.label === period && limit.remaining_percent !== null))) ? [{ ...account, name }] : [];
     });
     if (connected.length === 0) return null;
-    return <Stack as="section" gap={1} paddingInline={2}
+    return <Stack as="section" gap={0.5} paddingInline={2}
         aria-label="사용 한도" data-testid="sidebar-usage" xstyle={[usageStyles.summary, onOpen && usageStyles.opens]}
         // 요약을 누르면 서버 전체 사용량 창을 연다. 키보드는 상단 사용량 버튼을 쓰고, 안쪽 버튼은 자기 동작만 한다.
         onClick={onOpen && ((event) => { if (!(event.target as Element).closest("button, a")) onOpen(); })}>
@@ -227,12 +246,12 @@ export function SidebarUsage({ onAuthenticate, onOpen, showEmpty = false, presen
         const timer = setInterval(refresh, refreshInterval);
         return () => clearInterval(timer);
     }, [active]);
-    const failed = usage.error !== null && !isTransportError(usage.error);
+    const failed = usage.error != null && !isTransportError(usage.error);
     if (usage.data && presentation === "cards") return <UsageQuotaCards report={usage.data} failed={failed} now={now} onAuthenticate={onAuthenticate} />;
     if (usage.data) return showEmpty && !usage.data.accounts.some((account) => accounts.some(({ protocol }) => account.protocol === protocol))
         ? <GroveText type="supporting" color="secondary">연결된 CLI 계정이 없어요.</GroveText>
         : <UsageSummary report={usage.data} failed={failed} now={now} onAuthenticate={onAuthenticate} onOpen={onOpen} />;
-    if (!failed) return presentation === "cards" ? <UsageQuotaPlaceholder /> : null;
+    if (!failed) return presentation === "cards" ? <UsageQuotaPlaceholder /> : <UsageSummaryPlaceholder />;
     return <Stack as="section" padding={2} aria-label="사용 한도" data-testid="sidebar-usage">
         <GroveText type="supporting" color="warning">사용량 조회 실패</GroveText>
     </Stack>;

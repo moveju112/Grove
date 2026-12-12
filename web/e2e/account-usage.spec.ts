@@ -18,6 +18,43 @@ test.afterEach(async () => {
     if (process.env.GROVE_E2E_FAKE_CLI === "1") await writeFile(join(state().cliDir!, "claude-auth"), "in");
 });
 
+for (const width of [390, 1280]) test(`${width}px 첫 조회 중에도 최근 목록과 사용 한도의 위치를 유지한다`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 844 });
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    await page.route("**/api/v1/usage/accounts", async (route) => {
+        await pending;
+        await route.fulfill({ json: report });
+    });
+    await page.route("**/api/v1/projects?sort=*", async (route) => {
+        await pending;
+        await route.fulfill({ json: [] });
+    });
+    await page.route("**/api/v1/recent?*", async (route) => {
+        await pending;
+        await route.fulfill({ json: { items: [], total: 0, next_offset: null } });
+    });
+    await login(page);
+    if (width < 760) {
+        await page.getByRole("button", { name: "사이드바", exact: true }).click();
+        await expect(page.getByTestId("mobile-drawer-left")).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
+    }
+    const side = page.getByRole("complementary", { name: "탐색" });
+    const summary = side.getByTestId("sidebar-usage");
+    const recent = side.getByTestId("recent-scroll");
+    await expect(summary).toHaveAttribute("aria-busy", "true");
+    await expect(summary.getByRole("progressbar")).toHaveCount(0);
+    await expect(side.getByRole("status", { name: "프로젝트 불러오는 중" })).toBeVisible();
+    await expect(recent.getByRole("status", { name: "최근 목록 불러오는 중" })).toBeVisible();
+    await page.screenshot({ path: info.outputPath("sidebar-pending.png") });
+    const before = await recent.boundingBox();
+    release();
+    await expect(summary.getByRole("progressbar")).toHaveCount(2);
+    await expect(recent.getByText("최근 항목 없음")).toBeVisible();
+    await expect(side.getByRole("status", { name: "프로젝트 불러오는 중" })).toHaveCount(0);
+    expect(await recent.boundingBox()).toEqual(before);
+});
+
 for (const width of [390, 1280]) for (const theme of ["light", "dark"] as const) {
     test.describe(`${width}px ${theme} 잔여 사용량`, () => {
         test.use({ viewport: { width, height: 844 }, isMobile: width < 760, hasTouch: width < 760 });

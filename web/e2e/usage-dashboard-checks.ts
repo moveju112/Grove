@@ -31,8 +31,11 @@ export const report: UsageDashboard = {
 
 export async function checkDashboard(page: Page, info: TestInfo) {
     const queries: URL[] = [];
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
     await page.route("**/api/v1/usage/dashboard?*", async (route) => {
         queries.push(new URL(route.request().url()));
+        await pending;
         await route.fulfill({ json: report });
     });
     await page.route("**/api/v1/usage/accounts", (route) => route.fulfill({ json: { accounts: [
@@ -41,6 +44,11 @@ export async function checkDashboard(page: Page, info: TestInfo) {
     ] } }));
     await login(page);
     const panel = await openUsage(page);
+    const loading = panel.getByRole("status", { name: "사용량 불러오는 중" });
+    await expect(loading).toBeVisible();
+    await page.screenshot({ path: info.outputPath("usage-pending.png") });
+    release();
+    await expect(loading).toHaveCount(0);
     await expect(panel.getByRole("heading", { name: "사용량", exact: true })).toBeFocused();
     await expect(panel.locator('[data-testid="usage-token-codex_cli"]:visible')).toHaveAttribute("aria-label", "1,000 토큰");
     await expect(panel.locator('[data-testid="usage-speed-codex_cli"]:visible')).toHaveText("20.0 tok/s");

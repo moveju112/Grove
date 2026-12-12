@@ -1,3 +1,4 @@
+import { SidebarLoading } from "./SidebarLoading";
 import { HintText } from "../../design/HintText";
 import { Icon } from "../icons";
 import { List, ListItem } from "@astryxdesign/core/List";
@@ -137,7 +138,7 @@ function ProjectWorkspaceTree({ project, children, open, narrow }: {
             {!project.available && <GroveText type="supporting" color="warning">프로젝트 경로 없음</GroveText>}
         </GroveStack>}
         {Boolean(page.error) && <GroveText as="p" display="block" type="supporting" color="error" role="alert">대화 목록을 불러오지 못했습니다. 목록 새로고침으로 다시 시도하세요.</GroveText>}
-        {!data && page.loading && <GroveText as="p" display="block" type="supporting" color="secondary" role="status">대화 불러오는 중…</GroveText>}
+        {expanded && !data && page.loading && <SidebarLoading label="대화 불러오는 중" />}
         <GroveStack gap={0} paddingInlineStart={3} id={listId} hidden={!expanded}>
             {/* 프로젝트 모드: 프로젝트 → 워크스페이스 → 대화. */}
             {groups.map((g) => (

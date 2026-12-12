@@ -5,7 +5,10 @@ export const usageStyles = stylex.create({
         flexShrink: 0,
         fontSize: 10.5,
         lineHeight: "13px",
-        paddingBlock: 5,
+        // 두 계정의 라벨·막대·초기화 시각을 첫 조회부터 같은 높이에 둔다.
+        minHeight: 88,
+        justifyContent: "space-evenly",
+        paddingBlock: 3,
         borderTopWidth: 1,
         borderTopStyle: "solid",
         borderTopColor: "var(--line)",
@@ -13,7 +16,7 @@ export const usageStyles = stylex.create({
     opens: { cursor: "pointer", backgroundColor: { default: null, ":hover": "var(--hover)" } },
     // 계정 사이의 옅은 구분선.
     divided: {
-        paddingTop: 4,
+        paddingTop: 2,
         borderTopWidth: 1,
         borderTopStyle: "solid",
         borderTopColor: "color-mix(in srgb, var(--line) 55%, transparent)",

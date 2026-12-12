@@ -1,3 +1,4 @@
+import { SidebarLoading } from "./sidebar/SidebarLoading";
 import { StatusBadge } from "../design/StatusBadge";
 import { Card } from "@astryxdesign/core/Card";
 import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
@@ -158,6 +159,7 @@ export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS,
             {Boolean(recent.error) && <GroveText as="p" display="block" type="inherit" color="error" role="alert">
                 {recent.error instanceof ApiError ? recent.error.message : "최근 목록을 불러오지 못했습니다."}
             </GroveText>}
+            {!recent.data && recent.loading && <SidebarLoading label="최근 목록 불러오는 중" compact />}
             <GroveList density="compact" edge="flush" xstyle={presentation === "sidebar" && workspaceStyles.recentList} data-testid="recent-list" aria-busy={recent.loading}>
                 {groupBySplit(items ?? [], splitGroups).map(({ item, linked: members }) => members.length === 0 ? row(item) : (
                     <GroveListItem key={item.id} xstyle={presentation === "sidebar" && workspaceStyles.recentRow} data-testid="recent-split-group" aria-label="분할로 함께 연 대화" label={
