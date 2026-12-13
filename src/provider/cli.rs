@@ -17,8 +17,10 @@ use std::process::Stdio;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
 const MAX_LINE_BYTES: usize = 2 * 1024 * 1024;
-// Claude Code JSONL 도구 이벤트에는 파일 본문 전체가 포함될 수 있다.
+// Claude Code JSONL 도구 이벤트에는 파일 본문 전체가 포함될 수 있다. 넘는 줄은 그 이벤트만 건너뛴다.
 const MAX_CLAUDE_LINE_BYTES: usize = 32 * 1024 * 1024;
+// 건너뛴 줄이 턴 결과인지 판별할 때만 쓰는 앞부분.
+const SKIPPED_HEAD_BYTES: usize = 4096;
 const MAX_ACTIVITY: usize = 512;
 pub(crate) const DEFAULT_CLAUDE_ACTIVITY_LIMIT: u64 = 10_000;
 
@@ -790,6 +792,57 @@ async fn read_line_limited<R: tokio::io::AsyncRead + Unpin>(reader: &mut BufRead
     read_line_into(reader, &mut Vec::new(), max).await
 }
 
+/// 한도를 넘는 줄을 건너뛰는 읽기의 상태. timeout·select가 읽기를 취소해도 버리던 줄을 이어서 버린다.
+#[derive(Default)]
+pub(super) struct LineBuffer {
+    bytes: Vec<u8>,
+    skipped: Option<usize>,
+}
+
+impl LineBuffer {
+    pub(super) fn is_empty(&self) -> bool { self.bytes.is_empty() && self.skipped.is_none() }
+}
+
+pub(super) enum Line {
+    Complete(Vec<u8>),
+    /// 한도를 넘어 메모리에 담지 않고 버린 줄.
+    Skipped,
+}
+
+/// 파일 본문 전체를 담은 도구 이벤트 하나 때문에 턴 전체가 실패하지 않게, 한도를 넘는 줄은 그 줄만 버린다.
+/// 턴 결과 줄을 버리면 턴이 끝나지 않으므로 그때는 실패로 끝낸다.
+async fn read_line_skipping<R: tokio::io::AsyncRead + Unpin>(reader: &mut BufReader<R>, buf: &mut LineBuffer, max: usize) -> Result<Option<Line>, ProviderError> {
+    loop {
+        let bytes = reader.fill_buf().await.map_err(|e| ProviderError::new("cli_failed", e.to_string()))?;
+        let eof = bytes.is_empty();
+        let len = bytes.iter().position(|b| *b == b'\n').map_or(bytes.len(), |i| i + 1);
+        let complete = eof || bytes[len - 1] == b'\n';
+        if buf.skipped.is_none() && buf.bytes.len() + len > max {
+            buf.skipped = Some(buf.bytes.len());
+            buf.bytes.truncate(SKIPPED_HEAD_BYTES);
+        }
+        match &mut buf.skipped {
+            Some(skipped) => {
+                *skipped += len;
+                let room = SKIPPED_HEAD_BYTES.saturating_sub(buf.bytes.len());
+                buf.bytes.extend_from_slice(&bytes[..len.min(room)]);
+            }
+            None => buf.bytes.extend_from_slice(&bytes[..len]),
+        }
+        reader.consume(len);
+        if !complete { continue; }
+        let Some(skipped) = buf.skipped.take() else {
+            return Ok((!buf.bytes.is_empty()).then(|| Line::Complete(std::mem::take(&mut buf.bytes))));
+        };
+        let head = std::mem::take(&mut buf.bytes);
+        if head.windows(15).any(|w| w == br#""type":"result""#) {
+            return Err(ProviderError::new("output_too_large", "에이전트 결과 줄이 너무 큽니다"));
+        }
+        tracing::warn!(bytes = skipped, "에이전트 출력 줄이 한도를 넘어 해당 이벤트만 건너뜁니다");
+        return Ok(Some(Line::Skipped));
+    }
+}
+
 // timeout이 읽기를 취소해도 미완성 줄을 남긴다. 중간에 끊긴 결과를 유실로 오인하지 않는다.
 async fn read_line_into<R: tokio::io::AsyncRead + Unpin>(reader: &mut BufReader<R>, line: &mut Vec<u8>, max: usize) -> Result<Option<Vec<u8>>, ProviderError> {
     loop {
@@ -1139,7 +1192,7 @@ async fn stream_with(profile: &Profile, req: &ModelRequest, on_delta: OnDelta<'_
     let mut stream = CliStream::new(req);
     let mut structured_output = None;
     let mut lines = BufReader::new(stdout);
-    let mut pending_line = Vec::new();
+    let mut pending_line = LineBuffer::default();
     let max_line_bytes = if profile.protocol == "claude_code" {
         MAX_CLAUDE_LINE_BYTES
     } else {
@@ -1149,7 +1202,7 @@ async fn stream_with(profile: &Profile, req: &ModelRequest, on_delta: OnDelta<'_
     // 출력이 계속 오는 긴 작업은 끊지 않는다(HTTP provider의 read timeout과 같은 기준).
     let idle = profile.timeout;
     let recovered = loop {
-        let next = match tokio::time::timeout(idle, read_line_into(&mut lines, &mut pending_line, max_line_bytes)).await {
+        let next = match tokio::time::timeout(idle, read_line_skipping(&mut lines, &mut pending_line, max_line_bytes)).await {
             Err(_) if req.cli.as_ref().is_some_and(CliContext::waiting_for_grove_tool) => continue,
             Err(_) => {
                 // Claude Code는 모델의 완료 메시지를 보낸 뒤 CLI result 없이 멈출 수 있다.
@@ -1177,7 +1230,16 @@ async fn stream_with(profile: &Profile, req: &ModelRequest, on_delta: OnDelta<'_
             }
             Ok(r) => r?,
         };
-        let Some(line) = next else { break false };
+        let line = match next {
+            None => break false,
+            Some(Line::Complete(line)) => line,
+            Some(Line::Skipped) if profile.protocol != "claude_code" =>
+                return Err(ProviderError::new("output_too_large", "에이전트 출력 줄이 너무 큽니다")),
+            Some(Line::Skipped) => {
+                stream.claude_completion.invalidate();
+                continue;
+            }
+        };
         let Ok(e) = serde_json::from_slice::<Value>(&line) else {
             stream.claude_completion.invalidate();
             continue;
@@ -1866,6 +1928,29 @@ EVENTS"#);
         request.messages = vec![ChatMsg::User { text: "x".repeat(256 * 1024), images: vec![] }];
         let output = stream_with(&prof("codex_cli"), &request, &mut |_| {}, Some(&fake_cli(dir.path(), script))).await.unwrap();
         assert_eq!(output.finish_reason, "stop");
+    }
+
+    #[tokio::test]
+    async fn oversized_line_is_skipped_across_cancelled_reads() {
+        let (mut tx, rx) = tokio::io::duplex(64);
+        let mut reader = BufReader::new(rx);
+        let mut buf = LineBuffer::default();
+        tx.write_all(&[b'x'; 40]).await.unwrap();
+        let cancelled = tokio::time::timeout(std::time::Duration::from_millis(50), read_line_skipping(&mut reader, &mut buf, 16)).await;
+        assert!(cancelled.is_err() && !buf.is_empty());
+        tx.write_all(b"xxxx\n{\"ok\":1}\n").await.unwrap();
+        assert!(matches!(read_line_skipping(&mut reader, &mut buf, 16).await.unwrap(), Some(Line::Skipped)));
+        let Some(Line::Complete(line)) = read_line_skipping(&mut reader, &mut buf, 16).await.unwrap() else { panic!("다음 줄") };
+        assert_eq!(line, b"{\"ok\":1}\n");
+        assert!(buf.is_empty());
+    }
+
+    #[tokio::test]
+    async fn oversized_result_line_still_fails() {
+        let bytes = format!("{{\"type\":\"result\",\"result\":\"{}\"}}\n", "x".repeat(64));
+        let mut reader = BufReader::new(bytes.as_bytes());
+        let error = read_line_skipping(&mut reader, &mut LineBuffer::default(), 16).await.err().unwrap();
+        assert_eq!(error.code, "output_too_large");
     }
 
     #[tokio::test]

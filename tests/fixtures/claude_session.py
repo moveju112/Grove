@@ -53,6 +53,15 @@ for line in sys.stdin:
         emit(type="user", message={"content": [
             {"type": "tool_result", "tool_use_id": "large-write", "content": "OK"},
         ]})
+    if text == "oversized-write":
+        # 줄 한도(32 MiB)를 넘는 도구 이벤트는 그 이벤트만 건너뛰고 턴은 이어진다.
+        emit(type="assistant", message={"content": [
+            {"type": "tool_use", "id": "oversized-write", "name": "Write",
+             "input": {"file_path": "example.txt", "content": "x" * (40 * 1024 * 1024)}},
+        ]})
+        emit(type="user", message={"content": [
+            {"type": "tool_result", "tool_use_id": "oversized-write", "content": "OK"},
+        ]})
     if text.endswith("hold"):
         emit(type="assistant", message={"content": [{"type": "text", "text": "started"}]})
         import time

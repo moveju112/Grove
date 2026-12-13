@@ -91,6 +91,17 @@ async fn large_write_event_does_not_interrupt_the_turn() {
 }
 
 #[tokio::test]
+async fn oversized_tool_event_is_skipped_without_failing_the_turn() {
+    let root = tempfile::tempdir().unwrap();
+    let cli = fixture(root.path());
+    let req = request(root.path(), None, "oversized-write");
+    let out = run(&handle(), &profile(Duration::from_secs(10)), &req, &mut |_| {}, Some(&cli))
+        .await.unwrap();
+    assert_eq!(out.text, "oversized-write");
+    assert!(out.activity.is_empty());
+}
+
+#[tokio::test]
 async fn missing_api_time_keeps_tokens_but_does_not_invent_speed() {
     let root = tempfile::tempdir().unwrap();
     let cli = fixture(root.path());

@@ -1,5 +1,5 @@
 //! Claude Code의 SDK JSONL 연결을 같은 대화의 호환되는 턴에서 재사용한다.
-use super::{CliStream, MAX_CLAUDE_LINE_BYTES, ModelOutput, ModelRequest, OnDelta, Profile, ProviderError, args_for_run, claude, prompt, read_line_into};
+use super::{CliStream, MAX_CLAUDE_LINE_BYTES, ModelOutput, ModelRequest, OnDelta, Profile, ProviderError, args_for_run, claude, prompt, Line, LineBuffer, read_line_skipping};
 use serde_json::{Value, json};
 use std::{collections::HashMap, path::{Path, PathBuf}, process::Stdio, sync::{Arc, Mutex}, time::{Duration, Instant}};
 use tokio::{io::{AsyncWriteExt, BufReader}, process::{Child, ChildStdin}};
@@ -96,7 +96,7 @@ struct Process {
     owned: crate::procs::Owned,
     stdin: ChildStdin,
     lines: BufReader<Box<dyn tokio::io::AsyncRead + Unpin + Send>>,
-    pending: Vec<u8>,
+    pending: LineBuffer,
     native_id: String,
     export: Option<super::rate_events::Export>,
     api_ms_total: Option<u64>,
@@ -130,8 +130,8 @@ impl Process {
         tokio::time::timeout(idle, async {
             self.stdin.write_all(line.as_bytes()).await.map_err(|_| disconnected())?;
             loop {
-                let line = read_line_into(&mut self.lines, &mut self.pending, MAX_CLAUDE_LINE_BYTES)
-                    .await?.ok_or_else(disconnected)?;
+                let Line::Complete(line) = read_line_skipping(&mut self.lines, &mut self.pending, MAX_CLAUDE_LINE_BYTES)
+                    .await?.ok_or_else(disconnected)? else { continue };
                 let Ok(event) = serde_json::from_slice::<Value>(&line) else { continue };
                 if event["type"] == "control_response" && event["response"]["request_id"] == id {
                     let response = &event["response"];
@@ -172,7 +172,7 @@ async fn start(key: &Key, mut argv: Vec<String>, native_id: String, data_dir: Op
     let owned = crate::procs::adopt(&mut child, &tag).map_err(|e| ProviderError::new("cli_failed", e))?;
     let export = super::rate_events::Export::new(data_dir).await;
     Ok(Process { stdin: child.stdin.take().expect("stdin"), lines: BufReader::new(super::rate_events::observe_stdout(child.stdout.take().expect("stdout"), export.clone())),
-        child, owned, export, pending: Vec::new(), native_id, api_ms_total: Some(0), _scratch: scratch })
+        child, owned, export, pending: LineBuffer::default(), native_id, api_ms_total: Some(0), _scratch: scratch })
 }
 
 pub(super) async fn run(
@@ -233,7 +233,7 @@ pub(super) async fn run(
         loop {
             let line = tokio::select! {
                 biased;
-                line = tokio::time::timeout(idle, read_line_into(lines, buffer, MAX_CLAUDE_LINE_BYTES)) => line,
+                line = tokio::time::timeout(idle, read_line_skipping(lines, buffer, MAX_CLAUDE_LINE_BYTES)) => line,
                 id = &mut next => {
                     let link = live.as_ref().expect("합치기 연결");
                     if let Some(delivery) = link.claim(&id?).await.map_err(|e| ProviderError::new(e.code, e.message))? {
@@ -267,7 +267,13 @@ pub(super) async fn run(
                     }
                     return Err(timeout());
                 }
-                Ok(next) => next?.ok_or_else(disconnected)?,
+                Ok(next) => match next?.ok_or_else(disconnected)? {
+                    Line::Complete(line) => line,
+                    Line::Skipped => {
+                        stream.claude_completion.invalidate();
+                        continue;
+                    }
+                },
             };
             let Ok(event) = serde_json::from_slice::<Value>(&next_line) else {
                 stream.claude_completion.invalidate();
