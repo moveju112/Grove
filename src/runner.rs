@@ -540,6 +540,15 @@ fn output_style_prompt(style: Option<&str>) -> Option<String> {
         include_str!("../assets/output-styles/common.md").trim(), depth.trim()))
 }
 
+/// 사용자가 지켜보는 도구 턴은 첫 도구 전에 진행 상황을 알린다. Claude Code는 기본 지시가 없으면 대부분 말없이 실행한다.
+fn wants_progress_updates(protocol: &str, tools_enabled: bool, managed_cli: bool) -> bool {
+    match protocol {
+        provider::codex_oauth::PROTOCOL => tools_enabled,
+        "claude_code" => !managed_cli,
+        _ => false,
+    }
+}
+
 pub fn system_prompt(def: &Value, project_root: &str, tools_enabled: bool) -> String {
     let mut parts = vec![];
     if let Some(b) = def["workflow"]["body"].as_str() {
@@ -657,7 +666,7 @@ fn load_step(c: &Connection, turn_id: &str, epoch: &str, data: &std::path::Path)
         .and_then(|m| Some(crate::util::parse_time(&t.created_at)? + time::Duration::minutes(m)));
     let mut system = system_prompt(&def, &root.to_string_lossy(), tools_enabled);
     crate::project_guidance::append(&mut system, &rp.protocol, &root);
-    if rp.protocol == provider::codex_oauth::PROTOCOL && t.tools_enabled {
+    if wants_progress_updates(&rp.protocol, t.tools_enabled, managed_cli) {
         system.push_str("\n# User-facing progress\n\
             For multi-stage work, give a brief user-facing progress update before the first tool call and when the work changes phase. \
             Write it in the language of the user's latest request (Korean for a Korean request). \
@@ -2407,6 +2416,15 @@ mod tests {
         assert!(turn_transition_allowed("awaiting_approval", "running"), "승인 뒤 재개");
         assert!(!turn_transition_allowed("queued", "completed"), "모델 호출 없이 완료하지 않는다");
         assert!(!turn_transition_allowed("awaiting_approval", "interrupted"), "승인 대기는 재시작에도 유지");
+    }
+
+    #[test]
+    fn interactive_claude_and_codex_turns_ask_for_progress_updates() {
+        assert!(wants_progress_updates("claude_code", false, false), "Claude 대화 턴");
+        assert!(!wants_progress_updates("claude_code", false, true), "관리 실행은 지켜보는 사람이 없다");
+        assert!(wants_progress_updates("codex_oauth", true, false));
+        assert!(!wants_progress_updates("codex_oauth", false, false), "도구 없는 Codex 턴");
+        assert!(!wants_progress_updates("anthropic", true, false));
     }
 
     #[test]
