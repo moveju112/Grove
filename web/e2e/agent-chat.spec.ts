@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { apiCall, closeModelSettings, composerSetting, issueTestPairing, login, openDetails, removeProfiles, sessionView, startProjectConversation, state } from "./helpers";
+import { apiCall, closeModelSettings, composerSetting, finishSetup, issueTestPairing, login, openDetails, removeProfiles, sessionView, startProjectConversation, state } from "./helpers";
 
 test.skip(process.env.GROVE_E2E_FAKE_CLI !== "1", "전용 CLI fixture로 실행: GROVE_E2E_FAKE_CLI=1");
 
@@ -132,7 +132,8 @@ for (const width of [390, 1280]) {
             await page.keyboard.press("Escape");
             await view.getByLabel("메시지 입력").fill("fixture-chat:after-cancel");
             await view.getByRole("button", { name: "보내기", exact: true }).click();
-            await expect(view.getByTestId("msg-assistant").last()).toContainText("에이전트 답변 4");
+            // 취소된 Codex 턴은 이어 쓰지 않고 Grove 이력으로 새 스레드를 시작한다.
+            await expect(view.getByTestId("msg-assistant").last()).toContainText("에이전트 답변 1");
         } finally {
             await cleanup(project.id, profileId);
         }
@@ -164,7 +165,8 @@ test("등록한 모바일 기기는 암호화 연결로 에이전트와 대화�
         const pairs = await apiCall<{ id: string; requests: { id: string; verification_code: string }[] }[]>("GET", "/pairings");
         const request = pairs.find((pair) => pair.id === pairing.id)!.requests.find((request) => request.verification_code === verification)!;
         await apiCall("POST", `/pairings/${pairing.id}/requests/${request.id}`, {});
-        await expect(page.getByTestId("conn")).toHaveText("연결됨");
+        await finishSetup(page);
+        await expect(page.getByTestId("conn")).toHaveText("연결됨", { timeout: 15_000 });
         const toggle = page.getByRole("button", { name: "사이드바", exact: true });
         if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
         await page.getByTestId("project-row").getByRole("button", { name: project.name, exact: true }).click();
@@ -172,8 +174,9 @@ test("등록한 모바일 기기는 암호화 연결로 에이전트와 대화�
         await startProjectConversation(page.getByTestId("project-view").filter({ visible: true }));
         await page.getByLabel("메시지 입력").fill("encrypted-agent-chat-first");
         await page.getByRole("button", { name: "보내기", exact: true }).click();
-        const owned = await apiCall<{ items: { id: string }[] }>("GET", `/projects/${project.id}/sessions`);
-        expect(owned.items).toHaveLength(1);
+        const sessions = () => apiCall<{ items: { id: string }[] }>("GET", `/projects/${project.id}/sessions`);
+        await expect.poll(async () => (await sessions()).items.length).toBe(1);
+        const owned = await sessions();
         await expect.poll(async () => (await apiCall<{ status: string }[]>("GET", `/sessions/${owned.items[0]!.id}/turns`)).map((turn) => turn.status))
             .toEqual(["completed"]);
         await expect(page.getByTestId("msg-assistant").last()).toContainText("에이전트 답변 1");

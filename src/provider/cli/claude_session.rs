@@ -291,6 +291,11 @@ pub(super) async fn run(
                 on_delta(&stream.output);
                 continue;
             }
+            // 이어 쓰는 프로세스의 턴은 init 없이 응답부터 올 수 있다. 응답 이벤트에도 세션을 표시해
+            // runner가 중단된 턴의 CLI 세션을 다음 요청에서 이어 쓰게 한다.
+            if matches!(event["type"].as_str(), Some("assistant" | "stream_event" | "result")) {
+                stream.output.native_session.get_or_insert_with(|| native_id.clone());
+            }
             stream.apply("claude_code", &event)?;
             if event["type"] == "result" {
                 // CLI의 duration_api_ms는 열린 프로세스의 누적값이다. 이전 result 이후의 시간만 이 출력에 붙인다.

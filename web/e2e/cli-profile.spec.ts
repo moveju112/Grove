@@ -28,7 +28,7 @@ test("설정에서 Claude Code CLI 프로필을 저가형 기본 모델로 만�
         await expect(page.getByLabel("모델", { exact: true })).toHaveValue("default");
         await page.getByLabel("프로필 이름").fill(`${name}-codex`);
         await page.getByRole("form", { name: "모델 프로필 추가", exact: true }).getByRole("button", { name: "추가", exact: true }).click();
-        await expect(page.getByText(`${name}-codex`, { exact: true })).toBeVisible();
+        await expect(page.getByTestId("model-profile").filter({ hasText: `${name}-codex` })).toContainText("서버 CLI");
         const profiles = await apiCall<typeof list>("GET", "/model-profiles");
         expect(profiles.find((x) => x.name === `${name}-codex`)).toMatchObject({ protocol: "codex_cli", base_url: "", model: "default" });
     } finally {

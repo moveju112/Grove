@@ -34,6 +34,11 @@ describe("inheritTurnModel", () => {
         expect(inheritTurnModel(local, { ...turn, effort: "persistent" })).toMatchObject({ effort: "persistent" });
         expect(inheritTurnModel(local, { ...turn, effort: "bad value" })).toMatchObject({ effort: "medium" });
     });
+    it("Fast 미지원 모델에서 꺼진 채 보낸 턴은 저장된 Fast 선택을 지우지 않는다", () => {
+        const fast = { ...local, serviceTier: "priority" };
+        expect(inheritTurnModel(fast, { ...turn, service_tier: "default" }, "default")).toMatchObject({ serviceTier: "priority" });
+        expect(inheritTurnModel(fast, { ...turn, service_tier: "default" }, "priority")).toMatchObject({ serviceTier: "default" });
+    });
 });
 
 describe("resolveOptions", () => {

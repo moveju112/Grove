@@ -127,8 +127,12 @@ async fn cancellation_and_timeout_discard_the_process_without_replaying_the_turn
     let hold = request(root.path(), first.native_session.clone(), "hold");
     let (tx, mut rx) = tokio::sync::oneshot::channel();
     let mut tx = Some(tx);
+    let mut seen = None;
     let mut delta = |output: &ModelOutput| {
-        if output.text == "started" && let Some(tx) = tx.take() { tx.send(()).unwrap(); }
+        if output.text == "started" && let Some(tx) = tx.take() {
+            seen = output.native_session.clone();
+            tx.send(()).unwrap();
+        }
     };
     {
         let mut pending = std::pin::pin!(run(&handle, &profile, &hold, &mut delta, Some(&cli)));
@@ -138,6 +142,8 @@ async fn cancellation_and_timeout_discard_the_process_without_replaying_the_turn
         }
     }
     assert!(handle.sessions.0.lock().unwrap().idle.is_empty());
+    // 응답이 시작된 뒤 끊긴 턴의 세션은 runner가 다음 요청에서 이어 쓸 수 있도록 중간 출력에 드러난다.
+    assert_eq!(seen, first.native_session);
     let err = run(&handle, &profile, &hold, &mut |_| {}, Some(&cli)).await.unwrap_err();
     assert_eq!(err.code, "idle_timeout");
     let next = request(root.path(), first.native_session, "next");

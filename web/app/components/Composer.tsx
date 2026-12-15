@@ -110,13 +110,12 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
     });
     // 같은 턴을 보고 직접 고른 값은 탭별로 보존한다. 다른 기기에서 보낸 새 턴이 있으면 그 모델을 이어 쓴다.
     const inherit = !pending && lastModel && lastModel.turn_id !== selectionState.turnId;
-    const opts = inherit ? inheritTurnModel(selectionState.options, lastModel) : selectionState.options;
+    const inherited = inherit ? inheritTurnModel(selectionState.options, lastModel) : selectionState.options;
     const setOpts = (options: SendOptions) => setSelectionState({
         phase: options.profileId ? "ready" : selectionState.phase, turnId: lastModel?.turn_id, options,
     });
     // 응답을 기다리는 동안 다른 영역으로 옮겨 다시 그려도, 보낸 쪽은 지금 입력창의 글·첨부를 본다.
-    const [selection] = useComposerMemory(resourceKey, copyId, "selection", () => ({ current: { options: opts, ids: attachments.ids, text, files: attachments.items.length } }));
-    selection.current = { options: opts, ids: attachments.ids, text, files: attachments.items.length };
+    const [selection] = useComposerMemory(resourceKey, copyId, "selection", () => ({ current: { options: inherited, ids: attachments.ids, text, files: attachments.items.length } }));
     const [owner] = useState(authGeneration);
     const alive = useRef(true);
     useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -158,14 +157,19 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
     }, [ready, profiles.data, defaults.data, deviceOptions.profileId]);
 
     // 화면 선택과 보내는 값이 같도록 매 렌더 계산한다(기본 프로필을 상태로 복사하지 않음).
-    const resolved = resolveOptions(
-        opts,
+    const resolvedTarget = resolveOptions(
+        inherited,
         profiles.data && [...profiles.data].sort((a, b) => Number(a.enabled === false) - Number(b.enabled === false)).map((p) => p.id),
     );
-    const selectedProfile = profiles.data?.find((p) => p.id === resolved.profileId);
+    const selectedProfile = profiles.data?.find((p) => p.id === resolvedTarget.profileId);
     // 예전 로컬 기본값(tools: false)은 새 요청에 쓰지 않는다. 전송 복구는 원래 요청을 그대로 쓴다.
     const catalog = useModelCatalog(selectedProfile);
-    const selectedModel = catalogModel(catalog.data?.models, selectedProfile, resolved.model);
+    const selectedModel = catalogModel(catalog.data?.models, selectedProfile, resolvedTarget.model);
+    // 이 입력창의 Fast 선택을 그 턴의 모델에 적용한 결과와 같은 턴(이 탭이 보낸 턴 포함)은 선택을 덮어쓰지 않는다.
+    const opts = inherit ? inheritTurnModel(selectionState.options, lastModel,
+        supportedServiceTier(selectionState.options.serviceTier, selectedProfile?.capabilities, selectedModel, !!catalog.data)) : inherited;
+    selection.current = { options: opts, ids: attachments.ids, text, files: attachments.items.length };
+    const resolved = { ...resolvedTarget, serviceTier: opts.serviceTier };
     const eff = { ...resolved, tools: resolved.toolOverride,
         serviceTier: supportedServiceTier(resolved.serviceTier, selectedProfile?.capabilities, selectedModel, !!catalog.data) };
     const nativeSupported = useCapability("native_skills_v1");

@@ -33,12 +33,14 @@ export function supportedServiceTier(value: SendOptions["serviceTier"], capabili
 
 /// 다른 기기에서 보낸 마지막 턴의 모델·추론·속도를 이어 쓴다. 추론 null은 auto다.
 /// 속도를 지정하지 않은 턴(미지원 프로필)과 이 값을 주지 않는 예전 서버는 이 입력창의 선택을 유지한다.
-export function inheritTurnModel(o: SendOptions, last: SessionTurnModel): SendOptions {
+/// sentTier는 이 입력창의 Fast 선택을 그 턴의 모델에 적용한 값이다. 턴의 속도와 같으면(미지원 모델에서 꺼진 채 보낸 턴 등)
+/// 저장된 선택을 유지해 지원 모델로 돌아가면 다시 켜지게 한다.
+export function inheritTurnModel(o: SendOptions, last: SessionTurnModel, sentTier?: string | null): SendOptions {
     const effort = last.effort === undefined ? o.effort : last.effort ?? "auto";
     return {
         ...o, profileId: last.profile_id, model: last.model,
         effort: isEffort(effort) ? effort : o.effort,
-        ...(last.service_tier ? { serviceTier: last.service_tier } : {}),
+        ...(last.service_tier && last.service_tier !== sentTier ? { serviceTier: last.service_tier } : {}),
     };
 }
 

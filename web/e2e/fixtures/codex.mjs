@@ -2,7 +2,7 @@
 // E2E 전용 CLI: 실제 child process·stdin·JSONL·resume·취소 경로를 쓰되 외부 모델은 호출하지 않는다.
 import { randomUUID } from "node:crypto";
 import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { watch } from "node:fs";
+import { existsSync, watch } from "node:fs";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
@@ -58,6 +58,10 @@ const emit = (event) => process.stdout.write(JSON.stringify(event) + "\n");
 async function nativeSkills() {
     try { return JSON.parse(await readFile(join(process.cwd(), "native-skills.json"), "utf8"))[provider] ?? []; }
     catch (error) { if (error.code === "ENOENT") return []; throw error; }
+}
+// 새 세션에 전달한 Grove 이력은 이번 요청이 아니다. 지시 표식은 마지막 요청 본문에서만 읽는다.
+function currentRequest(text) {
+    return text.split("</previous_conversation>\n\n").at(-1);
 }
 async function nextAnswer(id) {
     const file = join(directory, `${id}.json`);
@@ -123,6 +127,11 @@ async function claudeAnswer(input) {
     const answer = scheduled?.answer ?? (input.includes("fixture-project-media")
         ? "결과를 첨부했어.\n\n```grove-media\npreview.gif\npreview.webm\n```"
         : ordinary);
+    if (input.startsWith("fixture-claude-hold")) {
+        // 이어 쓰는 세션의 턴은 init 없이 응답부터 올 수 있다. 응답을 시작한 뒤 취소를 기다린다.
+        emit({ type: "assistant", message: { content: [{ type: "text", text: "중단 대기 중" }] } });
+        await new Promise(() => {});
+    }
     emit({ type: "system", subtype: "init", session_id: id });
     const context = /fixture-context-(\d+|unknown)/.exec(input)?.[1];
     const contextTokens = context === "unknown" ? 10_000 : Number(context) * 1_000;
@@ -203,6 +212,8 @@ if (args[0] === "app-server" || args.includes("--input-format")) {
     for await (const line of createInterface({ input: process.stdin })) {
         const request = JSON.parse(line);
         if (provider === "claude") {
+            // 세션 기록을 열지 못한 CLI처럼 이어 쓰기 시작에서 끝난다.
+            if (args.includes("--resume") && existsSync(join(directory, "claude-resume-fails"))) process.exit(1);
             if (request.request_id === "grove-usage" && request.request?.subtype === "initialize") {
                 if ((await readFile(authPath, "utf8")) !== "in" || !args.includes("--safe-mode") || !args.includes("--no-session-persistence")
                     || args[args.indexOf("--max-turns") + 1] !== "0" || args[args.indexOf("--tools") + 1] !== "") process.exit(1);
@@ -426,7 +437,7 @@ if (args[0] === "app-server" || args.includes("--input-format")) {
                 });
                 continue;
             }
-            if (text.includes("fixture-hold")) {
+            if (currentRequest(text).includes("fixture-hold")) {
                 emit({ method: "item/agentMessage/delta", params: { threadId, turnId, itemId: "answer", delta: "중단 대기 중" } });
                 await new Promise(() => {});
             }
@@ -524,7 +535,7 @@ if (input.includes("fixture-response-boundaries")) {
     process.exit(0);
 }
 emit({ type: "item.started", item: { ...item, text: "" } });
-if (input.includes("fixture-hold")) {
+if (currentRequest(input).includes("fixture-hold")) {
     emit({ type: "item.updated", item: { ...item, text: "중단 대기 중" } });
     setInterval(() => {}, 60_000);
 } else {

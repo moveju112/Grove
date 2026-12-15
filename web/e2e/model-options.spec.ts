@@ -140,6 +140,7 @@ for (const theme of ["light", "dark"] as const) {
             const request = () => requests().filter((item) => item.method === "turn/start").at(-1)!.params;
             expect(request()).toMatchObject({ effort: "max", serviceTier: "priority",
                 approvalPolicy: "never", sandboxPolicy: { type: "dangerFullAccess" } });
+            const heldThread = request().threadId;
             await expect(view.getByRole("button", { name: "실행 설정", exact: true })).toHaveCount(0);
             await expect(view.getByTestId("turn-status")).not.toContainText("이번 요청");
             await expect(view.getByTestId("turn-timing")).not.toContainText("총 경과");
@@ -169,7 +170,8 @@ for (const theme of ["light", "dark"] as const) {
             await expect(view.getByTestId("msg-assistant").last()).toContainText("에이전트 답변");
             expect(request()).toMatchObject({ effort: "xhigh", serviceTier: "default",
                 approvalPolicy: "never", sandboxPolicy: { type: "dangerFullAccess" } });
-            expect(requests().filter((item) => item.method === "thread/resume").at(-1)!.params.threadId).toBe(request().threadId);
+            // 취소된 Codex 턴은 응답이 확정되지 않았으므로 이어 쓰지 않고 Grove 이력으로 새 스레드를 시작한다.
+            expect(request().threadId).not.toBe(heldThread);
             await view.getByLabel("메시지 입력").fill("모델 변경 후에도 남는 초안");
             await composerOption(view, "모델 프로필", JSON.stringify([profile.id, "fixture-light"]));
             await composerSetting(view, "추론");

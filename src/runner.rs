@@ -459,21 +459,72 @@ pub fn to_chat(history: &[(String, Value, Option<Value>)]) -> Vec<ChatMsg> {
     crate::history::from_rows(history)
 }
 
-fn native_resume(c: &Connection, turn: &Turn, profile: &str, protocol: &str, system: &str) -> ApiResult<Option<String>> {
-    // 새 요청 바로 앞 응답까지 반영한 CLI만 재개한다. 다른 모델의 응답, 중단된 요청,
-    // 비동기 결과 등이 사이에 있으면 새 native 세션에 Grove 이력을 전달한다.
+/// 새 요청이 이어 쓸 CLI 세션과, 바로 앞 턴이 중단돼 이어 쓰는 경우 그 중단 코드.
+fn native_resume(c: &Connection, turn: &Turn, profile: &str, protocol: &str, system: &str) -> ApiResult<Option<(String, Option<String>)>> {
+    // 새 요청 바로 앞 응답까지 반영한 CLI만 재개한다. 다른 모델의 응답, 비동기 결과 등이 사이에 있으면
+    // 새 native 세션에 Grove 이력을 전달한다. 중단된 Claude 턴은 keep_interrupted_native가
+    // 그 종료 기록을 기준점으로 남긴 경우에만 이어 쓴다.
     Ok(c.query_row(
-        "SELECT b.native_id FROM cli_sessions b \
+        "SELECT b.native_id, CASE WHEN a.role='note' THEN (SELECT json_extract(x.error,'$.code') FROM turns x WHERE x.id=a.turn_id) END \
+         FROM cli_sessions b \
          JOIN message_history a ON a.session_id=b.session_id AND a.seq=b.assistant_seq \
          JOIN messages req ON req.id=?4 AND req.session_id=b.session_id AND req.rewound_at IS NULL \
-         WHERE b.session_id=?1 AND b.profile_id=?2 AND b.system_sha256=?3 \
-           AND a.role='assistant' AND a.rewound_at IS NULL AND json_extract(a.content,'$.protocol')=?5 \
+         WHERE b.session_id=?1 AND b.profile_id=?2 AND b.system_sha256=?3 AND a.rewound_at IS NULL \
+           AND ((a.role='assistant' AND json_extract(a.content,'$.protocol')=?5) \
+             OR (?6=0 AND ?5='claude_code' AND a.role='note' AND json_extract(a.content,'$.type')='turn_ended')) \
            AND ((?6=0 AND a.seq=req.seq-1) OR (?6>0 AND a.turn_id=?7 AND a.seq>req.seq)) \
            AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.session_id=b.session_id \
              AND m.rewound_at IS NULL AND m.seq>a.seq AND m.role IN ('assistant','tool'))",
         params![turn.session_id, profile, crate::util::sha256_hex(system.as_bytes()), turn.request_message_id, protocol, turn.step, turn.id],
-        |r| r.get(0),
+        |r| Ok((r.get(0)?, r.get(1)?)),
     ).optional()?)
+}
+
+/// CLI 기록은 남았지만 Grove가 응답을 확정하지 못한 중단 사유. 그 밖의 실패는 CLI 상태가 불확실해 이력으로 다시 시작한다.
+const RESUMABLE_INTERRUPTIONS: [&str; 5] = ["user_stop", "interrupted_by_user", "server_shutdown", provider::USAGE_LIMIT, "output_too_large"];
+
+/// 응답을 확정하지 못하고 끝난 Claude 턴의 CLI 세션을 다음 요청이 이어 쓰게 기록한다.
+/// 종료 기록이 대화의 마지막이고, 요청과 그 사이에 이 턴의 note 외 메시지가 없을 때만 남긴다.
+/// 기록하지 못하면 다음 요청은 지금처럼 Grove 이력으로 새 세션을 시작한다.
+fn bind_interrupted_native(c: &Connection, now: &str, turn_id: &str, native: &str, system_hash: &str) -> ApiResult<bool> {
+    Ok(c.execute(
+        "INSERT INTO cli_sessions (session_id, profile_id, native_id, updated_at, system_sha256, assistant_seq) \
+         SELECT t.session_id, t.profile_id, ?2, ?3, ?4, n.seq FROM turns t \
+         JOIN sessions s ON s.id=t.session_id \
+         JOIN messages r ON r.id=t.request_message_id AND r.rewound_at IS NULL \
+         JOIN message_history n ON n.session_id=t.session_id AND n.turn_id=t.id AND n.role='note' AND n.rewound_at IS NULL \
+           AND n.seq=s.last_message_seq AND json_extract(n.content,'$.type')='turn_ended' \
+         WHERE t.id=?1 AND t.profile_id IS NOT NULL AND t.status IN ('cancelled','failed','interrupted') \
+           AND json_extract(t.error,'$.code') IN (SELECT value FROM json_each(?5)) \
+           AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.session_id=t.session_id AND m.rewound_at IS NULL \
+             AND m.seq>r.seq AND m.seq<n.seq AND NOT (m.role='note' AND m.turn_id IS t.id)) \
+         ON CONFLICT(session_id, profile_id) DO UPDATE SET \
+         native_id=excluded.native_id, updated_at=excluded.updated_at, system_sha256=excluded.system_sha256, assistant_seq=excluded.assistant_seq",
+        params![turn_id, native, now, system_hash, json!(RESUMABLE_INTERRUPTIONS).to_string()],
+    )? > 0)
+}
+
+/// 종료 기록을 남긴 transaction 안에서 호출한다. 다음 요청이 바로 접수돼도 이어 쓰기 기록을 먼저 본다.
+/// 기록하지 못해도 턴 종료는 유지하고, 다음 요청은 Grove 이력으로 새로 시작한다.
+fn keep_interrupted_native(c: &Connection, now: &str, turn_id: &str, native: Option<&(String, String)>) {
+    if let Some((native, system_hash)) = native
+        && let Err(e) = bind_interrupted_native(c, now, turn_id, native, system_hash)
+    {
+        tracing::warn!(code = %e.code, "중단된 Claude 세션의 이어 쓰기를 기록하지 못했습니다");
+    }
+}
+
+/// 중단된 CLI 턴을 이어 쓸 때 새 입력 앞에 붙인다. 끊긴 단계의 결과를 가정하거나 반복하지 않게 한다.
+fn interrupted_notice(code: &str) -> String {
+    let reason = match code {
+        "server_shutdown" => "the Grove server shut down",
+        provider::USAGE_LIMIT => "a usage limit was reached",
+        "output_too_large" => "Grove could not read an oversized output",
+        _ => "the user stopped it",
+    };
+    format!("<grove_notice>\nYour previous turn stopped before it finished because {reason}. \
+        Some of its steps may have completed and others not. \
+        Check the current state before repeating any action, then answer the message below.\n</grove_notice>\n\n")
 }
 
 // 가져온 답변 스타일 본문·공통 형식을 그대로 사용한다(assets/output-styles/README.md).
@@ -560,6 +611,8 @@ struct StepInput {
     profile_id: String,
     /// 이 턴의 첫 모델 호출인지(자동 압축 판단용)
     first_step: bool,
+    /// 앞 턴이 중단된 CLI 세션을 이어 쓰는 호출. 응답 없이 실패하면 Grove 이력으로 다시 시작한다.
+    interrupted_resume: bool,
     /// 접수 시 idle 정책 시간이 지난 턴. 첫 호출 전에 사용률과 무관하게 요약을 시도한다.
     idle: bool,
     /// 이 호출 전에 확정된 모델 단계 수. 중단 증거는 이 단계에서만 쓴다(REC-005).
@@ -647,6 +700,8 @@ fn load_step(c: &Connection, turn_id: &str, epoch: &str, data: &std::path::Path)
             A cancelled result means the user closed the question without answering: do not assume an answer. \
             Do not use it for facts you can find out yourself or for progress updates.\n");
     }
+    let resumed = if cli_backend && !managed_cli { native_resume(c, &t, &profile_id, &rp.protocol, &system)? } else { None };
+    let (resume, interrupted) = resumed.map_or((None, None), |(native, code)| (Some(native), code));
     let cli = if cli_backend {
         let role_run = def["agent_run"].is_object()
             || (t.agent_id.is_some() && crate::agents::run_by_child(c, &s.id)?.is_some());
@@ -656,7 +711,7 @@ fn load_step(c: &Connection, turn_id: &str, epoch: &str, data: &std::path::Path)
         Some(crate::provider::cli::CliContext {
             cwd: root.clone(),
             usage_data_dir: Some(data.to_owned()),
-            resume: if managed_cli { None } else { native_resume(c, &t, &profile_id, &rp.protocol, &system)? },
+            resume,
             service_tier: service_tier.map(str::to_owned),
             continuations: None,
             native_command: def["native_command"].as_str().map(str::to_string),
@@ -676,6 +731,12 @@ fn load_step(c: &Connection, turn_id: &str, epoch: &str, data: &std::path::Path)
     if cli.as_ref().is_some_and(|context| context.resume.is_some()) {
         // 네이티브 재개에는 마지막 사용자 입력만 전달한다. 이력 속 이미지는 기존 세션에 있다.
         messages = messages.into_iter().rev().find(|m| matches!(m, ChatMsg::User { .. })).into_iter().collect();
+        // CLI 명령 실행은 입력을 명령 인자로 쓰므로 안내를 붙이지 않는다.
+        if let Some(code) = interrupted.as_deref() && def["native_command"].is_null()
+            && let Some(ChatMsg::User { text, .. }) = messages.first_mut()
+        {
+            text.insert_str(0, &interrupted_notice(code));
+        }
     }
     crate::attachments::hydrate(c,data,&s.project_id,&mut messages)?;
     crate::tools::image_read::hydrate(&mut messages, &root)
@@ -700,6 +761,7 @@ fn load_step(c: &Connection, turn_id: &str, epoch: &str, data: &std::path::Path)
         input_seq: s.last_message_seq,
         profile_id: profile_id.clone(),
         first_step: t.step == 0,
+        interrupted_resume: interrupted.is_some(),
         idle: def["context_idle"].is_object(),
         step: t.step,
         profile: rp,
@@ -948,7 +1010,13 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
         let mut tool_starts = ToolStarts::default();
         let clock = &app.clock;
         let activity_root = input.request.cli.as_ref().map(|cli| cli.cwd.clone());
+        // 응답을 확정하지 못하고 끝나도 CLI가 이 턴에 응답을 시작한 세션은 이어 쓸 수 있다.
+        // init만 온 상태는 CLI가 입력을 기록했다는 근거가 아니므로 세지 않는다.
+        let mut native_seen: Option<String> = None;
         let mut on_delta = |o: &provider::ModelOutput| {
+            if o.native_session.is_some() && (!o.text.is_empty() || !o.reasoning.is_empty() || !o.activity.is_empty()) {
+                native_seen.clone_from(&o.native_session);
+            }
             record_part_times(&mut part_times, o, || crate::util::fmt_time(clock.now()));
             if !o.text.is_empty() || !o.reasoning.is_empty() || !o.tool_calls.is_empty() || !o.activity.is_empty() || !o.generated_images.is_empty() {
                 fallback_emitted = true;
@@ -1036,6 +1104,8 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
         progress_writer.abort();
         let claude = input.request.cli.as_ref().and_then(|context| context.claude_session.clone());
         let codex_session = input.request.cli.as_ref().and_then(|context| context.codex_session.clone());
+        let interrupted_native = claude.as_ref().and(native_seen)
+            .map(|native| (native, crate::util::sha256_hex(input.request.system.as_bytes())));
         let discard_native = || {
             if let Some(claude) = &claude {
                 claude.discard();
@@ -1100,13 +1170,27 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
         let out = match result {
             Ok(o) => o,
             Err(e) if e.code == "cancelled" => {
-                end_cancelled(app, turn_id, last_progress_at).await;
+                end_cancelled_with(app, turn_id, last_progress_at, interrupted_native).await;
                 return session_for_partial;
             }
             Err(e) => {
                 if *cancel_rx.borrow() {
-                    end_cancelled(app, turn_id, last_progress_at).await;
+                    end_cancelled_with(app, turn_id, last_progress_at, interrupted_native).await;
                     return session_for_partial;
+                }
+                // 중단된 세션을 이어 쓰다 응답 없이 실패하면(세션을 열지 못함 등) 이 단계에서 실행된 것이 없다.
+                // 이어 쓰기 기록을 지우고 같은 단계를 Grove 이력으로 한 번 더 시작한다.
+                if input.interrupted_resume && interrupted_native.is_none()
+                    && let Some(native) = input.request.cli.as_ref().and_then(|context| context.resume.clone())
+                {
+                    let (sid, pid) = (input.session_id.clone(), input.profile_id.clone());
+                    let cleared = app.db.call(move |c| Ok(c.execute(
+                        "DELETE FROM cli_sessions WHERE session_id=?1 AND profile_id=?2 AND native_id=?3", params![sid, pid, native],
+                    )? > 0)).await;
+                    if matches!(cleared, Ok(true)) {
+                        tracing::warn!(code = %e.code, "중단된 Claude 세션을 이어 쓰지 못해 Grove 이력으로 다시 시작합니다");
+                        continue;
+                    }
                 }
                 let may_switch = crate::model_fallback::permitted(&e, input.step, fallback_emitted, false);
                 let (tid, epoch, error) = (turn_id.to_string(), app.epoch.clone(), e.clone());
@@ -1120,14 +1204,14 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
                 }
                 let mut error = e.to_json();
                 error["last_progress_at"] = json!(last_progress_at);
-                fail(app, turn_id, with_settings(error)).await;
+                fail_with(app, turn_id, with_settings(error), interrupted_native).await;
                 return session_for_partial;
             }
         };
         if *cancel_rx.borrow() {
             // 완료 직후 도착한 취소: 확정하지 않는다(중간 응답 비저장).
             discard_native();
-            end_cancelled(app, turn_id, last_progress_at).await;
+            end_cancelled_with(app, turn_id, last_progress_at, interrupted_native).await;
             return session_for_partial;
         }
         // 확정: 답변 저장 + 도구 호출 계획을 한 transaction으로
@@ -1378,6 +1462,10 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
 }
 
 async fn fail(app: &App, turn_id: &str, error: Value) {
+    fail_with(app, turn_id, error, None).await;
+}
+
+async fn fail_with(app: &App, turn_id: &str, error: Value, native: Option<(String, String)>) {
     let tid = turn_id.to_string();
     let limited = error["code"] == provider::USAGE_LIMIT;
     let code = error["code"].as_str().map(str::to_owned);
@@ -1387,6 +1475,7 @@ async fn fail(app: &App, turn_id: &str, error: Value) {
             let tx = c.transaction()?;
             let now = crate::util::fmt_time(time::OffsetDateTime::now_utc());
             finish_turn(&tx, &now, &tid, &["queued", "running", "awaiting_approval"], "failed", Some(error))?;
+            keep_interrupted_native(&tx, &now, &tid, native.as_ref());
             // 계정 기록용 조회는 실패해도 턴 실패 기록을 되돌리지 않는다.
             let protocol: Option<String> = tx.query_row("SELECT p.protocol FROM turns t JOIN model_profiles p ON p.id = t.profile_id WHERE t.id = ?1",
                 params![tid], |r| r.get(0)).optional().ok().flatten();
@@ -1641,6 +1730,11 @@ pub fn read_evidence(raw: Option<String>) -> Value {
 }
 
 async fn end_cancelled(app: &App, turn_id: &str, last_progress_at: Option<String>) {
+    end_cancelled_with(app, turn_id, last_progress_at, None).await;
+}
+
+/// `native`: 이 턴을 받은 Claude CLI 세션과 지침 hash. 종료 기록과 같은 transaction에서 이어 쓰기를 기록한다.
+async fn end_cancelled_with(app: &App, turn_id: &str, last_progress_at: Option<String>, native: Option<(String, String)>) {
     let tid = turn_id.to_string();
     let shutting = app.is_shutting_down();
     let _ = app
@@ -1664,6 +1758,7 @@ async fn end_cancelled(app: &App, turn_id: &str, last_progress_at: Option<String
             } else {
                 finish_turn(&tx, &now, &tid, &["queued", "running", "awaiting_approval"], "cancelled", None)?;
             }
+            keep_interrupted_native(&tx, &now, &tid, native.as_ref());
             tx.commit()?;
             Ok(())
         })
@@ -2429,6 +2524,64 @@ mod tests {
             assert!(prompt.contains("Recent decisions"), "{prompt}");
             assert!(!prompt.contains("New Claude answer") && !prompt.contains("Claude question"), "{prompt}");
             assert!(prompt.ends_with("\n</previous_conversation>\n\nNext question\n\nOne more detail"), "{prompt}");
+            Ok(())
+        }).unwrap();
+    }
+
+    #[test]
+    fn interrupted_claude_turn_resumes_its_cli_session_only_when_nothing_else_intervened() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().to_path_buf();
+        let db = crate::store::Db::open(&data.join("grove.db")).unwrap();
+        db.call_sync(move |c| {
+            let now = "2026-01-01T00:00:00Z";
+            c.execute("INSERT INTO projects(id,name,root_path,created_at,updated_at) VALUES ('p','fixture',?1,?2,?2)", params![data.to_str().unwrap(), now])?;
+            c.execute("INSERT INTO sessions(id,project_id,title,created_at,updated_at) VALUES ('s','p','fixture',?1,?1)", [now])?;
+            c.execute("INSERT INTO model_profiles(id,name,protocol,base_url,model,created_at,updated_at) \
+                       VALUES ('claude','claude','claude_code','','default',?1,?1)", [now])?;
+            let start = |id: &str, text: &str| -> ApiResult<ModelRequest> {
+                let msg = crate::sessions::append_message(c, now, "s", "user", &json!({"text":text}), None, None)?;
+                c.execute("INSERT INTO turns(id,session_id,status,request_message_id,profile_id,owner_epoch,created_at,updated_at) \
+                           VALUES (?1,'s','running',?2,'claude','epoch',?3,?3)", params![id, msg.id, now])?;
+                Ok(load_step(c, id, "epoch", &data)?.unwrap().request)
+            };
+            // 응답 없이 끝난 턴: 실제 종료 경로처럼 상태·오류와 종료 기록을 남긴다.
+            let stop = |id: &str, code: &str| -> ApiResult<()> {
+                c.execute("UPDATE turns SET status='cancelled', error=?2 WHERE id=?1", params![id, json!({"code":code}).to_string()])?;
+                crate::sessions::append_message(c, now, "s", "note", &json!({"type":"turn_ended","status":"cancelled","error":{"code":code}}), Some(id), None)?;
+                Ok(())
+            };
+            let hash = |req: &ModelRequest| crate::util::sha256_hex(req.system.as_bytes());
+
+            let first = start("a1", "First question")?;
+            assert!(first.cli.as_ref().unwrap().resume.is_none());
+            stop("a1", "user_stop")?;
+            assert!(bind_interrupted_native(c, now, "a1", "native-1", &hash(&first))?);
+            let next = start("a2", "Change of plan")?;
+            assert_eq!(next.cli.as_ref().unwrap().resume.as_deref(), Some("native-1"));
+            let prompt = provider::cli::prompt(&next, false);
+            assert!(prompt.starts_with("<grove_notice>\n") && prompt.contains("because the user stopped it"), "{prompt}");
+            assert!(prompt.ends_with("</grove_notice>\n\nChange of plan") && !prompt.contains("First question"), "{prompt}");
+
+            // CLI 상태가 불확실한 실패는 이어 쓰지 않는다.
+            stop("a2", "cli_failed")?;
+            assert!(!bind_interrupted_native(c, now, "a2", "native-1", &hash(&next))?);
+            let failed = start("a3", "Try again")?;
+            assert!(failed.cli.as_ref().unwrap().resume.is_none());
+            assert!(provider::cli::prompt(&failed, false).contains("<previous_conversation>"));
+
+            // 중단된 턴 사이에 다른 결과가 끼면 CLI가 모르는 기록이므로 이어 쓰지 않는다.
+            crate::sessions::append_message(c, now, "s", "note", &json!({"type":"task_result"}), None, None)?;
+            stop("a3", "user_stop")?;
+            assert!(!bind_interrupted_native(c, now, "a3", "native-3", &hash(&failed))?);
+
+            // 기록 뒤에 다른 메시지가 붙어도 새 요청 바로 앞이 아니므로 이어 쓰지 않는다.
+            let fourth = start("a4", "Fourth")?;
+            stop("a4", "usage_limit")?;
+            assert!(bind_interrupted_native(c, now, "a4", "native-4", &hash(&fourth))?);
+            crate::sessions::append_message(c, now, "s", "note", &json!({"type":"task_result"}), None, None)?;
+            let late = start("a5", "After the limit")?;
+            assert!(late.cli.as_ref().unwrap().resume.is_none());
             Ok(())
         }).unwrap();
     }

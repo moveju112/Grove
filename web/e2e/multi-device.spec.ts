@@ -11,8 +11,7 @@ test("다른 기기의 설정 변경이 도착해도 편집 시작 revision을 �
         const other = await context.newPage();
         const open = async (p: Page) => {
             await login(p);
-            await p.getByTestId("project-row").getByRole("button", { name: a.name, exact: true }).click();
-            await p.getByTestId("project-view").getByRole("button", { name: new RegExp(`${title}$`) }).click();
+            await p.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: title, exact: true }).click();
             await openTool(sessionView(p, session.id), "대화");
             await sessionView(p, session.id).getByRole("button", { name: "대화 설정" }).click();
             await p.getByLabel("설정 검색").last().fill("요청당 시간 예산");
