@@ -1,7 +1,7 @@
 import { Stack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { List, ListItem } from "@astryxdesign/core/List";
-import type { CliActivity, CliWorkStep, FileChangeRef } from "../api/generated";
+import type { CliActivity, CliWorkStep, FileChangeRef, LiveProgress } from "../api/generated";
 import { DetailDialog } from "./ui/Controls";
 import { Markdown } from "./Markdown";
 import { When } from "./When";
@@ -9,6 +9,8 @@ import { CliFileChanges, CliInlineEdit } from "./CliFileChanges";
 
 export type ResponseContent = {
     text?: string;
+    reasoning_chars?: number;
+    live_progress?: LiveProgress;
     response_parts?: string[];
     response_part_times?: (string | null)[];
     response_steers?: [followupId: string, partsBefore: number][];
@@ -63,6 +65,48 @@ const STATUS_LABEL: Readonly<Record<string, string>> = { completed: "완료", fa
 function activityLabel(item: CliActivity) {
     if (item.kind === "command" && item.action && Object.hasOwn(COMMAND_LABEL, item.action)) return COMMAND_LABEL[item.action];
     return Object.hasOwn(TOOL_LABEL, item.name) ? TOOL_LABEL[item.name] : item.name;
+}
+
+function runningLabel(item?: CliActivity) {
+    if (!item || !Object.hasOwn(TOOL_LABEL, item.name)) return "도구 실행 중";
+    const label = activityLabel(item);
+    if (label === TOOL_LABEL.shell && item.program) return `${item.program} 실행 중`;
+    const file = item.paths?.[0]?.split("/").at(-1);
+    return file && file.length <= 24 ? `${file} ${label} 중` : `${label} 중`;
+}
+
+export function liveDetail(content: ResponseContent, seconds: number): string {
+    const { running, command } = content.live_progress ?? {};
+    if (running?.kind === "multiple") {
+        return `${running.commands === running.count ? "명령" : "도구"} ${running.count}개 실행 중`;
+    }
+    const activities = content.cli_activity;
+    if (running) {
+        const item = activities?.[running.index - (content.cli_activity_omitted ?? 0)];
+        const label = command?.kind === "sso_login" ? "tccli SSO 로그인 중"
+            : command?.kind === "retry" ? `명령 재시도 중 · ${command.attempts}회`
+            : command?.kind === "ssh_port" ? (command.attempts > 1 ? `SSH 포트 재확인 중 · ${command.attempts}회` : "SSH 포트 확인 중")
+            : runningLabel(item);
+        const minutes = Math.floor(seconds / 60);
+        return seconds ? `${label} · ${minutes ? minutes + "분 " : ""}${seconds % 60}초` : `${label}…`;
+    }
+    if (seconds >= 60) return `마지막 활동 ${Math.floor(seconds / 60)}분 전`;
+    const last = content.cli_work?.at(-1);
+    if (last?.kind === "thinking" && !last.done) return "생각 중…";
+    if (last?.kind === "text" && last.text.trim()) return "응답 중…";
+    if (last?.kind === "response_part" && content.response_parts?.[last.index]?.trim()) return "응답 중…";
+
+    const item = last?.kind === "tool" ? activities?.[last.index] : activities?.at(-1);
+    if (item?.status === "failed" && item === activities?.at(-1)) {
+        if (command?.kind === "retry") return `명령 실패 · ${command.attempts}회`;
+        if (command?.kind === "ssh_port") return `SSH 포트 확인 실패 · ${command.attempts}회`;
+    }
+    if (item?.status === "running" || item?.status === "in_progress") return `${runningLabel(item)}…`;
+    if (!last && !content.tool_calls?.length) {
+        if (content.text?.trim()) return "응답 중…";
+        if (content.reasoning_chars && !item) return "생각 중…";
+    }
+    return "작업 중…";
 }
 
 function activityStatus(item: CliActivity, active: boolean) {

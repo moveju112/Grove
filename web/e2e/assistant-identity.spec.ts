@@ -68,7 +68,7 @@ for (const width of [390, 1400]) {
         await composerOption(view, "보내기 방식", "model");
         for (const [index, delta, status] of [
             [0, { content: "" }, "작업 중…"],
-            [1, { reasoning_content: "확인하는 중" }, "작업 중…"],
+            [1, { reasoning_content: "확인하는 중" }, "생각 중…"],
             [2, { content: "답변하는 중" }, "응답 중…"],
         ] as const) {
             const marker = `identity-align-${id}-${index}`;

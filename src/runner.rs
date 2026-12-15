@@ -945,6 +945,7 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
         };
         let mut fallback_emitted = native_execution;
         let mut part_times = Vec::new();
+        let mut tool_starts = ToolStarts::default();
         let clock = &app.clock;
         let activity_root = input.request.cli.as_ref().map(|cli| cli.cwd.clone());
         let mut on_delta = |o: &provider::ModelOutput| {
@@ -966,6 +967,9 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
                         "tool_calls": o.tool_calls.iter().map(|c| c.name.clone()).collect::<Vec<_>>() });
             add_cli_activity(&mut snapshot, &o.activity, activity_root.as_deref());
             add_cli_work(&mut snapshot, &o.cli_work);
+            snapshot["live_progress"] = json!(live_progress(
+                &snapshot, partials.get(&sid).as_deref(), &o.activity, &mut tool_starts, crate::util::fmt_time(clock.now()),
+            ));
             partials.stage(&sid, snapshot);
             unpublished.store(true, std::sync::atomic::Ordering::Release);
         };
@@ -1409,6 +1413,93 @@ fn cli_activity(activity: &[Value]) -> Vec<Value> {
         "name": item["name"].as_str().unwrap_or("tool").chars().take(100).collect::<String>(),
         "status": item["status"].as_str().map(|s| s.chars().take(100).collect::<String>()),
     })).collect()
+}
+
+/// 재접속해도 마지막 변화 시각을 유지한다. 명령문과 대상 주소는 보내지 않는다.
+#[derive(Serialize, ts_rs::TS)]
+pub struct LiveProgress {
+    at: String,
+    command: Option<LiveCommand>,
+    running: Option<LiveTools>,
+}
+
+#[derive(Serialize, ts_rs::TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum LiveTools {
+    Single { index: usize, started_at: String },
+    Multiple { count: usize, commands: usize },
+}
+
+#[derive(Serialize, ts_rs::TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum LiveCommand {
+    SsoLogin,
+    SshPort { attempts: u32 },
+    Retry { attempts: u32 },
+}
+
+// CliWorkStep과 같은 절대 인덱스다. 표시 한도 밖의 실행도 종료될 때까지 추적한다.
+type ToolStarts = std::collections::BTreeMap<usize, String>;
+
+fn live_progress(snapshot: &Value, previous: Option<&Value>, activity: &[Value], starts: &mut ToolStarts, now: String) -> LiveProgress {
+    starts.retain(|&index, _| index < activity.len());
+    let mut commands = 0;
+    for (index, item) in activity.iter().enumerate() {
+        if matches!(item["status"].as_str(), Some("running" | "in_progress")) {
+            starts.entry(index).or_insert_with(|| now.clone());
+            if item["kind"] == "command" || matches!(item["name"].as_str(), Some("Bash" | "PowerShell")) { commands += 1; }
+        } else {
+            starts.remove(&index);
+        }
+    }
+    let (running, command) = match starts.first_key_value() {
+        None => (None, live_command(activity)),
+        Some((&index, started_at)) if starts.len() == 1 => (
+            Some(LiveTools::Single { index, started_at: started_at.clone() }),
+            live_command(&activity[..=index]),
+        ),
+        _ => (Some(LiveTools::Multiple { count: starts.len(), commands }), None),
+    };
+    let at = previous.filter(|prev| {
+        prev["live_progress"]["command"] == json!(command)
+            && prev["live_progress"]["running"] == json!(running)
+            && ["turn_id", "text", "reasoning_chars", "cli_activity_omitted", "cli_activity", "cli_work", "tool_calls"]
+                .iter().all(|&key| prev[key] == snapshot[key])
+    }).and_then(|prev| prev["live_progress"]["at"].as_str()).map(str::to_owned).unwrap_or(now);
+    LiveProgress { at, command, running }
+}
+
+// 잘린 입력이나 다른 명령은 같은 시도로 세지 않는다. 마지막 명령 직전의 연속 실패만 합산한다.
+fn live_command(activity: &[Value]) -> Option<LiveCommand> {
+    let (last, earlier) = activity.split_last()?;
+    if !matches!(last["status"].as_str(), Some("running" | "in_progress" | "failed")) { return None; }
+    let command = match last["name"].as_str()? {
+        "Bash" | "PowerShell" => last["input"]["command"].as_str()?,
+        "shell" if last["kind"] == "command" => last["input"].as_str()?,
+        _ => return None,
+    };
+    if command.trim().is_empty() { return None; }
+    let program = command.trim_start().strip_prefix("stdbuf -oL ").unwrap_or(command.trim_start());
+    if last["status"] != "failed" && program.split_ascii_whitespace().take(3).eq(["tccli", "sso", "login"]) {
+        return Some(LiveCommand::SsoLogin);
+    }
+    let attempts = 1 + earlier.iter().rev().take_while(|item| {
+        item["name"] == last["name"] && item["status"] == "failed" && item["input"] == last["input"]
+    }).count() as u32;
+    if is_ssh_port_check(command) { Some(LiveCommand::SshPort { attempts }) }
+    else if attempts > 1 { Some(LiveCommand::Retry { attempts }) }
+    else { None }
+}
+
+// 22번 포트 확인과 실제 SSH 로그인은 구분한다. 인용문·복합 명령은 추측하지 않는다.
+fn is_ssh_port_check(command: &str) -> bool {
+    let probe = if let Some(rest) = command.strip_prefix("timeout ") {
+        let Some((seconds, probe)) = rest.split_once(' ') else { return false };
+        if seconds.strip_suffix('s').unwrap_or(seconds).parse::<u32>().is_err() { return false; }
+        probe
+    } else { command };
+    let Some(host) = probe.strip_prefix("bash -c 'echo > /dev/tcp/").and_then(|s| s.strip_suffix("/22'")) else { return false };
+    !host.is_empty() && host.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':'))
 }
 
 /// 대화에 전달하는 CLI 활동. 편집 미리보기는 완료된 프로젝트 파일 편집에서만 만든다.
@@ -2538,6 +2629,45 @@ mod reasoning_tests {
         let before_stdout = read_evidence(Some(encode_evidence(&provider::ModelOutput::default(), 0, true)));
         assert_eq!(before_stdout["cli_execution_attempted"], true, "도구 시작 stdout이 늦어도 변경 가능성을 보존한다");
         assert_eq!(before_stdout["cli_activity_count"], 0, "보고받지 않은 활동 건수는 만들어내지 않는다");
+    }
+
+    #[test]
+    fn live_progress_tracks_out_of_order_completion_without_exposing_input() {
+        let mut starts = ToolStarts::default();
+        let mut items = [
+            json!({"name":"Bash","status":"running","input":{"command":"stdbuf -oL tccli sso login --profile private"}}),
+            json!({"kind":"command","name":"shell","status":"in_progress","input":"cat log"}),
+        ];
+        let mut sample = |items: &[Value], at: &str| json!(live_progress(&json!({}), None, items, &mut starts, at.into()));
+        assert_eq!(sample(&items, "start")["running"], json!({"kind":"multiple","count":2,"commands":2}));
+        items[1]["status"] = json!("completed");
+        assert_eq!(sample(&items, "later"), json!({"at":"later","command":{"kind":"sso_login"},
+            "running":{"kind":"single","index":0,"started_at":"start"}}));
+        items[0]["status"] = json!("completed");
+        assert!(sample(&items, "done")["running"].is_null());
+    }
+
+    #[test]
+    fn live_progress_counts_only_matching_port_checks_and_ignores_heartbeats() {
+        let check = |host: &str, status: &str| json!({"name":"Bash","status":status,
+            "input":{"command":format!("timeout 5 bash -c 'echo > /dev/tcp/{host}/22'")}});
+        let failed = check("example.test", "failed");
+        let running = check("example.test", "running");
+        let mut snapshot = json!({"text":"", "cli_activity":[{"status":"running"}]});
+        let items = [check("other.test", "failed"), failed.clone(), running.clone()];
+        let mut starts = ToolStarts::default();
+        let progress = live_progress(&snapshot, None, &items, &mut starts, "first".into());
+        assert_eq!(json!(progress), json!({"at":"first","running":{"kind":"single","index":2,"started_at":"first"},"command":{"kind":"ssh_port","attempts":2}}));
+        let mut previous = snapshot.clone();
+        previous["live_progress"] = json!(progress);
+        assert_eq!(live_progress(&snapshot, Some(&previous), &items, &mut starts, "heartbeat".into()).at, "first");
+        snapshot["cli_activity"][0]["status"] = json!("failed");
+        assert_eq!(live_progress(&snapshot, Some(&previous), &items, &mut starts, "next".into()).at, "next");
+        assert!(matches!(live_command(&[failed.clone(), check("example.test", "completed"), running]),
+            Some(LiveCommand::SshPort { attempts: 1 })));
+        let other = json!({"name":"Bash","status":"failed","input":{"command":"cat /dev/tcp/example.test/22"}});
+        assert!(live_command(&[failed, other.clone()]).is_none());
+        assert!(matches!(live_command(&[other.clone(), other]), Some(LiveCommand::Retry { attempts: 2 })));
     }
 
     #[test]

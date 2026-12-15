@@ -35,7 +35,7 @@ for (const protocol of ["codex_cli", "claude_code"] as const) {
         const view = sessionView(page, session.id);
         const directory = state().cliDir!;
         const prior = await readdir(directory);
-        const { turn } = await apiCall<{ turn: { id: string } }>("POST", `/sessions/${session.id}/turns`, {
+        let { turn } = await apiCall<{ turn: { id: string } }>("POST", `/sessions/${session.id}/turns`, {
             profile_id: profile.id, text: "fixture-detailed-activity", tools: false,
         });
 
@@ -47,6 +47,7 @@ for (const protocol of ["codex_cli", "claude_code"] as const) {
                 await writeFile(join(directory, (await ready())!.replace(`${stage}-ready-`, `${stage}-release-`)), "");
             };
             await expect(live.getByTestId("cli-work-thinking")).toHaveText("생각 중…");
+            await expect(live.getByTestId("assistant-identity")).toContainText("생각 중…");
             await release("activity-think");
 
             const steps = live.getByTestId("cli-work-item");
@@ -58,6 +59,7 @@ for (const protocol of ["codex_cli", "claude_code"] as const) {
             await expect(steps.nth(1)).toContainText("명령 실행 · cargo");
             await expect(steps.nth(2)).toContainText(file);
             await expect(steps.nth(2)).toContainText("진행 중");
+            await expect(live.getByTestId("assistant-identity")).toContainText(protocol === "codex_cli" ? "파일 변경 중" : "파일 수정 중");
             if (protocol === "codex_cli") {
                 await expect(steps.nth(1)).toContainText("종료 코드 0 · 0.125초");
                 await expect(live.getByTestId("cli-work-thinking").nth(1)).toContainText("검증은 cargo로 실행할 수 있어.");
@@ -120,6 +122,29 @@ for (const protocol of ["codex_cli", "claude_code"] as const) {
             await settings("collapse");
             await expect(answer.getByTestId("cli-work")).toHaveCount(0);
             await expect(answer.getByTestId("msg-progress")).toBeVisible();
+            if (protocol === "claude_code") {
+                ({ turn } = await apiCall<{ turn: { id: string } }>("POST", `/sessions/${session.id}/turns`, {
+                    profile_id: profile.id, text: "fixture-port-check", tools: false,
+                }));
+                const identity = live.getByTestId("assistant-identity");
+                await expect(identity).toContainText("SSH 포트 재확인 중 · 2회");
+                await expect(live).not.toContainText("fixture.invalid");
+                await page.screenshot({ path: info.outputPath("port-check-390.png"), animations: "disabled" });
+                await page.reload();
+                await expect(identity).toContainText("SSH 포트 재확인 중 · 2회");
+                await release("port");
+                await expect(identity).toContainText("명령 2개 실행 중");
+                await release("parallel");
+                await expect(identity).toContainText("tccli SSO 로그인 중");
+                await expect(live).not.toContainText("fixture-private");
+                await page.clock.setFixedTime(Date.now() + 65_000);
+                await expect(identity).toContainText("tccli SSO 로그인 중 · 1분");
+                await page.screenshot({ path: info.outputPath("login-390.png"), animations: "disabled" });
+                await release("login");
+                await expect(identity).toContainText("마지막 활동 1분 전");
+                await release("idle");
+                await expect(live).toHaveCount(0);
+            }
         } finally {
             const current = await apiCall<{ status: string }>("GET", `/turns/${turn.id}`);
             if (["queued", "running", "awaiting_approval"].includes(current.status)) await apiCall("POST", `/turns/${turn.id}/cancel`);

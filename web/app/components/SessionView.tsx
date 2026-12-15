@@ -10,7 +10,7 @@ import { Button as GroveButton } from "../design/Button";
 import { AttachmentList, OutgoingAttachments, type Attachment } from "./Attachments";
 import { OutgoingMessage } from "./OutgoingMessage";
 import { ActionMenu, DetailDialog, Panel, ToolsTrigger, Workbench } from "./ui/Controls";
-import { Suspense, lazy, memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, lazy, memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { FileLinkContext, FileRefContext, Markdown } from "./Markdown";
 import { usePrefs } from "../state/device";
 import { When } from "./When";
@@ -36,7 +36,7 @@ import type { Opener } from "./Workspace";
 import { WorktreeSelect } from "./WorktreesPanel";
 import { loadScrollPosition, saveScrollPosition } from "../state/scrollPosition";
 import { VirtualMessages } from "./VirtualMessages";
-import { usePaneVisible } from "../state/paneVisibility";
+import { usePageVisible, usePaneVisible } from "../state/paneVisibility";
 import { subscribeSecondTick } from "../state/secondTick";
 import { AssistantIdentity } from "./assistant-identity";
 import { ApprovalCard, currentApprovalContract } from "./approvals";
@@ -51,7 +51,7 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { CHAT_COLUMN_WIDTH, chatLayout } from "./chat-layout.stylex";
 import { LoadingBar } from "./LoadingScreen";
 import { QuestionCard } from "./QuestionCard";
-import { AssistantResponse, cliWorkAnswer, splitResponse, type ResponseContent } from "./AssistantResponse";
+import { AssistantResponse, cliWorkAnswer, liveDetail, splitResponse, type ResponseContent } from "./AssistantResponse";
 import { assistantTranscript, type AssistantRow } from "./assistantTranscript";
 
 const GoalsPanel = lazy(() => import("./GoalsPanel").then(({ GoalsPanel }) => ({ default: GoalsPanel })));
@@ -617,9 +617,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                     ); }} />
                 {transcript.liveTail && (
                     <ChatMessage sender="assistant" density="compact" data-testid="partial"
-                        name={<AssistantIdentity name="어시스턴트"
-                            detail={((showCliActivity ? cliWorkAnswer(transcript.liveTail.content, true) : undefined)
-                                ?? transcript.liveTail.content.text)?.trim() ? "응답 중…" : "작업 중…"} />}>
+                        name={<LiveIdentity content={transcript.liveTail.content} />}>
                         <AssistantResponse content={transcript.liveTail.content} progressStart={transcript.liveTail.start} live
                             showProgress={showProgress} showCliActivity={showCliActivity} />
                     </ChatMessage>
@@ -792,6 +790,25 @@ function TurnEndLine({ m, turn, latest }: { m: Message; turn?: Turn; latest: boo
     );
 }
 
+const noTick = () => () => {};
+
+function LiveIdentity({ content }: { content: ResponseContent }) {
+    const visible = usePageVisible();
+    const progress = content.live_progress;
+    const running = progress?.running;
+    const at = Date.parse((running?.kind === "single" ? running.started_at : progress?.at) ?? "");
+    const seconds = useSyncExternalStore(
+        visible && running?.kind !== "multiple" && Number.isFinite(at) ? subscribeSecondTick : noTick,
+        () => {
+            if (!Number.isFinite(at)) return 0;
+            const elapsed = Math.max(0, Date.now() - at);
+            return running ? Math.floor(elapsed / 1000) : Math.floor(elapsed / 60_000) * 60;
+        },
+        () => 0,
+    );
+    return <AssistantIdentity name="어시스턴트" detail={liveDetail(content, seconds)} />;
+}
+
 function AssistantTurn({ row, showProgress, showCliActivity, progressOpen, progressActive, onFork, forkBusy = false }: {
     row: AssistantRow; showProgress: boolean; showCliActivity: boolean; progressOpen: boolean; progressActive: boolean;
     onFork?: () => void; forkBusy?: boolean;
@@ -799,11 +816,10 @@ function AssistantTurn({ row, showProgress, showCliActivity, progressOpen, progr
     const { latest, content, prior, attachments, live } = row;
     const meta = latest.content as { model?: string };
     const answer = (showCliActivity ? cliWorkAnswer(content, live) : undefined) ?? splitResponse(content).answer;
-    const detail = live ? (answer.trim() ? "응답 중…" : "작업 중…")
-        : `모델${meta.model ? " · " + meta.model : ""}${content.pending_work ? " · 중간 응답" : ""}`;
+    const detail = `모델${meta.model ? " · " + meta.model : ""}${content.pending_work ? " · 중간 응답" : ""}`;
     return <ChatMessage sender="assistant" density="compact" data-testid={live ? "partial" : "msg-assistant"}
         name={<GroveText type="inherit" color="secondary" data-testid="msg-who">
-            <AssistantIdentity name="어시스턴트" detail={detail} />
+            {live ? <LiveIdentity content={content} /> : <AssistantIdentity name="어시스턴트" detail={detail} />}
         </GroveText>}>
         <AssistantResponse content={content} prior={prior} live={live} showProgress={showProgress} showCliActivity={showCliActivity} progressOpen={progressOpen}
             progressActive={progressActive} progressStart={row.progressStart} />

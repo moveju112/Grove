@@ -134,6 +134,24 @@ async function claudeAnswer(input) {
         emit({ type: "assistant", message: { content: tools } });
         emit({ type: "user", message: { content: tools.map(({ id }) => ({ type: "tool_result", tool_use_id: id })) } });
     }
+    if (input.includes("fixture-port-check")) {
+        // 실제 연결 없이 CLI가 보고한 도구 호출과 결과만 재현한다.
+        for (const id of ["first", "second"]) {
+            emit({ type: "assistant", message: { content: [{ type: "tool_use", id, name: "Bash",
+                input: { command: "timeout 5 bash -c 'echo > /dev/tcp/fixture.invalid/22'" } }] } });
+            if (id === "second") await pauseResponse("port-release", "port-ready");
+            emit({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: true }] } });
+        }
+        emit({ type: "assistant", message: { content: [
+            { type: "tool_use", id: "login", name: "Bash", input: { command: "stdbuf -oL tccli sso login --profile fixture-private" } },
+            { type: "tool_use", id: "log", name: "Bash", input: { command: "cat login.log" } },
+        ] } });
+        await pauseResponse("parallel-release", "parallel-ready");
+        emit({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "log" }] } });
+        await pauseResponse("login-release", "login-ready");
+        emit({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "login" }] } });
+        await pauseResponse("idle-release", "idle-ready");
+    }
     if (input.includes("fixture-detailed-activity")) {
         const tools = [
             { type: "tool_use", id: "read", name: "Read", input: { file_path: join(process.cwd(), "README.md") } },

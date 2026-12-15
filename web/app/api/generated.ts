@@ -284,6 +284,12 @@ evidence: { step: number; text: string; text_chars: number; truncated: boolean; 
  */
 queue?: { ahead: number; active: number; limit: number; reason?: "provider" | "account" }, };
 
+export type LiveTools = { "kind": "single", index: number, started_at: string, } | { "kind": "multiple", count: number, commands: number, };
+
+export type LiveCommand = { "kind": "sso_login" } | { "kind": "ssh_port", attempts: number, } | { "kind": "retry", attempts: number, };
+
+export type LiveProgress = { at: string, command: LiveCommand | null, running: LiveTools | null, };
+
 export type CliActivity = { kind: string, name: string, status: string | null, action?: string, program?: string, paths?: Array<string>, operations?: Array<string>, exit_code?: number, duration_ms?: number, edits?: Array<CliEditPreview>, };
 
 export type CliEditLine = { number: number, text: string, };
