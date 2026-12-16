@@ -1,32 +1,32 @@
-import { expect, test, type Route } from "@playwright/test";
+import { expect, test, type Response, type Route } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { apiCall, ensureProjects, login, openProjectTerminal, state } from "./helpers";
+import { apiCall, ensureProjects, login, openProjectFiles, openProjectTerminal, state } from "./helpers";
 import { projectLayoutKey } from "../app/state/projectLayout";
 
 for (const operation of ["rename", "delete"] as const) {
-    test(`파일 ${operation} 뒤 최근 항목은 다른 대상을 추측하거나 재생성하지 않고 편집 사본만 복구한다`, async ({ page }) => {
+    test(`파일 ${operation} 뒤 파일 탭은 다른 대상을 추측하거나 재생성하지 않고 편집 사본만 복구한다`, async ({ page }) => {
         const { a } = await ensureProjects();
         const project = await apiCall<{ root_path: string }>("GET", `/projects/${a.id}`);
         const folder = mkdtempSync(join(project.root_path, "restore-"));
         const path = join(folder, "source.txt");
         const moved = join(folder, "moved.txt");
-        const relative = `${basename(folder)}/source.txt`;
         writeFileSync(path, "original disk fixture");
-        await apiCall("POST", "/recent/touch", { kind: "file", project_id: a.id, resource_id: relative, title: relative });
         await login(page);
-        const recent = page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(relative) });
-        await recent.click();
+        await page.getByTestId("project-row").getByRole("button", { name: a.name, exact: true }).click();
+        await openProjectFiles(page);
         const view = page.getByTestId("files-view");
+        await view.getByRole("button", { name: new RegExp(`${basename(folder)}$`) }).click();
+        await view.getByRole("button", { name: "source.txt", exact: true }).click();
         await expect(view.getByLabel("파일 내용")).toHaveValue("original disk fixture");
         await view.getByLabel("파일 내용").fill("my unsaved recovery fixture");
         if (operation === "rename") renameSync(path, moved);
         else unlinkSync(path);
-        await page.getByRole("tab", { selected: true }).getByRole("button", { name: "탭 닫기", exact: true }).click();
+        await page.getByRole("button", { name: "새 대화 탭", exact: true }).click();
         let saves = 0;
         page.on("request", (r) => { if (r.method() === "PUT" && r.url().includes(`/projects/${a.id}/files/content`)) saves++; });
-        await recent.click();
+        await page.getByRole("tablist").getByTestId("tab-title").filter({ hasText: `파일 · ${a.name}` }).click();
         await expect(view.getByRole("alert")).toContainText("파일을 열 수 없습니다");
         const recovery = view.getByLabel("복구용 편집 사본");
         await expect(recovery).toHaveValue("my unsaved recovery fixture");
@@ -48,22 +48,23 @@ for (const operation of ["rename", "delete"] as const) {
     });
 }
 
-test("접근 불가 프로젝트를 최근 항목에서 열어도 새 위치를 추측하거나 작업을 자동 시작하지 않는다", async ({ page }) => {
+test("접근 불가 프로젝트를 프로젝트 목록에서 열어도 새 위치를 추측하거나 작업을 자동 시작하지 않는다", async ({ page }) => {
     const folder = mkdtempSync(join(dirname(state().projA), "missing-project-"));
     const root = join(folder, "root");
     mkdirSync(root);
     const title = basename(folder);
     const project = await apiCall<{ id: string }>("POST", "/projects", { root_path: root, name: title });
-    await apiCall("POST", "/recent/touch", { kind: "project", project_id: project.id, resource_id: project.id });
     renameSync(root, join(folder, "moved"));
     let starts = 0;
     page.on("request", (r) => { if (r.method() === "POST" && new RegExp(`/projects/${project.id}/(sessions|terminals)$`).test(r.url())) starts++; });
     await login(page);
-    await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(title) }).click();
-    await expect(page.getByTestId("project-missing")).toContainText("프로젝트 경로에 접근할 수 없습니다");
-    await expect(page.getByTestId("project-view").getByRole("button", { name: "새 대화", exact: true })).toHaveCount(0);
-    await expect(page.getByLabel("메시지 입력")).toBeVisible();
-    await expect(page.getByRole("button", { name: "보내기", exact: true })).toBeDisabled();
+    await page.getByTestId("project-row").getByRole("button", { name: `${title} (경로 없음)`, exact: true }).click();
+    const warning = page.getByTestId("project-missing");
+    const view = page.getByTestId("project-view").filter({ has: warning });
+    await expect(warning).toContainText("프로젝트 경로에 접근할 수 없습니다");
+    await expect(view.getByRole("button", { name: "새 대화", exact: true })).toHaveCount(0);
+    await expect(view.getByLabel("메시지 입력")).toBeVisible();
+    await expect(view.getByRole("button", { name: "보내기", exact: true })).toBeDisabled();
     expect(starts).toBe(0);
     expect(existsSync(root)).toBe(false);
 });
@@ -111,9 +112,14 @@ for (const status of ["exited", "deleted"] as const) {
             localStorage.setItem(`grove.layout.selected.${device}`, project);
         }, { device, project: a.id });
         if (status === "deleted") await apiCall("DELETE", `/terminals/${terminal.id}`, {});
-        let mutations = 0;
+        let starts = 0;
+        const ticketStatuses: number[] = [];
+        const isTicketResponse = (r: Response) => r.request().method() === "POST" && r.url().endsWith(`/terminals/${terminal.id}/ticket`);
         page.on("request", (r) => {
-            if (r.method() === "POST" && (r.url().endsWith(`/projects/${a.id}/terminals`) || r.url().endsWith(`/terminals/${terminal.id}/ticket`))) mutations++;
+            if (r.method() === "POST" && r.url().endsWith(`/projects/${a.id}/terminals`)) starts++;
+        });
+        page.on("response", (r) => {
+            if (isTicketResponse(r)) ticketStatuses.push(r.status());
         });
         await login(page);
         const view = page.getByTestId("terminal-view");
@@ -122,12 +128,13 @@ for (const status of ["exited", "deleted"] as const) {
         if (status === "deleted") await expect(view.getByRole("alert")).toContainText("터미널이 없습니다");
         await expect(view.getByRole("button", { name: "종료", exact: true })).toHaveCount(0);
         if (status === "deleted") {
-            const checked = page.waitForResponse((r) => r.url().endsWith(`/projects/${a.id}/terminals`) && r.request().method() === "GET");
+            const checked = page.waitForResponse(isTicketResponse);
             await view.getByRole("button", { name: "터미널 다시 확인", exact: true }).click();
             await checked;
             await expect(view).toHaveAttribute("data-conn", "missing");
         }
-        expect(mutations).toBe(0);
+        expect(ticketStatuses).toEqual(status === "exited" ? [409] : [404, 404]);
+        expect(starts).toBe(0);
     });
 }
 

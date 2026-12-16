@@ -146,7 +146,7 @@ fn recent_from_row(r: &Row) -> rusqlite::Result<RecentItem> {
 }
 
 fn get_recent(conn: &Connection, id: &str) -> ApiResult<RecentItem> {
-    conn.query_row(&format!("SELECT {RCOLS} {RFROM} WHERE r.id = ?1 AND r.kind != 'terminal'"), params![id], recent_from_row)
+    conn.query_row(&format!("SELECT {RCOLS} {RFROM} WHERE r.id = ?1 AND r.kind = 'session'"), params![id], recent_from_row)
         .optional()?
         .ok_or_else(|| ApiError::not_found("최근 항목이 없습니다"))
 }
@@ -170,23 +170,17 @@ fn validate_view_state(v: &Value) -> ApiResult<()> {
     Ok(())
 }
 
-/// 자원을 열 때 호출한다. 같은 자원은 항목 하나만 유지하고 접근 시각만 갱신한다(RECENCY-002).
+/// 대화를 열 때 호출한다. 같은 대화는 항목 하나만 유지하고 접근 시각만 갱신한다(RECENCY-002).
 /// 여러 기기가 같은 대화를 보면 늦게 갱신된 기기의 낮은 `last_seen_seq`가 읽음을 되돌리지 않도록 큰 값을 유지한다(RECENT-006).
 pub async fn touch(State(app): State<App>, p: Principal, headers: HeaderMap, Json(b): Json<Touch>) -> ApiResult<Response> {
-    if b.kind == "terminal" {
-        return Err(ApiError::invalid("터미널은 최근 항목에 기록하지 않습니다"));
-    }
-    if !matches!(b.kind.as_str(), "session" | "file" | "project") {
-        return Err(ApiError::invalid("알 수 없는 항목 종류입니다"));
+    if b.kind != "session" {
+        return Err(ApiError::invalid("최근 항목에는 대화만 기록합니다"));
     }
     if b.resource_id.is_empty() || b.resource_id.len() > 4096 {
         return Err(ApiError::invalid("resource_id가 올바르지 않습니다"));
     }
     if let Some(v) = &b.view_state {
         validate_view_state(v)?;
-    }
-    if b.seen_completed_turn_id.is_some() && b.kind != "session" {
-        return Err(ApiError::invalid("완료 확인은 대화에만 사용할 수 있습니다"));
     }
     let mut intent = json!({ "k": b.kind, "p": b.project_id, "r": b.resource_id, "t": b.title, "v": b.view_state });
     if let Some(id) = &b.seen_completed_turn_id {
@@ -198,17 +192,10 @@ pub async fn touch(State(app): State<App>, p: Principal, headers: HeaderMap, Jso
     let h = idem::body_hash("recent.touch", &intent);
     idem::run(&app, &p, &headers, &h, move |tx, now| {
         crate::projects::get(tx, &b.project_id)?;
-        let title = match b.kind.as_str() {
-            "session" => {
-                let s = crate::sessions::get(tx, &b.resource_id)?;
-                if s.project_id != b.project_id {
-                    return Err(ApiError::invalid("세션이 다른 프로젝트에 속합니다"));
-                }
-                s.title
-            }
-            "project" => crate::projects::get(tx, &b.resource_id)?.name,
-            _ => b.title.clone().unwrap_or_else(|| b.resource_id.clone()),
-        };
+        let session = crate::sessions::get(tx, &b.resource_id)?;
+        if session.project_id != b.project_id {
+            return Err(ApiError::invalid("세션이 다른 프로젝트에 속합니다"));
+        }
         let completed_seq = if let Some(id) = &b.seen_completed_turn_id {
             Some(tx.query_row(
                 "SELECT m.seq FROM turns t JOIN messages m ON m.id = t.request_message_id \
@@ -229,7 +216,7 @@ pub async fn touch(State(app): State<App>, p: Principal, headers: HeaderMap, Jso
              view_state = CASE WHEN ?8 THEN json_set(json_patch(view_state, ?7), '$.last_seen_seq', \
                  MAX(COALESCE(json_extract(view_state, '$.last_seen_seq'), 0), COALESCE(json_extract(?7, '$.last_seen_seq'), 0))) \
                  ELSE view_state END, revision = revision + 1",
-            params![id, b.kind, b.project_id, b.resource_id, title, now, view_state.to_string(), b.view_state.is_some(), b.reopen.unwrap_or(true)],
+            params![id, b.kind, b.project_id, b.resource_id, session.title, now, view_state.to_string(), b.view_state.is_some(), b.reopen.unwrap_or(true)],
         )?;
         let rid: String = tx.query_row(
             "SELECT id FROM recent_items WHERE kind = ?1 AND project_id = ?2 AND resource_id = ?3",
@@ -289,11 +276,10 @@ pub async fn list(State(app): State<App>, _p: Principal, Query(q): Query<RecentQ
             let candidates = match filter.as_str() {
                 "pinned" => " AND r.pinned != 0",
                 "hidden" => " AND r.hidden != 0",
-                "running" | "awaiting_approval" | "awaiting_input" | "unread" => " AND r.kind = 'session'",
                 _ => "",
             };
             let sql = format!(
-                "SELECT {RCOLS} {RFROM} WHERE r.kind != 'terminal'{candidates} AND (?1 IS NULL OR r.project_id = ?1)"
+                "SELECT {RCOLS} {RFROM} WHERE r.kind = 'session'{candidates} AND (?1 IS NULL OR r.project_id = ?1)"
             );
             let mut st = c.prepare(&sql)?;
             let mut filtered = Vec::new();
@@ -308,11 +294,9 @@ pub async fn list(State(app): State<App>, _p: Principal, Query(q): Query<RecentQ
                     "unread" => i.unread,
                     _ => true,
                 };
-                // 파일은 경로로도 찾되, 세션·프로젝트의 내부 UUID는 검색 대상이 아니다.
                 if !matches_status || !(needle.is_empty()
                     || i.title.to_lowercase().contains(&needle)
-                    || i.project_name.to_lowercase().contains(&needle)
-                    || (i.kind == "file" && i.resource_id.to_lowercase().contains(&needle))) {
+                    || i.project_name.to_lowercase().contains(&needle)) {
                     continue;
                 }
                 let activity = parse_time(&i.last_activity_at);
@@ -374,7 +358,7 @@ pub async fn update(
         )?;
         let item = get_recent(tx, &id)?;
         let mut event = serde_json::to_value(&item)?;
-        if item.kind == "session" && item.pinned != cur.pinned {
+        if item.pinned != cur.pinned {
             event["session_pin_changed"] = json!(true);
         }
         events::append(tx, now, "recent.updated", Some(&item.project_id), None, &event)?;

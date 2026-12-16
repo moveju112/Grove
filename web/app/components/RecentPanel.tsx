@@ -70,8 +70,8 @@ export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS,
         return readRecentRange(range, limit, previous);
     },
         { keepPreviousData: true, scope: "recent:range" });
-    // 이전 데몬에서 반환하는 터미널 기록도 최근 목록에 표시하지 않는다.
-    const items = recent.data?.items.filter((it) => it.kind !== "terminal" && !hides.isHidden(it));
+    // 이전 데몬이 반환한 기록에서도 대화만 표시한다.
+    const items = recent.data?.items.filter((it) => it.kind === "session" && !hides.isHidden(it));
     // 목록을 보는 동안 열 가능성이 높은 대화(실행 중·새 완료 우선, 상위 몇 개)의 본문을 미리 받아 둔다. 한 번 받고 구독은 바로 놓는다.
     const paneVisible = usePaneVisible();
     const pageVisible = usePageVisible();
@@ -103,20 +103,17 @@ export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS,
         }
     }, [visible, ready, range, windows, serverBlocked]);
 
-    const openItem = (it: RecentItem, how: "here" | "right" | "down" = "here") => {
+    const openItem = (it: RecentItem) => {
         const attempt = ++accessAttempt.current;
         setAccessError(null);
-        if (it.kind === "session") open({ kind: "session", project_id: it.project_id, resource_id: it.resource_id, title: it.title }, how);
-        else if (it.kind === "project") open({ kind: "project", project_id: it.project_id, resource_id: it.resource_id, title: it.title }, how);
-        else if (it.kind === "file") open({ kind: "file", project_id: it.project_id, resource_id: it.resource_id, filePath: it.resource_id, title: it.title }, how);
-        else return;
+        open({ kind: "session", project_id: it.project_id, resource_id: it.resource_id, title: it.title });
         if (serverBlocked) return;
         // 접근 기록은 갱신하되 대화의 정렬·시간 표시는 마지막 메시지·확정 답변 시각을 그대로 쓴다.
         // view_state를 보내지 않아 읽던 위치·읽음 정보는 그대로 둔다.
         // 완료 확인은 클릭한 요청 ID만 보낸다. 그 뒤 도착한 다른 완료까지 확인하지 않는다.
         void hides.reopen(it, () => api.post<void>("/recent/touch", {
-            kind: it.kind, project_id: it.project_id, resource_id: it.resource_id, title: it.title,
-            ...(it.kind === "session" && it.completion_unread && it.completed_turn_id
+            kind: "session", project_id: it.project_id, resource_id: it.resource_id, title: it.title,
+            ...(it.completion_unread && it.completed_turn_id
                 ? { seen_completed_turn_id: it.completed_turn_id } : {}),
         }))
             .catch((e) => {
@@ -188,24 +185,24 @@ export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS,
     );
 
     function row(it: RecentItem, linkedTo?: string) {
-        const running = it.kind === "session" && it.status === "running";
-        const completed = it.kind === "session" && it.completion_unread;
-        const question = it.kind === "session" && it.status === "awaiting_input";
+        const running = it.status === "running";
+        const completed = it.completion_unread;
+        const question = it.status === "awaiting_input";
         return (
                     <GroveListItem key={it.id} xstyle={[presentation === "sidebar" && workspaceStyles.recentRow, workspaceStyles.recentState,
                         running && workspaceStyles.recentRunning, running && runningMotion && workspaceStyles.recentRunningMotion,
                         running && runningMotion && workspaceStyles.recentRunningPhase(...runningPhase(it.id))]}
                         data-testid={presentation === "home" ? "home-recent-item" : "recent-item"}
                         data-recent-state={running ? "running" : question ? "question" : completed ? "completed" : undefined}
-                        data-session={it.kind === "session" ? it.resource_id : undefined} label={
+                        data-session={it.resource_id} label={
                         <Button type="button" appearance="navigation" density={presentation === "home" ? "touch" : undefined}
                             xstyle={presentation === "sidebar" && [workspaceStyles.recentRowControl, workspaceStyles.recentTitle]}
                             aria-description={running ? "실행 중" : completed ? "완료 · 확인 안 함" : undefined}
                             onPointerDown={() => warmProject?.(it.project_id)} onFocus={() => warmProject?.(it.project_id)}
                             onClick={() => openItem(it)} title={`${it.project_name} · ${it.title}${linkedTo ? ` · 분할로 함께 열림: ${linkedTo}` : ""}`}
-                            draggable={["session", "project", "file"].includes(it.kind)}
+                            draggable
                             onDragStart={(e) => {
-                                const target = { kind: it.kind, project_id: it.project_id, resource_id: it.resource_id, title: it.title, ...(it.kind === "file" ? { filePath: it.resource_id } : {}) };
+                                const target = { kind: "session", project_id: it.project_id, resource_id: it.resource_id, title: it.title };
                                 e.dataTransfer.setData(DRAG_OPEN, JSON.stringify(target));
                                 e.dataTransfer.effectAllowed = "copy";
                             }}

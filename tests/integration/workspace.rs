@@ -85,28 +85,26 @@ async fn two_projects_recent_and_split_survive_restart() {
 }
 
 #[tokio::test]
-async fn terminals_are_not_recorded_or_listed_as_recent() {
+async fn only_sessions_are_recorded_or_listed_as_recent() {
     let s = TestServer::start().await;
-    let project = s.create_project("terminal-recent").await;
+    let project = s.create_project("session-only-recent").await;
     let pid = project["id"].as_str().unwrap();
-    let (status, response) = s.post("/api/v1/recent/touch", json!({
-        "kind": "terminal", "project_id": pid, "resource_id": "new-terminal",
-    })).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{response}");
-
     let session = s.create_session(pid).await;
     let (status, response) = s.post("/api/v1/recent/touch", json!({
         "kind": "session", "project_id": pid, "resource_id": session["id"],
     })).await;
     assert_eq!(status, StatusCode::OK, "{response}");
 
-    // 이전 버전에서 기록된 터미널은 고정되어 있어도 페이지에 포함하지 않는다.
+    // 이전 버전에서 기록된 파일·프로젝트·터미널은 고정되어 있어도 페이지에 포함하지 않는다.
+    let other_resources = [("file", "notes.md"), ("project", pid), ("terminal", "terminal-id")];
     let db = rusqlite::Connection::open(s.data_dir().join("grove.db")).unwrap();
-    db.execute(
-        "INSERT INTO recent_items (id, kind, project_id, resource_id, title, last_access_at, pinned) \
-         VALUES ('legacy-recent', 'terminal', ?1, 'legacy-terminal', 'Legacy terminal', '2026-01-01T00:00:00Z', 1)",
-        [pid],
-    ).unwrap();
+    for (kind, resource_id) in other_resources {
+        db.execute(
+            "INSERT INTO recent_items (id, kind, project_id, resource_id, title, last_access_at, pinned) \
+             VALUES (?1, ?1, ?2, ?3, ?3, '2026-01-01T00:00:00Z', 1)",
+            rusqlite::params![kind, pid, resource_id],
+        ).unwrap();
+    }
     drop(db);
 
     let (status, page) = s.get("/api/v1/recent?limit=1").await;
@@ -114,6 +112,17 @@ async fn terminals_are_not_recorded_or_listed_as_recent() {
     assert_eq!(page["items"][0]["resource_id"], session["id"]);
     assert_eq!(page["total"], 1);
     assert!(page["next_offset"].is_null());
+
+    for (kind, resource_id) in other_resources {
+        let (status, response) = s.post("/api/v1/recent/touch", json!({
+            "kind": kind, "project_id": pid, "resource_id": resource_id,
+        })).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{kind}: {response}");
+        let (status, response) = s.send(Method::PATCH, &format!("/api/v1/recent/{kind}"), json!({
+            "expected_revision": 1, "pinned": false,
+        })).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{kind}: {response}");
+    }
 }
 
 #[tokio::test]
@@ -527,7 +536,7 @@ async fn completion_ack_rejects_other_sessions_and_running_turns() {
     assert_eq!(recent_session(&s, &a).await["completion_unread"], true);
 }
 
-/// RECENCY-007: 대량 최근 목록(파일 4,000 + 대화 1,000)의 정렬·검색·시간 범위·상태 필터 결과와 응답 시간.
+/// RECENCY-007: 대화 1,000개와 이전 파일 기록 4,000개가 있을 때 최근 목록의 정렬·검색·필터·응답 시간.
 /// 시간 상한은 debug 빌드·부하 차이를 감안한 병적 회귀 감시용이고, 측정값은 출력해 기록한다.
 #[tokio::test]
 async fn large_recent_list_search_sort_and_window_stay_correct_and_bounded() {
@@ -543,7 +552,6 @@ async fn large_recent_list_search_sort_and_window_stay_correct_and_bounded() {
     s.server.as_ref().unwrap().app.db.call(move |c| {
         let tx = c.transaction()?;
         for i in 0..4000 {
-            // 오래된 접근 시각(2020년)의 파일 항목. 이름에 번호를 넣어 검색 대상을 만든다.
             tx.execute(
                 "INSERT INTO recent_items (id, kind, project_id, resource_id, title, last_access_at, view_state) VALUES (?1, 'file', ?2, ?3, ?3, ?4, '{}')",
                 rusqlite::params![format!("rf{i:05}"), p2, format!("src/file-{i:05}.rs"), format!("2020-01-01T00:{:02}:{:02}Z", (i / 60) % 60, i % 60)],
@@ -551,7 +559,8 @@ async fn large_recent_list_search_sort_and_window_stay_correct_and_bounded() {
         }
         for (i, sid) in sids.iter().enumerate() {
             let created_at = format!("2021-01-01T00:{:02}:{:02}Z", (i / 60) % 60, i % 60);
-            tx.execute("UPDATE sessions SET created_at = ?2 WHERE id = ?1", rusqlite::params![sid, created_at])?;
+            tx.execute("UPDATE sessions SET created_at = ?2, title = ?3 WHERE id = ?1",
+                rusqlite::params![sid, created_at, format!("dialogue-{i:04}")])?;
             tx.execute(
                 "INSERT INTO recent_items (id, kind, project_id, resource_id, title, last_access_at, view_state) VALUES (?1, 'session', ?2, ?3, 't', ?4, '{}')",
                 rusqlite::params![format!("rs{i:05}"), p2, sid, format!("2021-01-01T00:{:02}:{:02}Z", (i / 60) % 60, i % 60)],
@@ -573,19 +582,22 @@ async fn large_recent_list_search_sort_and_window_stay_correct_and_bounded() {
         }
     };
     let (all, t_all) = timed("/api/v1/recent?limit=50".into()).await;
-    assert_eq!(all["total"], 5000);
+    assert_eq!(all["total"], 1000);
     assert_eq!(all["items"][0]["resource_id"], newest.as_str(), "마지막 확정 답변이 가장 최근 활동");
-    assert_eq!(all["items"][1]["kind"], "session", "2021년 대화가 2020년 파일보다 앞");
-    let (found, t_q) = timed("/api/v1/recent?limit=50&q=file-03999".into()).await;
+    assert_eq!(all["items"][1]["resource_id"], sessions[998].as_str());
+    let (found, t_q) = timed("/api/v1/recent?limit=50&q=dialogue-0499".into()).await;
     assert_eq!(found["total"], 1);
+    assert_eq!(found["items"][0]["resource_id"], sessions[499].as_str());
+    let (file, _) = timed("/api/v1/recent?limit=50&q=file-03999".into()).await;
+    assert_eq!(file["total"], 0);
     let (window, t_since) = timed("/api/v1/recent?limit=50&since=2025-01-01T00:00:00Z".into()).await;
     assert_eq!(window["total"], 1);
     let (unread, t_unread) = timed("/api/v1/recent?limit=50&filter=unread".into()).await;
     assert_eq!(unread["total"], 1);
-    let (last, t_last) = timed("/api/v1/recent?limit=50&offset=4990".into()).await;
+    let (last, t_last) = timed("/api/v1/recent?limit=50&offset=990".into()).await;
     assert_eq!(last["items"].as_array().unwrap().len(), 10);
     assert!(last["next_offset"].is_null());
-    println!("recent 5000: all={t_all:?} q={t_q:?} since={t_since:?} unread={t_unread:?} last_page={t_last:?}");
+    println!("recent 1000 (4000 legacy files): all={t_all:?} q={t_q:?} since={t_since:?} unread={t_unread:?} last_page={t_last:?}");
     for t in [t_all, t_q, t_since, t_unread, t_last] {
         assert!(t < std::time::Duration::from_secs(5), "최근 목록 조회가 너무 느립니다: {t:?}");
     }
@@ -604,8 +616,10 @@ async fn recent_filters_before_paging_in_pinned_activity_and_id_order() {
             ("e", "2026-01-03T00:00:00Z", true, true),
             ("f", "2025-01-01T00:00:00Z", true, false),
         ] {
+            c.execute("INSERT INTO sessions (id, project_id, title, created_at, updated_at) VALUES (?1, ?2, 'match-' || ?1, ?3, ?3)",
+                rusqlite::params![id, project, at])?;
             c.execute("INSERT INTO recent_items (id, kind, project_id, resource_id, title, last_access_at, pinned, hidden) \
-                VALUES (?1, 'file', ?2, 'src/match-' || ?1, '파일', ?3, ?4, ?5)", rusqlite::params![id, project, at, pinned, hidden])?;
+                VALUES (?1, 'session', ?2, ?1, '대화', ?3, ?4, ?5)", rusqlite::params![id, project, at, pinned, hidden])?;
         }
         Ok(())
     }).await.unwrap();
@@ -628,8 +642,10 @@ async fn recent_pagination_offsets() {
     let s = TestServer::start().await;
     let p = s.create_project("p").await;
     let pid = p["id"].as_str().unwrap();
-    for i in 0..5 {
-        s.post("/api/v1/recent/touch", json!({ "kind": "file", "project_id": pid, "resource_id": format!("f{i}.txt") })).await;
+    for _ in 0..5 {
+        let session = s.create_session(pid).await;
+        let (status, response) = s.post("/api/v1/recent/touch", json!({ "kind": "session", "project_id": pid, "resource_id": session["id"] })).await;
+        assert_eq!(status, StatusCode::OK, "{response}");
     }
     let (_, a) = s.get("/api/v1/recent?limit=2").await;
     assert_eq!(a["total"], 5);

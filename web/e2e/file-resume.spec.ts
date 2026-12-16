@@ -3,13 +3,19 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { apiCall, ensureProjects, login, openProjectFiles } from "./helpers";
 
-test("파일 탭과 최근 항목을 다시 열면 저장 전 편집·선택·스크롤 위치를 복원한다", async ({ page }) => {
+test("Markdown 파일을 최근에 기록하지 않고 다시 열 때 편집·선택·스크롤 위치를 복원한다", async ({ page }) => {
     const { a } = await ensureProjects();
     const project = await apiCall<{ root_path: string }>("GET", `/projects/${a.id}`);
-    const name = `resume-${Date.now()}.txt`;
+    const name = `resume-${Date.now()}.md`;
     const original = Array.from({ length: 150 }, (_, i) => `원문 ${i}`).join("\n");
     const edited = `${original}\n아직 저장하지 않은 편집`;
     writeFileSync(join(project.root_path, name), original);
+    const fileTouches: string[] = [];
+    page.on("request", (request) => {
+        if (request.method() === "POST" && request.url().endsWith("/recent/touch") && request.postDataJSON()?.kind === "file") {
+            fileTouches.push(request.postDataJSON().resource_id);
+        }
+    });
     await login(page);
     await page.getByRole("button", { name: a.name, exact: true }).first().click();
     await openProjectFiles(page);
@@ -33,12 +39,17 @@ test("파일 탭과 최근 항목을 다시 열면 저장 전 편집·선택·�
     await expect(files.getByText("● 저장 안 됨", { exact: true })).toBeVisible();
     expect(readFileSync(join(project.root_path, name), "utf8")).toBe(original);
     await page.getByRole("tab", { selected: true }).getByRole("button", { name: "탭 닫기", exact: true }).click();
-    await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(name) }).click();
+    await openProjectFiles(page);
+    await files.getByRole("button", { name, exact: true }).click();
     await expect(area).toHaveValue(edited);
     await expect.poll(() => area.evaluate((node: HTMLTextAreaElement) => node.selectionStart)).toBe(position.start);
     await files.getByRole("button", { name: "저장", exact: true }).click();
     await expect(files.getByRole("status").filter({ hasText: /\S/ })).toHaveText("저장됨");
     expect(readFileSync(join(project.root_path, name), "utf8")).toBe(edited);
+    expect(fileTouches).toEqual([]);
+    const recent = page.getByRole("region", { name: "최근", exact: true });
+    await expect(recent.getByTestId("recent-list")).toHaveAttribute("aria-busy", "false");
+    await expect(recent.getByTestId("recent-item").filter({ hasText: name })).toHaveCount(0);
 });
 
 async function openFixture(page: Page, prefix: string) {
@@ -54,9 +65,9 @@ async function openFixture(page: Page, prefix: string) {
     await files.getByRole("button", { name, exact: true }).click();
     const area = files.getByLabel("파일 내용");
     await expect(area).toHaveValue("original\n");
-    const revisit = async (title = `파일 · ${a.name}`) => {
+    const revisit = async () => {
         await page.getByRole("button", { name: "새 대화 탭", exact: true }).click();
-        await page.getByRole("tablist").getByTestId("tab-title").filter({ hasText: title }).click();
+        await page.getByRole("tablist").getByTestId("tab-title").filter({ hasText: `파일 · ${a.name}` }).click();
     };
     return { project: a, name, path, files, area, revisit };
 }
@@ -100,11 +111,11 @@ test("저장 응답이 유실된 뒤 탭을 다시 열어도 자동 전송 없�
     const retry = files.getByRole("button", { name: "같은 요청 결과 확인", exact: true });
     await expect(retry).toBeVisible();
     await page.getByRole("tab", { selected: true }).getByRole("button", { name: "탭 닫기", exact: true }).click();
-    await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(name) }).click();
+    await openProjectFiles(page);
+    await files.getByRole("button", { name, exact: true }).click();
     await expect(retry).toBeVisible();
     // 새 탭에 이어받은 보류 요청도 다시 화면을 바꾼 뒤까지 유지한다.
-    await page.getByRole("button", { name: "새 대화 탭", exact: true }).click();
-    await page.getByRole("tablist").getByTestId("tab-title").filter({ hasText: name }).click();
+    await revisit();
     await expect(retry).toBeVisible();
     await expect(area).toHaveJSProperty("readOnly", true);
     expect(sent).toHaveLength(1);
@@ -115,7 +126,7 @@ test("저장 응답이 유실된 뒤 탭을 다시 열어도 자동 전송 없�
     expect(sent[1]).toEqual(sent[0]);
     await expect(area).toHaveValue("saved once\n");
     await expect(area).toHaveJSProperty("readOnly", false);
-    await revisit(name);
+    await revisit();
     await expect(retry).toHaveCount(0);
 });
 
@@ -130,15 +141,17 @@ test("로그아웃은 파일 편집·위치·보류 요청 사본을 정리한�
     expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("grove.file.")))).toEqual([]);
 });
 
-test("최근 파일 이름 끝의 콜론과 숫자를 줄 번호로 해석하지 않는다", async ({ page }) => {
+test("파일 이름 끝의 콜론과 숫자를 줄 번호로 해석하지 않는다", async ({ page }) => {
     const { a } = await ensureProjects();
     const project = await apiCall<{ root_path: string }>("GET", `/projects/${a.id}`);
     const name = `literal-${Date.now()}:42`;
     writeFileSync(join(project.root_path, name), "literal colon filename fixture");
-    await apiCall("POST", "/recent/touch", { kind: "file", project_id: a.id, resource_id: name, title: name });
     await login(page);
-    await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(name) }).click();
-    await expect(page.getByTestId("files-view").getByLabel("파일 내용")).toHaveValue("literal colon filename fixture");
+    await page.getByRole("button", { name: a.name, exact: true }).first().click();
+    await openProjectFiles(page);
+    const files = page.getByTestId("files-view");
+    await files.getByRole("button", { name, exact: true }).click();
+    await expect(files.getByLabel("파일 내용")).toHaveValue("literal colon filename fixture");
 });
 
 test("새 파일도 화면 이동 뒤 편집을 복원하고 처음 저장한 뒤에는 실제 파일로 이어 연다", async ({ page }) => {

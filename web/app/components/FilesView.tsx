@@ -381,7 +381,6 @@ function FileEditor({ copyId, projectId, path, onSaved, line, disabled, onLock }
                 : "파일이 바뀌었습니다. 복원한 편집은 보존했으며 이전 원문 기준으로 저장하므로 덮어쓰지 않습니다.",
         } : null);
         if (!restore) mutation.clear();
-        void api.post("/recent/touch", { kind: "file", project_id: projectId, resource_id: real, title: real }).catch(() => undefined);
     };
     const loadFailed = (e: unknown) => {
         // cache 본문을 보여 주던 중 실패하면 이전 본문을 남기지 않고 기존 오류 화면으로 돌아간다.
