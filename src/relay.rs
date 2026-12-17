@@ -1,10 +1,12 @@
 //! 아웃바운드 전용 릴레이 연결. 로컬 E2EE WebSocket에 불투명 frame만 전달한다.
 //! 여러 데몬이 한 릴레이를 같이 쓴다. 방 ID는 E2EE 신원 공개키의 SHA-256이고 연결마다 그 키로 서명한다.
 //! 릴레이 URL이나 인증 헤더를 오류 로그에 남기지 않는다.
-use std::{net::SocketAddr, sync::Arc, time::Duration};
+use std::{io, net::SocketAddr, sync::Arc, time::{Duration, Instant}};
 use futures_util::{SinkExt, StreamExt};
 use tokio::{sync::watch, task::{JoinHandle, JoinSet}};
-use tokio_tungstenite::{connect_async_with_config, tungstenite::{client::IntoClientRequest, protocol::WebSocketConfig, Message}};
+use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async_with_config, tungstenite::{
+    Error as WsError, Message, client::IntoClientRequest, error::ProtocolError, protocol::WebSocketConfig,
+}};
 use ed25519_dalek::{Signer, SigningKey};
 use sha2::{Digest, Sha256};
 
@@ -71,16 +73,78 @@ impl Settings {
 }
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
-#[derive(Debug, thiserror::Error)]
-enum SessionError {
-    #[error("heartbeat_timeout")]
-    HeartbeatTimeout,
-    #[error("invalid_control")]
-    InvalidControl,
-    #[error("control_closed")]
-    ControlClosed,
-    #[error("control_replaced")]
-    ControlReplaced,
+type Socket = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stage {
+    ControlConnect,
+    ControlRead,
+    ControlHeartbeat,
+    LocalConnect,
+    DataConnect,
+    LocalRead,
+    DataRead,
+    LocalWrite,
+    DataWrite,
+}
+
+// URL, 헤더, close reason, 프레임 대신 고정 분류와 코드만 로그에 전달한다.
+#[derive(Debug)]
+struct Diagnostic {
+    stage: Stage,
+    reason: &'static str,
+    http_status: Option<u16>,
+    close_code: Option<u16>,
+    io_kind: Option<io::ErrorKind>,
+    os_error: Option<i32>,
+}
+
+impl Diagnostic {
+    fn new(stage: Stage, reason: &'static str) -> Self {
+        Self { stage, reason, http_status: None, close_code: None, io_kind: None, os_error: None }
+    }
+
+    fn from_error(stage: Stage, error: &(dyn std::error::Error + 'static)) -> Self {
+        if error.is::<tokio::time::error::Elapsed>() { return Self::new(stage, "timeout"); }
+        let Some(error) = error.downcast_ref::<WsError>() else { return Self::new(stage, "transport"); };
+        match error {
+            WsError::Http(response) => {
+                let status = response.status().as_u16();
+                let reason = match (stage, status) {
+                    (_, 401 | 403) => "authentication_rejected",
+                    (Stage::ControlConnect, 409) => "control_conflict",
+                    (Stage::DataConnect, 409) => "data_conflict",
+                    (_, 429) => "rate_limited",
+                    _ => "http_rejected",
+                };
+                Self { http_status: Some(status), ..Self::new(stage, reason) }
+            }
+            WsError::Io(error) => Self {
+                io_kind: Some(error.kind()),
+                os_error: error.raw_os_error(),
+                ..Self::new(stage, "network")
+            },
+            WsError::Tls(_) => Self::new(stage, "tls"),
+            WsError::ConnectionClosed | WsError::AlreadyClosed => Self::new(stage, "connection_closed"),
+            WsError::Protocol(ProtocolError::ResetWithoutClosingHandshake) => Self::new(stage, "reset_without_close"),
+            WsError::Protocol(_) => Self::new(stage, "websocket_protocol"),
+            WsError::Capacity(_) => Self::new(stage, "websocket_capacity"),
+            WsError::Utf8(_) => Self::new(stage, "websocket_utf8"),
+            _ => Self::new(stage, "websocket"),
+        }
+    }
+
+    fn closed(stage: Stage, close_code: Option<u16>) -> Self {
+        let reason = match (stage, close_code) {
+            (Stage::ControlRead, Some(REPLACED_CLOSE_CODE)) => "control_replaced",
+            (Stage::ControlRead, _) => "control_closed",
+            // 워커는 브라우저의 정상 종료 때도 상대 데이터 소켓을 1008로 닫는다.
+            (Stage::DataRead, Some(1008)) => "relay_disconnected",
+            (_, None | Some(1000 | 1001)) => "connection_closed",
+            _ => "abnormal_close",
+        };
+        Self { close_code, ..Self::new(stage, reason) }
+    }
 }
 
 /// 릴레이가 새 제어 연결에 자리를 넘긴 이전 연결을 닫을 때 쓰는 close code(`relay/worker.mjs`의 REPLACED).
@@ -96,36 +160,7 @@ fn retry_delay(reason: &str, delay: u64) -> (u64, u64) {
     else { (delay, (delay * 2).min(MAX_RETRY_SECONDS)) }
 }
 
-// 원본 오류에는 URL·응답 헤더가 포함될 수 있다. 로그에는 분류와 HTTP 상태만 남긴다.
-fn failure_details(error: &Error) -> (&'static str, Option<u16>) {
-    if let Some(error) = error.downcast_ref::<SessionError>() {
-        return (match error {
-            SessionError::HeartbeatTimeout => "heartbeat_timeout",
-            SessionError::InvalidControl => "invalid_control",
-            SessionError::ControlClosed => "control_closed",
-            SessionError::ControlReplaced => "control_replaced",
-        }, None);
-    }
-    if error.is::<tokio::time::error::Elapsed>() { return ("timeout", None); }
-    if let Some(error) = error.downcast_ref::<tokio_tungstenite::tungstenite::Error>() {
-        use tokio_tungstenite::tungstenite::Error;
-        return match error {
-            Error::Http(response) => (match response.status().as_u16() {
-                401 | 403 => "authentication_rejected",
-                409 => "control_conflict",
-                429 => "rate_limited",
-                _ => "http_rejected",
-            }, Some(response.status().as_u16())),
-            Error::Io(_) => ("network", None),
-            Error::Tls(_) => ("tls", None),
-            Error::ConnectionClosed | Error::AlreadyClosed => ("connection_closed", None),
-            _ => ("websocket", None),
-        };
-    }
-    ("transport", None)
-}
-
-async fn connect(settings: &Settings, path: &str) -> Result<tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>, Error> {
+async fn connect(settings: &Settings, path: &str) -> Result<Socket, Error> {
     let path = format!("/relay/{}/{}", settings.room, path);
     let mut request = format!("{}{path}", settings.base).into_client_request()?;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs();
@@ -136,13 +171,20 @@ async fn connect(settings: &Settings, path: &str) -> Result<tokio_tungstenite::W
     Ok(tokio::time::timeout(Duration::from_secs(10), connect_async_with_config(request, Some(config), true)).await??.0)
 }
 
-async fn bridge(settings: Arc<Settings>, addr: SocketAddr, id: String) -> Result<(), Error> {
+async fn bridge(settings: Arc<Settings>, addr: SocketAddr, id: String) -> Result<(), Diagnostic> {
+    let began = Instant::now();
     let config = WebSocketConfig::default().max_message_size(Some(crate::e2ee::MAX_FRAME))
         .max_frame_size(Some(crate::e2ee::MAX_FRAME));
     let (mut local, _) = tokio::time::timeout(Duration::from_secs(10),
-        connect_async_with_config(format!("ws://{addr}/api/e2ee"), Some(config), true)).await??;
-    let mut remote = connect(&settings, &format!("data/{id}")).await?;
+        connect_async_with_config(format!("ws://{addr}/api/e2ee"), Some(config), true)).await
+        .map_err(|error| Diagnostic::from_error(Stage::LocalConnect, &error))?
+        .map_err(|error| Diagnostic::from_error(Stage::LocalConnect, &error))?;
+    let local_connected = Instant::now();
+    let mut remote = connect(&settings, &format!("data/{id}")).await
+        .map_err(|error| Diagnostic::from_error(Stage::DataConnect, error.as_ref()))?;
+    let data_connected = Instant::now();
     let result = relay_frames(&mut local, &mut remote).await;
+    let ended = Instant::now();
     // 한쪽이 끝나도 다른 쪽을 그냥 drop하지 않는다. close frame을 보내야 직전에 보낸 응답 끝 frame이
     // 릴레이에 먼저 도착한다. drop하면 TCP가 끊겨 릴레이가 응답 끝 전에 브라우저 연결을 1008로 닫는다.
     let close = Duration::from_secs(5);
@@ -155,106 +197,124 @@ async fn bridge(settings: Arc<Settings>, addr: SocketAddr, id: String) -> Result
         let _ = local.close(None).await;
         while let Some(Ok(_)) = local.next().await {}
     }).await;
-    result
-}
-
-async fn relay_frames<L, R>(local: &mut L, remote: &mut R) -> Result<(), Error>
-where
-    L: StreamExt<Item = Result<Message, tokio_tungstenite::tungstenite::Error>> + SinkExt<Message, Error = tokio_tungstenite::tungstenite::Error> + Unpin,
-    R: StreamExt<Item = Result<Message, tokio_tungstenite::tungstenite::Error>> + SinkExt<Message, Error = tokio_tungstenite::tungstenite::Error> + Unpin,
-{
-    loop {
-        tokio::select! {
-            message = remote.next() => {
-                let Some(message) = message else { break; };
-                match message? {
-                    Message::Text(t) => tokio::time::timeout(Duration::from_secs(30), local.send(Message::Text(t))).await??,
-                    Message::Binary(b) => tokio::time::timeout(Duration::from_secs(30), local.send(Message::Binary(b))).await??,
-                    Message::Close(_) => break,
-                    _ => {},
-                }
-            }
-            message = local.next() => {
-                let Some(message) = message else { break; };
-                match message? {
-                    Message::Text(t) => tokio::time::timeout(Duration::from_secs(30), remote.send(Message::Text(t))).await??,
-                    Message::Binary(b) => tokio::time::timeout(Duration::from_secs(30), remote.send(Message::Binary(b))).await??,
-                    Message::Close(_) => break,
-                    _ => {},
-                }
-            }
-        }
-    }
+    let end = result?;
+    if end.reason == "abnormal_close" { return Err(end); }
+    tracing::info!(stage = ?end.stage, reason = end.reason, close_code = end.close_code,
+        local_connect_ms = local_connected.duration_since(began).as_millis() as u64,
+        data_connect_ms = data_connected.duration_since(local_connected).as_millis() as u64,
+        uptime_ms = ended.duration_since(data_connected).as_millis() as u64, "릴레이 데이터 연결이 종료됐습니다");
     Ok(())
 }
 
-async fn session(settings: Arc<Settings>, addr: SocketAddr) -> Result<(), Error> {
-    let mut control = connect(&settings, "control").await?;
+async fn send(socket: &mut Socket, message: Message, timeout: Duration, stage: Stage) -> Result<(), Diagnostic> {
+    tokio::time::timeout(timeout, socket.send(message)).await
+        .map_err(|error| Diagnostic::from_error(stage, &error))?
+        .map_err(|error| Diagnostic::from_error(stage, &error))
+}
+
+async fn relay_frames(local: &mut Socket, remote: &mut Socket) -> Result<Diagnostic, Diagnostic> {
+    let write_timeout = Duration::from_secs(30);
+    loop {
+        let (read, write, message, target) = tokio::select! {
+            message = remote.next() => (Stage::DataRead, Stage::LocalWrite, message, &mut *local),
+            message = local.next() => (Stage::LocalRead, Stage::DataWrite, message, &mut *remote),
+        };
+        let Some(message) = message else { return Ok(Diagnostic::new(read, "end_of_stream")); };
+        match message.map_err(|error| Diagnostic::from_error(read, &error))? {
+            frame @ (Message::Text(_) | Message::Binary(_)) => {
+                send(target, frame, write_timeout, write).await?;
+            }
+            Message::Close(frame) => return Ok(Diagnostic::closed(read, frame.map(|frame| u16::from(frame.code)))),
+            _ => {},
+        }
+    }
+}
+
+async fn session(settings: Arc<Settings>, addr: SocketAddr, mut control: Socket) -> Result<Diagnostic, Diagnostic> {
     let mut children = JoinSet::new();
     let mut heartbeat = tokio::time::interval(Duration::from_secs(20));
     let mut alive = true;
+    let invalid_control = || Diagnostic::new(Stage::ControlRead, "invalid_control");
     loop {
         tokio::select! {
             _ = heartbeat.tick() => {
-                if !alive { return Err(SessionError::HeartbeatTimeout.into()); }
+                if !alive { return Err(Diagnostic::new(Stage::ControlHeartbeat, "heartbeat_timeout")); }
                 alive = false;
-                tokio::time::timeout(Duration::from_secs(10), control.send(Message::Text("ping".into()))).await??;
+                send(&mut control, Message::Text("ping".into()), Duration::from_secs(10), Stage::ControlHeartbeat).await?;
             }
             message = control.next() => {
-                let Some(message) = message else { return Err(SessionError::ControlClosed.into()); };
-                match message? {
+                let Some(message) = message else { return Ok(Diagnostic::new(Stage::ControlRead, "end_of_stream")); };
+                match message.map_err(|error| Diagnostic::from_error(Stage::ControlRead, &error))? {
                     Message::Text(text) if text == "pong" => alive = true,
                     Message::Text(text) => {
-                        if text.len() > 256 { return Err(SessionError::InvalidControl.into()); }
+                        if text.len() > 256 { return Err(invalid_control()); }
                         #[derive(serde::Deserialize)]
                         #[serde(deny_unknown_fields)]
                         struct Open { r#type: String, id: String }
-                        let open: Open = serde_json::from_str(&text).map_err(|_| SessionError::InvalidControl)?;
-                        let id = uuid::Uuid::parse_str(&open.id).map_err(|_| SessionError::InvalidControl)?;
+                        let open: Open = serde_json::from_str(&text).map_err(|_| invalid_control())?;
+                        let id = uuid::Uuid::parse_str(&open.id).map_err(|_| invalid_control())?;
                         if open.r#type != "open" || id.get_version_num() != 4 || id.to_string() != open.id {
-                            return Err(SessionError::InvalidControl.into());
+                            return Err(invalid_control());
                         }
                         if children.len() < 64 {
                             let settings = settings.clone();
                             children.spawn(async move {
-                                if let Err(error) = bridge(settings, addr, open.id).await {
-                                    let (reason, http_status) = failure_details(&error);
-                                    tracing::warn!(reason, http_status, "릴레이 데이터 연결에 실패했습니다");
+                                let began = Instant::now();
+                                if let Err(failure) = bridge(settings, addr, open.id).await {
+                                    tracing::warn!(stage = ?failure.stage, reason = failure.reason, http_status = failure.http_status,
+                                        close_code = failure.close_code, io_kind = ?failure.io_kind, os_error = failure.os_error,
+                                        elapsed_ms = began.elapsed().as_millis() as u64, "릴레이 데이터 연결에 실패했습니다");
                                 }
                             });
+                        } else {
+                            tracing::debug!(active_connections = children.len(), "연결 한도로 릴레이 데이터 연결을 열지 못했습니다");
                         }
                     }
-                    // 다른 연결이 이 방을 이어받았다. 같은 데이터 디렉터리의 다른 인스턴스와 번갈아 빼앗지 않도록
-                    // 일반 실패처럼 간격을 늘려 다시 시도한다.
-                    Message::Close(Some(frame)) if u16::from(frame.code) == REPLACED_CLOSE_CODE => {
-                        return Err(SessionError::ControlReplaced.into());
+                    Message::Close(frame) => {
+                        // JoinSet drop은 제어 연결에 속한 모든 데이터 연결을 종료한다.
+                        return Ok(Diagnostic::closed(Stage::ControlRead, frame.map(|frame| u16::from(frame.code))));
                     }
-                    Message::Close(_) => break,
                     Message::Ping(_) | Message::Pong(_) => {},
-                    _ => return Err(SessionError::InvalidControl.into()),
+                    _ => return Err(invalid_control()),
                 }
             }
             _ = children.join_next(), if !children.is_empty() => {},
         }
     }
-    // JoinSet drop은 모든 연결을 종료한다. 제어 연결이 끊기면 기존 data 연결도 재사용하지 않는다.
-    Ok(())
 }
 
 pub fn spawn(settings: Arc<Settings>, addr: SocketAddr, mut shutdown: watch::Receiver<bool>) -> JoinHandle<()> {
     tokio::spawn(async move {
         let mut delay = 1;
+        let mut disconnected_at: Option<Instant> = None;
         while !*shutdown.borrow() {
-            let began = std::time::Instant::now();
+            let began = Instant::now();
+            let mut connected_at = None;
             let result = tokio::select! {
                 _ = shutdown.wait_for(|v| *v) => break,
-                result = session(settings.clone(), addr) => result,
+                result = async {
+                    let control = connect(&settings, "control").await
+                        .map_err(|error| Diagnostic::from_error(Stage::ControlConnect, error.as_ref()))?;
+                    let now = Instant::now();
+                    connected_at = Some(now);
+                    tracing::info!(connect_ms = now.duration_since(began).as_millis() as u64,
+                        outage_ms = disconnected_at.take().map(|at| now.duration_since(at).as_millis() as u64),
+                        "릴레이 제어 연결이 열렸습니다");
+                    session(settings.clone(), addr, control).await
+                } => result,
             };
             if *shutdown.borrow() { break; }
-            if began.elapsed() > Duration::from_secs(60) { delay = 1; }
-            let (reason, http_status) = result.as_ref().err().map(failure_details).unwrap_or(("control_closed", None));
-            let (wait, next) = retry_delay(reason, delay);
-            tracing::warn!(reason, http_status, retry_after_seconds = wait, "릴레이 연결이 종료됐습니다. 다시 연결합니다");
+            let now = Instant::now();
+            disconnected_at.get_or_insert(now);
+            let elapsed = now.duration_since(began);
+            if elapsed > Duration::from_secs(60) { delay = 1; }
+            let (Ok(failure) | Err(failure)) = result;
+            let (wait, next) = retry_delay(failure.reason, delay);
+            tracing::warn!(stage = ?failure.stage, reason = failure.reason, http_status = failure.http_status,
+                close_code = failure.close_code, io_kind = ?failure.io_kind, os_error = failure.os_error,
+                elapsed_ms = elapsed.as_millis() as u64,
+                uptime_ms = connected_at.map(|at| now.duration_since(at).as_millis() as u64),
+                retry_after_seconds = wait, "릴레이 제어 연결이 종료됐습니다. 다시 연결합니다");
             tokio::select! {
                 _ = shutdown.wait_for(|v| *v) => break,
                 _ = tokio::time::sleep(Duration::from_secs(wait)) => {},
@@ -284,19 +344,69 @@ mod tests {
         (fixture, url.trim_end_matches('/').replace("http:", "ws:"))
     }
     #[test]
-    fn relay_failures_report_only_classification_and_http_status() {
-        use tokio_tungstenite::tungstenite::{Error as WsError, http::Response};
-        for (status, expected) in [(401, "authentication_rejected"), (403, "authentication_rejected"),
-            (409, "control_conflict"), (429, "rate_limited"), (503, "http_rejected")] {
-            let error: Error = WsError::Http(Box::new(Response::builder().status(status).body(None).unwrap())).into();
-            assert_eq!(failure_details(&error), (expected, Some(status)));
+    fn relay_failures_report_stage_and_safe_codes() {
+        use tokio_tungstenite::tungstenite::http::Response;
+        for (stage, status, reason) in [
+            (Stage::ControlConnect, 401, "authentication_rejected"),
+            (Stage::ControlConnect, 403, "authentication_rejected"),
+            (Stage::ControlConnect, 409, "control_conflict"),
+            (Stage::DataConnect, 409, "data_conflict"),
+            (Stage::LocalConnect, 409, "http_rejected"),
+            (Stage::DataConnect, 429, "rate_limited"),
+            (Stage::DataConnect, 503, "http_rejected"),
+        ] {
+            let response = Response::builder().status(status)
+                .header("Grove-Relay-Auth", "fixture-value")
+                .body(Some(b"fixture-body".to_vec())).unwrap();
+            let detail = Diagnostic::from_error(stage, &WsError::Http(Box::new(response)));
+            assert_eq!((detail.stage, detail.reason, detail.http_status), (stage, reason, Some(status)));
+            assert!(!format!("{detail:?}").contains("fixture-"));
         }
-        let error: Error = SessionError::HeartbeatTimeout.into();
-        assert_eq!(failure_details(&error), ("heartbeat_timeout", None));
-        let error: Error = SessionError::InvalidControl.into();
-        assert_eq!(failure_details(&error), ("invalid_control", None));
-        let error: Error = SessionError::ControlReplaced.into();
-        assert_eq!(failure_details(&error), ("control_replaced", None));
+
+        let reset = WsError::Protocol(ProtocolError::ResetWithoutClosingHandshake);
+        assert_eq!(Diagnostic::from_error(Stage::ControlRead, &reset).reason, "reset_without_close");
+        let error = WsError::Io(io::Error::new(io::ErrorKind::ConnectionReset, "fixture-io-message"));
+        let detail = Diagnostic::from_error(Stage::DataWrite, &error);
+        assert_eq!((detail.stage, detail.reason, detail.io_kind), (Stage::DataWrite, "network", Some(io::ErrorKind::ConnectionReset)));
+        assert!(!format!("{detail:?}").contains("fixture-io-message"));
+        let end = Diagnostic::closed(Stage::DataRead, Some(1008));
+        assert_eq!((end.reason, end.close_code), ("relay_disconnected", Some(1008)));
+        assert_eq!(Diagnostic::closed(Stage::DataRead, Some(1011)).reason, "abnormal_close");
+    }
+
+    #[tokio::test]
+    async fn control_recovery_logs_timing_and_close_code_without_peer_text() {
+        use tokio_tungstenite::{accept_async, tungstenite::protocol::CloseFrame};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("server.log");
+        let (writer, _) = crate::logging::writer(Some(&path)).unwrap();
+        let subscriber = tracing_subscriber::fmt().with_writer(writer).with_ansi(false).finish();
+        let _guard = tracing::subscriber::set_default(subscriber);
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let settings = Arc::new(Settings::new(format!("ws://{addr}"), SigningKey::from_bytes(&[1; 32])));
+        let (stop, stop_rx) = watch::channel(false);
+        let relay = spawn(settings, addr, stop_rx);
+        tokio::time::timeout(Duration::from_secs(10), async {
+            let mut first = accept_async(listener.accept().await.unwrap().0).await.unwrap();
+            first.close(Some(CloseFrame {
+                code: REPLACED_CLOSE_CODE.into(),
+                reason: "fixture-close-reason".into(),
+            })).await.unwrap();
+            let mut recovered = accept_async(listener.accept().await.unwrap().0).await.unwrap();
+            assert_eq!(recovered.next().await.unwrap().unwrap().to_text().unwrap(), "ping");
+            stop.send(true).unwrap();
+            relay.await.unwrap();
+        }).await.unwrap();
+
+        let log = std::fs::read_to_string(path).unwrap();
+        for field in ["stage=ControlRead", "reason=\"control_replaced\"", "close_code=4000",
+            "uptime_ms=", "retry_after_seconds=1", "connect_ms=", "outage_ms="] {
+            assert!(log.contains(field), "{field}");
+        }
+        assert_eq!(log.matches("outage_ms=").count(), 1);
+        assert!(!log.contains("fixture-close-reason"));
     }
 
     #[test]

@@ -31,7 +31,7 @@ import { nativeSlashCommands, type NativeSlashCommand } from "../state/nativeCom
 import { useNativeCommandCatalog } from "../state/useNativeCommandCatalog";
 import { useCapability } from "../state/capabilities";
 import { ModelSelect, useModelCatalog } from "./ModelSelect";
-import { catalogModel, modelEfforts } from "./model-catalog";
+import { catalogModel, modelEfforts, stepEffort } from "./model-catalog";
 import { FOLLOW_LABEL, SendButton } from "./SendButton";
 import { localRecoveryStorage, requireServerAction, useServerBlockReason } from "./pwa/lifecycle";
 import { serverStorage } from "../state/serverStorage";
@@ -183,6 +183,12 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
     const nativeCatalog = useNativeCommandCatalog(nativeKey, inputFocused, slashMode,
         () => nativeCommands(projectId, selectedProfile!.id, nativeSession, worktreeId));
     const efforts = modelEfforts(selectedProfile, selectedModel);
+    const effortSupported = selectedProfile?.capabilities?.effort !== false;
+    const effortShortcut = eff.mode === "model" && effortSupported && efforts.length > 0;
+    const effortOptions = eff.mode !== "model" ? undefined : [{ value: "auto", label: "auto" },
+        ...(eff.effort && eff.effort !== "auto" && !efforts.includes(eff.effort)
+            ? [{ value: eff.effort, label: `${eff.effort} · 미지원`, disabled: true }] : []),
+        ...efforts.map((value) => ({ value, label: value, disabled: !effortSupported }))];
     const tiers = selectedProfile?.capabilities.fast ? selectedModel?.service_tiers ?? [] : [];
     const fastTier = tiers.find((tier) => tier.id === "priority");
     const fastEnabled = !!eff.serviceTier && eff.serviceTier !== "default";
@@ -451,6 +457,13 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
         // 터치 기기에 연결한 물리 키보드의 Enter는 키보드 앱이 단어를 조합하는 중에도 IME를 거치지 않고 온다(Android Chrome: keyCode 13·isComposing).
         const hardware = touch && e.key === "Enter" && hardwareEnter(e, navigator.userAgent, navigator.maxTouchPoints);
         const ime = !hardware && (e.nativeEvent.isComposing || composing.current);
+        // Alt+↑/↓는 입력을 건드리지 않고 추론 단계만 옮긴다. 명령 목록이 열려 있어도 방향키 선택과 겹치지 않는다.
+        if (effortShortcut && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown") && !ime) {
+            e.preventDefault();
+            const next = stepEffort(eff.effort, efforts, e.key === "ArrowUp" ? 1 : -1);
+            if (next !== (eff.effort ?? "auto")) update({ effort: next as SendOptions["effort"] });
+            return;
+        }
         // 명령 목록이 열려 있으면 방향키로 고르고 Tab·Enter로 채운다(실행은 한 번 더 보내기).
         if (sugg.length > 0 && !ime) {
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -575,21 +588,20 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
                     effort={eff.mode === "model" ? eff.effort ?? "auto" : undefined} fast={fastEnabled}
                     save={eff.mode === "save"}
                     onExpandedChange={setExpandedModel}
+                    efforts={effortOptions} effortShortcut={effortShortcut}
+                    onEffort={(value) => update({ effort: value as SendOptions["effort"] })}
                     onFavorite={(favorite) => {
                         update({ profileId: favorite.profile_id, model: favorite.model, mode: "model",
                             effort: favorite.effort as SendOptions["effort"], serviceTier: favorite.fast ? "priority" : "default" });
                         setMsg(null);
                     }}
                     onChange={(profileId, model) => { update({ profileId, model, mode: "model" }); setMsg(null); }}>
-                    {eff.mode === "model" && <Stack direction="horizontal" align="center" justify="between" gap={2} minHeight={44}>
+                    {effortOptions && <Stack direction="horizontal" align="center" justify="between" gap={2} minHeight={44}>
                         <GroveText type="inherit" color="secondary">추론</GroveText>
                         <Select label="추론" hideLabel variant="ghost" value={eff.effort ?? "auto"}
                             controlStyle={{ minHeight: 44 }}
                             aria-description="auto는 모델 기본값" onChange={(value) => update({ effort: value as SendOptions["effort"] })}
-                            options={[{ value: "auto", label: "auto" },
-                                ...(eff.effort && eff.effort !== "auto" && !efforts.includes(eff.effort)
-                                    ? [{ value: eff.effort, label: `${eff.effort} · 미지원`, disabled: true }] : []),
-                                ...efforts.map((value) => ({ value, label: value, disabled: selectedProfile?.capabilities?.effort === false }))]} />
+                            options={effortOptions} />
                     </Stack>}
                     {eff.mode === "model" && (fastTier || fastEnabled) && <>
                         <Divider />

@@ -212,6 +212,8 @@ export async function modelSettings(scope: Locator | Page) {
 }
 
 export async function composerSetting(scope: Locator | Page, label: string) {
+    // 추론 단계는 모델 설정 안이 아니라 입력창 칩 옆의 메뉴 버튼이다.
+    if (label === "추론") return scope.getByRole("button", { name: "추론", exact: true });
     return (await modelSettings(scope)).getByRole(label === "모델 프로필" ? "button" : label === "Fast" ? "switch" : "combobox", { name: label, exact: true });
 }
 
@@ -227,6 +229,11 @@ export async function expectComposerSetting(scope: Locator | Page, label: string
     const page = "page" in scope ? scope.page() : scope;
     const focused = await page.evaluateHandle(() => document.activeElement as HTMLElement);
     const control = await composerSetting(scope, label);
+    if (label === "추론") {
+        await expectChoice(control, value);
+        await focused.dispose();
+        return;
+    }
     if (label === "Fast") await expect(control).toBeChecked({ checked: value === "true" });
     else await expectChoice(control, value);
     await closeModelSettings(scope);
@@ -241,7 +248,11 @@ export async function composerOption(view: Locator, label: string, value: string
         await composerCommand(view, command);
         return;
     }
-    if (["모델 프로필", "추론", "Fast"].includes(label)) {
+    if (label === "추론") {
+        await selectChoice(await composerSetting(view, label), String(value));
+        return;
+    }
+    if (["모델 프로필", "Fast"].includes(label)) {
         const control = await composerSetting(view, label);
         if (label === "Fast") await control.setChecked(String(value) === "true");
         else await selectChoice(control, String(value));
@@ -428,6 +439,11 @@ export async function closeMobileSidebar(page: Page) {
 /// 실제 Astryx 선택창이나 모델 하위 메뉴를 열어 값을 고른다.
 export async function selectChoice(control: Locator, value: string) {
     control = control.and(control.page().locator("button"));
+    if (await control.getAttribute("data-testid") === "model-effort") {
+        await (await choiceOptions(control)).and(control.page().locator(`[data-option-value=${JSON.stringify(value)}]`)).click();
+        await expect(control).toHaveAttribute("data-selected-value", value);
+        return;
+    }
     if (await control.getAttribute("aria-haspopup") === "menu") {
         if (value === "" || value === "__role_disabled__") {
             if (await control.getAttribute("aria-expanded") !== "true") await control.click();
@@ -477,6 +493,10 @@ async function modelChoices(control: Locator, profileId: string) {
 
 export async function choiceOptions(control: Locator) {
     control = control.and(control.page().locator("button"));
+    if (await control.getAttribute("data-testid") === "model-effort") {
+        if (await control.getAttribute("aria-expanded") !== "true") await control.click();
+        return control.page().locator(`[id=${JSON.stringify(await control.getAttribute("aria-controls"))}]`).getByRole("menuitemradio");
+    }
     if (await control.getAttribute("aria-haspopup") === "menu") {
         return modelChoices(control, (await control.getAttribute("data-selected-profile"))!);
     }

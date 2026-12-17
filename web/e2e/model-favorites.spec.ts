@@ -85,7 +85,7 @@ test("PC에서는 즐겨찾기를 공급자 열로 나누고, 같은 열 안에�
         // 움직이지 않은 클릭은 그 조합을 적용한다.
         await chip("high").click();
         await expect(chip("high")).toHaveAttribute("aria-pressed", "true");
-        await expect(panel.getByRole("combobox", { name: "추론" })).toHaveAttribute("data-selected-value", "high");
+        await expect(sessionView(page, session.id).getByTestId("model-effort")).toHaveAttribute("data-selected-value", "high");
         expect(await order()).toEqual(moved);
 
         // 지웠다 다시 추가한 즐겨찾기는 맨 아래에 붙는다.

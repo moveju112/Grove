@@ -3,6 +3,7 @@ import { usePopover } from "@astryxdesign/core/Popover";
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuDivider, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSubMenu } from "@astryxdesign/core/DropdownMenu";
 import { Text as GroveText } from "@astryxdesign/core/Text";
+import { Kbd } from "@astryxdesign/core/Kbd";
 import { Button } from "../design/Button";
 import { Icon } from "./icons";
 import { composerStyles } from "./composer.stylex";
@@ -101,16 +102,42 @@ function ModelSummary({ name, protocol, effort, fast, measuring = false }: {
     return <GroveStack as="span" direction="horizontal" align="center" wrap="wrap" gap={1} xstyle={composerStyles.modelName}>
         {providerIcon(protocol)}
         <GroveText as="span" type="inherit" data-testid={measuring ? undefined : "model-summary"}>{name}</GroveText>
-        {effort && <GroveText as="span" type="inherit" color="secondary" data-testid={measuring ? undefined : "model-effort"}>· {effort}</GroveText>}
+        {effort && <GroveText as="span" type="inherit" color="secondary">· {effort}</GroveText>}
         {fast && <GroveStack as="span" direction="horizontal" align="center" gap={0} role="img" aria-label="Fast 켜짐">
             <Icon name="fast" size={14} color="blue" />
         </GroveStack>}
     </GroveStack>;
 }
 
-export function ModelSelect({ profiles, profileId, model, effort, fast = false, ready, save, onChange, onFavorite, children, onExpandedChange }: {
+export type EffortOption = { value: string; label: string; disabled?: boolean };
+
+/// 칩 옆의 추론 단계 메뉴. 입력창의 Alt+↑/↓와 같은 값을 바꾸므로 메뉴 아래에 그 단축키를 보인다.
+function EffortMenu({ effort, options, shortcut, onChange }: {
+    effort: string; options: EffortOption[]; shortcut: boolean; onChange: (value: string) => void;
+}) {
+    const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+    return <DropdownMenu placement="above" alignment="start" hasChevron={false} menuWidth={176}
+        renderTrigger={(props) => <Button {...props} type="button" appearance="disclosure" aria-label="추론"
+            aria-keyshortcuts={shortcut ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
+            data-selected-value={effort} data-testid="model-effort" xstyle={composerStyles.effortTrigger}>
+            <GroveText as="span" type="inherit" color="secondary">{effort}</GroveText>
+            <Icon name="chevronDown" size={14} />
+        </Button>}
+        footer={shortcut && !touch ? <GroveStack direction="horizontal" align="center" justify="end" gap={1}
+            aria-hidden="true" data-testid="effort-shortcut" xstyle={composerStyles.effortHint}>
+            <Kbd keys="alt" /><Kbd keys="up" /><Kbd keys="down" />
+        </GroveStack> : undefined}>
+        <DropdownMenuRadioGroup label="추론" value={effort} onChange={onChange}>
+            {options.map((item) => <DropdownMenuRadioItem key={item.value} value={item.value} label={item.label}
+                isDisabled={item.disabled} data-option-value={item.value} />)}
+        </DropdownMenuRadioGroup>
+    </DropdownMenu>;
+}
+
+export function ModelSelect({ profiles, profileId, model, effort, fast = false, ready, save, onChange, onFavorite, children, onExpandedChange, efforts, effortShortcut = false, onEffort }: {
     profiles: ModelProfile[]; profileId: string | null; model?: string | null;
     effort?: SendOptions["effort"]; fast?: boolean;
+    efforts?: EffortOption[]; effortShortcut?: boolean; onEffort?: (value: string) => void;
     ready: boolean; save: boolean;
     onChange: (profileId: string, model: string | null) => void;
     onFavorite: (favorite: ModelFavorite) => void;
@@ -175,14 +202,15 @@ export function ModelSelect({ profiles, profileId, model, effort, fast = false, 
         measure();
         return () => observer.disconnect();
     }, [summary, shownProtocol, shownEffort, shownFast, onExpandedChange]);
-    return <GroveStack gap={0} width="fit-content" maxWidth="100%" xstyle={composerStyles.modelControl}>
+    return <GroveStack direction="horizontal" align="center" gap={0} width="fit-content" maxWidth="100%" xstyle={composerStyles.modelControl}>
         <Button {...popover.triggerProps} ref={attachTrigger}
-            onClick={popover.toggle} type="button" appearance="disclosure" width="100%" aria-label="모델 설정" title={description} xstyle={composerStyles.modelTrigger}>
-            <ModelSummary name={summary} protocol={shownProtocol} effort={shownEffort} fast={shownFast} />
+            onClick={popover.toggle} type="button" appearance="disclosure" aria-label="모델 설정" title={description} xstyle={composerStyles.modelTrigger}>
+            <ModelSummary name={summary} protocol={shownProtocol} fast={shownFast} />
             <GroveText as="span" type="inherit" ref={measurement} aria-hidden="true" xstyle={composerStyles.modelMeasurement}>
                 <ModelSummary name={summary} protocol={shownProtocol} effort={shownEffort} fast={shownFast} measuring />
             </GroveText>
         </Button>
+        {shownEffort && efforts && onEffort && <EffortMenu effort={shownEffort} options={efforts} shortcut={effortShortcut} onChange={onEffort} />}
         {prefetch.map((item) => <CatalogPrefetch key={item.id} profile={item} />)}
         {popover.render(<GroveStack gap={1} data-testid="model-settings">
                 <FavoriteChips favorites={favorites} current={currentFavorite} profiles={profiles} currentName={summary}

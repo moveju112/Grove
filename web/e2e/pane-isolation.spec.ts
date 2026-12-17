@@ -78,7 +78,6 @@ test("pane별 모델·effort·도구 선택은 초점·탭 전환·새로고침 
 test("같은 프로젝트의 분할 모델 선택과 미전송 입력은 탐색·설정 전환 뒤에도 독립적으로 유지한다", async ({ page }) => {
     const f = await fixture();
     try {
-        await apiCall("POST", "/recent/touch", { kind: "project", project_id: f.a.id, resource_id: f.a.id });
         await login(page);
         await page.getByTestId("sidebar").getByTestId("projects").getByRole("button", { name: f.a.name, exact: true }).click();
         const leftPane = page.getByTestId("pane").filter({ visible: true }).nth(0);
@@ -94,7 +93,8 @@ test("같은 프로젝트의 분할 모델 선택과 미전송 입력은 탐색�
         await composerOption(right, "모델 프로필", f.secondary);
         await right.getByLabel("메시지 입력").fill("project right draft fixture");
         await page.getByTestId("sidebar").getByTestId("projects").getByRole("button", { name: f.b.name, exact: true }).click();
-        const recentProject = page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: f.a.name, exact: false }).first();
+        // 최근 목록에는 대화만 남으므로 프로젝트로 돌아올 때는 사이드바 프로젝트 행을 쓴다.
+        const recentProject = page.getByTestId("sidebar").getByTestId("projects").getByRole("button", { name: f.a.name, exact: true });
         await recentProject.click();
         await expect(right.getByLabel("메시지 입력")).toHaveValue("project right draft fixture");
         await expectComposerSetting(right, "모델 프로필", f.secondary);

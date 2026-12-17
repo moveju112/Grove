@@ -1,10 +1,20 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AvailableModel, ModelProfile } from "../api/generated";
-import { catalogModel, latestModels, modelEfforts, prefetchProfiles, readRecentProfiles, rememberRecentProfile, RECENT_PROFILES_KEY, sortModels } from "./model-catalog";
+import { catalogModel, latestModels, modelEfforts, prefetchProfiles, readRecentProfiles, rememberRecentProfile, RECENT_PROFILES_KEY, sortModels, stepEffort } from "./model-catalog";
 
 const model = (id: string, name = id): AvailableModel => ({ id, name });
 
 describe("모델별 추론 옵션", () => {
+    it("Alt+방향키 단계 이동은 auto부터 양 끝에서 멈추고 미지원 값은 auto에서 출발한다", () => {
+        const efforts = ["low", "medium", "high"];
+        expect(stepEffort("medium", efforts, 1)).toBe("high");
+        expect(stepEffort("high", efforts, 1)).toBe("high");
+        expect(stepEffort("low", efforts, -1)).toBe("auto");
+        expect(stepEffort("auto", efforts, -1)).toBe("auto");
+        expect(stepEffort(undefined, efforts, 1)).toBe("low");
+        expect(stepEffort("max", efforts, 1)).toBe("low");
+        expect(stepEffort("auto", [], 1)).toBe("auto");
+    });
     it("Claude의 기본 모델과 명시적으로 고른 모델 각각의 목록을 사용한다", () => {
         const profile = { protocol: "claude_code", model: "default" } as ModelProfile;
         const opus = ["low", "medium", "high", "xhigh", "max"];

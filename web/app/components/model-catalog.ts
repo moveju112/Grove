@@ -10,6 +10,13 @@ export function modelEfforts(profile: ModelProfile | undefined, model: Available
     return model?.reasoning_efforts ?? (profile?.protocol === "codex_cli" || profile?.protocol === "codex_oauth" ? [] : ["low", "medium", "high"]);
 }
 
+/// 추론 단계를 auto부터 한 칸 올리거나 내린다. 양 끝에서는 멈추고, 지원하지 않는 값은 auto에서 출발한다.
+export function stepEffort(current: string | null | undefined, efforts: readonly string[], direction: 1 | -1): string {
+    const choices = ["auto", ...efforts];
+    const from = Math.max(0, choices.indexOf(current ?? "auto"));
+    return choices[Math.min(choices.length - 1, Math.max(0, from + direction))]!;
+}
+
 const VERSION = /\d+(?:[.-]\d+)*/;
 // 끝의 날짜(-20251001, -2024-08-06, -05-06, -0613)는 같은 모델의 고정본 표시로 본다.
 const SNAPSHOT = /[-_@ ](?:\d{4}-\d{2}-\d{2}|\d{8}|\d{2}-\d{2}|\d{4})$/;

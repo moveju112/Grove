@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { frames } from "./fixture";
-import { apiCall, closeModelSettings, composerOption, composerSetting, ensureProfile, ensureProjects, login, openSettings, openUsage, openTool, script, selectChoice, state } from "./helpers";
+import { apiCall, composerOption, composerSetting, ensureProfile, ensureProjects, login, openSettings, openUsage, openTool, script, selectChoice, state } from "./helpers";
 
 // UI-020: 추론 강도 선택(auto·낮음·중간·높음)과 /effort 명령. auto는 provider에 보내지 않는다.
 const requests = async () => (await (await fetch(`http://127.0.0.1:${state().fixturePort}/requests`)).json()) as Record<string, unknown>[];
@@ -17,7 +17,6 @@ test("추론 강도를 고르면 모델 요청에 들어가고 auto는 보내지
     await composerOption(view, "보내기 방식", "model");
     const sel = await composerSetting(view, "추론");
     await expect(sel).toHaveAttribute("data-selected-value", "auto");
-    await closeModelSettings(view);
     const box = view.getByLabel("메시지 입력");
 
     let before = (await requests()).length;
@@ -70,6 +69,7 @@ test("꺼진 워크플로를 고른 대화는 선택이 남고, 이번 요청은
     await expect(view.getByTestId("turn-status")).toBeVisible();
     await expect.poll(async () => (await requests()).length).toBe(before + 1);
     expect(JSON.stringify((await requests())[before])).not.toContain("WF-OFF-BODY");
+    page.once("dialog", (dialog) => dialog.accept());
     await view.getByTestId("turn-status").getByRole("button", { name: "취소" }).click();
     await expect(view.getByTestId("turn-status")).toHaveCount(0);
 });
@@ -116,7 +116,6 @@ test("실행 설정 버튼 없이 실행 상태와 취소를 제공하고 강도
     await composerOption(view, "보내기 방식", "model");
     const sel = await composerSetting(view, "추론");
     await selectChoice(sel, "low");
-    await closeModelSettings(view);
     const before = (await requests()).length;
     await script({ frames: frames.text(["진행"]).slice(0, 1), hang: true });
     await view.getByLabel("메시지 입력").fill("오래 걸리는 일");
@@ -132,6 +131,7 @@ test("실행 설정 버튼 없이 실행 상태와 취소를 제공하고 강도
     const turns = await apiCall<{ definition: { effort: string; effort_applied: { field: string; value: string } } }[]>("GET", `/sessions/${s.id}/turns`);
     expect(turns[0]!.definition).toMatchObject({ effort: "low", effort_applied: { field: "reasoning_effort", value: "low" } });
     await page.screenshot({ path: info.outputPath("running-without-settings-390.png") });
+    page.once("dialog", (dialog) => dialog.accept());
     await status.getByRole("button", { name: "취소" }).click();
     await expect(status).toHaveCount(0);
     await script({ frames: frames.text(["다음 요청"]) });

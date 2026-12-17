@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { frames } from "./fixture";
-import { apiCall, composerOption, ensureProfile, ensureProjects, login, script, state } from "./helpers";
+import { apiCall, composerOption, ensureProfile, ensureProjects, login, script, sessionView, state } from "./helpers";
 
 for (const mode of ["desktop", "mobile-light", "mobile-dark"] as const) {
     test.describe(mode, () => {
@@ -11,7 +11,7 @@ for (const mode of ["desktop", "mobile-light", "mobile-dark"] as const) {
         test("답변 이미지와 이미지 파일 링크는 썸네일에서 확대하고 누락된 원문은 다시 불러온다", async ({ page }, info) => {
             await page.emulateMedia({ colorScheme: mode === "mobile-dark" ? "dark" : "light", reducedMotion: "reduce" });
             const { a } = await ensureProjects();
-            await ensureProfile();
+            const profile = await ensureProfile();
             const title = `답변 이미지 ${mode}`;
             const session = await apiCall<{ id: string }>("POST", `/projects/${a.id}/sessions`, { title });
             await apiCall("POST", "/recent/touch", { kind: "session", project_id: a.id, resource_id: session.id });
@@ -38,8 +38,11 @@ for (const mode of ["desktop", "mobile-light", "mobile-dark"] as const) {
             await script({ frames: frames.text([
                 `이미지를 누르면 크게 볼 수 있어.\n\n![다크 시안](${state().projA}/${name}) [라이트 시안 보기](<${linked}>) ![시안 3](${name}) ![시안 4](${name}) ![시안 5](${name})\n\n![누락 시안](${missing})\n\n![외부 경로](/outside/secret.png) ![상위 경로](../secret.png)`,
             ]) });
-            const view = page.getByTestId("session-view");
+            // 앞 시험이 남긴 탭의 대화 화면과 섞이지 않도록 이 대화로 한정한다.
+            const view = sessionView(page, session.id);
             await composerOption(view, "보내기 방식", "model");
+            // 앞 시험이 이 기기에 남긴 CLI 모델 선택 대신 스크립트 응답을 주는 fixture 프로필로 보낸다.
+            await composerOption(view, "모델 프로필", profile);
             await view.getByLabel("메시지 입력").fill("시안을 보여줘");
             await view.getByRole("button", { name: "보내기", exact: true }).click();
             const answer = view.getByTestId("msg-assistant").last();

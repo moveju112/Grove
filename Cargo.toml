@@ -70,6 +70,10 @@ incremental = false
 [profile.test.package."*"]
 opt-level = 3
 
+# E2E·개발 서버도 debug 빌드라 최적화하지 않은 PBKDF2(60만 회)가 요청마다 2초 가까이 걸린다. 같은 방식으로 의존성만 최적화한다.
+[profile.dev.package."*"]
+opt-level = 3
+
 [profile.release]
 lto = "thin"
 codegen-units = 4

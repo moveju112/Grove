@@ -51,7 +51,7 @@ test("모델·추론·Fast 즐겨찾기는 두 기기에서 공유되고 공급�
         await fast.tap();
         await expect(fast).toHaveAttribute("aria-pressed", "true");
         await expect(otherPanel.getByRole("button", { name: "모델 프로필" })).toHaveAttribute("data-selected-profile", codex.id);
-        await expect(otherPanel.getByRole("combobox", { name: "추론" })).toHaveAttribute("data-selected-value", "high");
+        await expect(otherView.getByTestId("model-effort")).toHaveAttribute("data-selected-value", "high");
         await expect(otherPanel.getByRole("switch", { name: "Fast" })).toBeChecked();
         // Codex 열이 왼쪽, 그 밖의 API 열이 오른쪽이다.
         const [left, right] = await Promise.all([fast.boundingBox(), standard.boundingBox()]);
@@ -62,7 +62,7 @@ test("모델·추론·Fast 즐겨찾기는 두 기기에서 공유되고 공급�
         await standard.tap();
         await expect(standard).toHaveAttribute("aria-pressed", "true");
         await expect(otherPanel.getByRole("button", { name: "모델 프로필" })).toHaveAttribute("data-selected-profile", other.id);
-        await expect(otherPanel.getByRole("combobox", { name: "추론" })).toHaveAttribute("data-selected-value", "medium");
+        await expect(otherView.getByTestId("model-effort")).toHaveAttribute("data-selected-value", "medium");
         await expect(otherView.getByRole("img", { name: "Fast 켜짐" })).toHaveCount(0);
         await otherPanel.getByRole("button", { name: removeLabel }).tap();
         await expect(otherPanel.getByRole("button", { name: addLabel })).toBeEnabled();
@@ -100,7 +100,7 @@ test("모델·추론·Fast 즐겨찾기는 두 기기에서 공유되고 공급�
         const last = buttons.nth(4);
         await last.tap();
         await expect(last).toHaveAttribute("aria-pressed", "true");
-        await expect(otherPanel.getByRole("combobox", { name: "추론" })).toHaveAttribute("data-selected-value", "xhigh");
+        await expect(otherView.getByTestId("model-effort")).toHaveAttribute("data-selected-value", "xhigh");
 
         await device.setViewportSize({ width: 390, height: 844 });
         const cdp = await device.context().newCDPSession(device);
@@ -129,7 +129,7 @@ test("모델·추론·Fast 즐겨찾기는 두 기기에서 공유되고 공급�
         await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
         const expected = [before[0], before[2], before[3], before[4], before[1], before[5]];
         await expect.poll(keys).toEqual(expected);
-        await expect(otherPanel.getByRole("combobox", { name: "추론" })).toHaveAttribute("data-selected-value", "xhigh");
+        await expect(otherView.getByTestId("model-effort")).toHaveAttribute("data-selected-value", "xhigh");
         await page.bringToFront();
         const synced = panel.getByTestId("model-favorite-grid").getByRole("button");
         await expect.poll(() => synced.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-favorite-key")))).toEqual(expected);

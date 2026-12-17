@@ -62,6 +62,8 @@ for (const mode of ["desktop", "mobile-light", "mobile-dark"] as const) {
                     const box = image.getBoundingClientRect();
                     return image.complete && image.naturalWidth === width && box.width === 80 && box.height === 80;
                 }), { count, width: source === "animated" ? 8 : 600 })).toBe(true);
+                // 흰 캡처도 바탕과 구분되도록 사진 크기를 줄이지 않고 테두리를 겹쳐 그린다.
+                expect(await answer.getByRole("button", { name: / 미리보기$/ }).first().evaluate((node) => getComputedStyle(node, "::after").borderTopWidth)).toBe("1px");
                 await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
                 await answer.scrollIntoViewIfNeeded();
                 await page.screenshot({ path: info.outputPath(`generated-images-${mode}-${source}.png`) });

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { apiCall, choiceOptions, closeModelSettings, composerOption, composerSetting, ensureProjects, expectChoice, login, modelSettings, sessionView, state } from "./helpers";
 
 test.use({ isMobile: true, hasTouch: true });
+test.skip(process.env.GROVE_E2E_FAKE_CLI !== "1", "격리된 CLI 모델 목록 fixture 필요");
 
 for (const theme of ["light", "dark"] as const) {
     test(`390px ${theme}: Codex 추론·Fast를 실제 CLI 인자와 대기열에 보존하고 입력 카드가 넘치지 않는다`, async ({ page }, info) => {
@@ -25,7 +26,7 @@ for (const theme of ["light", "dark"] as const) {
                 .getByRole("button", { name: title, exact: false }).first().click();
             const view = sessionView(page, session.id);
             await composerOption(view, "모델 프로필", profile.id);
-            await expect(view.getByTestId("model-effort")).toHaveText("· auto");
+            await expect(view.getByTestId("model-effort")).toHaveText("auto");
             await expect(view.getByRole("img", { name: "Fast 켜짐", exact: true })).toHaveCount(0);
             const reasoning = await composerSetting(view, "추론");
             await test.step("추론 선택지 확인", async () => {
@@ -34,7 +35,7 @@ for (const theme of ["light", "dark"] as const) {
             });
             await test.step("추론 목록 닫기", () => page.keyboard.press("Escape"));
             await test.step("max 선택", () => composerOption(view, "추론", "max"));
-            await expect(view.getByTestId("model-effort")).toHaveText("· max");
+            await expect(view.getByTestId("model-effort")).toHaveText("max");
             const speed = await composerSetting(view, "Fast");
             await expect(speed).not.toBeChecked();
             const panel = await modelSettings(view);
@@ -50,8 +51,7 @@ for (const theme of ["light", "dark"] as const) {
                 })).toBe(true);
             }
             // 라벨과 값은 같은 행에 있고, 메뉴는 입력 카드와 간격을 둔다.
-            for (const [label, control] of [["모델", panel.getByRole("button", { name: "모델 프로필", exact: true })],
-                ["추론", panel.getByRole("combobox", { name: "추론", exact: true })]] as const) {
+            for (const [label, control] of [["모델", panel.getByRole("button", { name: "모델 프로필", exact: true })]] as const) {
                 const labelBox = (await panel.getByText(label, { exact: true }).first().boundingBox())!;
                 const controlBox = (await control.boundingBox())!;
                 expect(labelBox.x + labelBox.width).toBeLessThanOrEqual(controlBox.x);
@@ -99,8 +99,9 @@ for (const theme of ["light", "dark"] as const) {
                 view.getByTestId("model-effort").boundingBox(),
                 fast.boundingBox(),
             ]);
-            expect(modelBounds!.x + modelBounds!.width).toBeLessThanOrEqual(effortBounds!.x);
-            expect(effortBounds!.x + effortBounds!.width).toBeLessThanOrEqual(fastBounds!.x);
+            // Fast 표시는 모델 버튼 안에 남고, 추론 메뉴 버튼이 그 오른쪽에 붙는다.
+            expect(modelBounds!.x + modelBounds!.width).toBeLessThanOrEqual(fastBounds!.x);
+            expect(fastBounds!.x + fastBounds!.width).toBeLessThanOrEqual(effortBounds!.x);
             await expect(fast.locator("svg path")).toHaveAttribute("fill", "currentColor");
             const fastColor = await fast.locator("svg").evaluate((node) => {
                 const canvas = document.createElement("canvas").getContext("2d")!;
@@ -155,7 +156,7 @@ for (const theme of ["light", "dark"] as const) {
 
             await composerOption(view, "추론", "xhigh");
             await composerOption(view, "Fast", false);
-            await expect(view.getByTestId("model-effort")).toHaveText("· xhigh");
+            await expect(view.getByTestId("model-effort")).toHaveText("xhigh");
             await expect(view.getByRole("img", { name: "Fast 켜짐", exact: true })).toHaveCount(0);
             await expect(view.getByRole("combobox", { name: "실행 중 보내기 방식", exact: true })).toHaveCount(0);
             await view.getByLabel("메시지 입력").fill("queued reasoning and normal");
@@ -174,10 +175,9 @@ for (const theme of ["light", "dark"] as const) {
             expect(request().threadId).not.toBe(heldThread);
             await view.getByLabel("메시지 입력").fill("모델 변경 후에도 남는 초안");
             await composerOption(view, "모델 프로필", JSON.stringify([profile.id, "fixture-light"]));
-            await composerSetting(view, "추론");
             await expect((await choiceOptions(reasoning)).filter({ hasText: /^max$/ })).toHaveCount(0);
             await page.keyboard.press("Escape");
-            await closeModelSettings(view);
+            await expect(reasoning).toBeFocused();
             await expect(view.getByRole("button", { name: "보내기", exact: true })).toBeDisabled();
             await expect(view.getByLabel("메시지 입력")).toHaveValue("모델 변경 후에도 남는 초안");
             await page.reload();

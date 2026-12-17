@@ -17,6 +17,12 @@ export const attachmentStyles = stylex.create({
         paddingInline: 0,
         borderWidth: 0,
         boxShadow: "none",
+        position: "relative",
+        // 흰 배경의 캡처도 대화 바탕과 구분되도록 옅은 테두리를 사진 위에 겹쳐 80px 크기를 유지한다.
+        "::after": {
+            content: "''", position: "absolute", inset: 0, borderRadius: "inherit", pointerEvents: "none",
+            borderWidth: 1, borderStyle: "solid", borderColor: "var(--line-strong)",
+        },
         flexShrink: 0,
         overflow: "hidden",
         borderRadius: 8,
