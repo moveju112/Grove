@@ -41,3 +41,17 @@ Symptom: 앱 StyleX 스타일 하나를 추가했더니 다른 화면의 Astryx 
 Cause: 앱의 `paddingBlock: "var(--spacing-1)"` 같은 속성·값 쌍이 Astryx dist CSS와 같은 원자 클래스 이름을 만들고, 앱 CSS에서 다시 정의되면서 Astryx 규칙끼리의 적용 순서가 바뀌었다.
 Fix: 앱 스타일에서 Astryx 내부와 겹치는 spacing 변수 값 대신 px 값을 쓰고, 영향 화면의 배치 e2e로 확인한다.
 근거: `evidence: web/app/components/composer.stylex.ts`, `evidence: web/e2e/attachment-layout.mobile.spec.ts`.
+
+## Claude Code 코드 모드의 실행 중 도구가 보이지 않음
+
+Symptom: 명령이 몇 분째 도는데 화면에는 `마지막 활동 N분 전`만 보이고, 내부 `Bash` 기록은 끝난 뒤 한꺼번에 나타난다.
+Cause: 코드 모드(`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1`)의 CLI는 `REPL`·`Poll` 호출을 stream-json에 내보내지 않는다. `stop_reason: "tool_use"`로 끝난 메시지 뒤 다음 `message_start`까지 출력이 없고, 내부 명령의 tool_use·tool_result는 스크립트가 끝난 뒤 함께 온다.
+Fix: 활동 목록에 가짜 항목을 넣지 않고 `ModelOutput::unreported_tool`과 `LiveTools::Unreported`로 대기만 표시한다. 어떤 명령인지는 CLI가 보내지 않아 알 수 없다.
+근거: `evidence: src/provider/cli.rs`, `evidence: src/runner.rs`, `evidence: tests/integration/real_cli.rs`.
+
+## Codex 응답에 앱 지시문이 그대로 보임
+
+Symptom: 진행 설명이나 답변에 `::browser-complete{title="…"}`가 글로 나온다.
+Cause: Codex 플러그인(`unified-computer-use`)이 Codex 앱 화면용 신호를 독립된 진행 메시지로 보내게 한다. Grove에는 대응하는 화면이 없다.
+Fix: 지시문 한 줄만 담은 `agentMessage`는 본문·진행 설명에서 제외한다(`client_directive`). 글과 섞인 `::` 줄은 본문으로 둔다.
+근거: `evidence: src/provider/cli/codex.rs`.

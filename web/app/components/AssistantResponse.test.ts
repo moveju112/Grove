@@ -57,6 +57,13 @@ describe("실행 중 상태", () => {
         const remaining = { ...parallel, cli_activity: [{ ...bash, program: "cargo" }, { ...bash, status: "completed" }] };
         expect(liveDetail({ ...remaining, live_progress: { ...progress, running } }, 224)).toBe("cargo 실행 중 · 3분 44초");
     });
+    it("CLI가 알려 주지 않은 도구 실행도 경과 시간으로 표시한다", () => {
+        const at = new Date(0).toISOString();
+        const done = { ...content, cli_activity: [{ ...bash, status: "failed" }] };
+        const waiting = { ...done, live_progress: { at, command: { kind: "retry" as const, attempts: 2 }, running: { kind: "unreported" as const, started_at: at } } };
+        expect(liveDetail(waiting, 0)).toBe("도구 실행 중…");
+        expect(liveDetail(waiting, 262)).toBe("도구 실행 중 · 4분 22초");
+    });
     it("서버가 확인한 시도만 세고 1분부터 마지막 활동을 표시한다", () => {
         const at = new Date(0).toISOString();
         const probe = { ...content, live_progress: { at, running: { kind: "single" as const, index: 0, started_at: at }, command: { kind: "ssh_port" as const, attempts: 31 } } };

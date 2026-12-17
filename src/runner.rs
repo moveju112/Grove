@@ -1045,7 +1045,7 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
             add_cli_activity(&mut snapshot, &o.activity, activity_root.as_deref());
             add_cli_work(&mut snapshot, &o.cli_work);
             snapshot["live_progress"] = json!(live_progress(
-                &snapshot, partials.get(&sid).as_deref(), &o.activity, &mut tool_starts, crate::util::fmt_time(clock.now()),
+                &snapshot, partials.get(&sid).as_deref(), &o.activity, o.unreported_tool, &mut tool_starts, crate::util::fmt_time(clock.now()),
             ));
             partials.stage(&sid, snapshot);
             unpublished.store(true, std::sync::atomic::Ordering::Release);
@@ -1232,7 +1232,7 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
         let epoch = app.epoch.clone();
         let data = app.cfg.data_dir.clone();
         // 원문 저장부터 답변 참조 commit까지 GC·저장소 변경과 겹치지 않는다.
-        let image_guard = if out.generated_images.is_empty() && crate::attachments::media_manifest(&out.text).is_none() {
+        let image_guard = if out.generated_images.is_empty() && !crate::attachments::lists_media(&out.text, &out.response_parts) {
             None
         } else { Some(app.storage.mutations.lock().await) };
         let committed = app
@@ -1267,40 +1267,38 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
                 }
                 let mut text = out.text;
                 let mut parts = out.response_parts;
-                let images = if !completion_pending && out.tool_calls.is_empty()
-                    && let Some((reply, paths)) = crate::attachments::media_manifest(&text) {
-                    let mut images = crate::attachments::Prepared::default();
+                // 합치기가 뒤따라 중간 응답이 된 답변의 결과 목록도 첨부한다. 원문 블록을 남기면 파일이 전달되지 않는다.
+                let listed = out.tool_calls.is_empty() && crate::attachments::lists_media(&text, &parts);
+                // 마지막 답변의 목록은 첨부 순서의 정본이라 CLI가 보고한 이미지를 따로 붙이지 않는다.
+                // 앞선 조각에만 목록이 있으면 그 뒤에 만든 이미지가 빠지지 않게 둘 다 붙인다.
+                let final_list = listed && crate::attachments::lists_media(&text, parts.last().map_or(&[][..], std::slice::from_ref));
+                let mut images = if final_list { crate::attachments::Prepared::default() }
+                    else { crate::attachments::import_generated(&tx, &data, &now, &s.project_id, &out.generated_images)? };
+                if listed {
                     let read = crate::tools::spec("read").expect("read tool");
                     let can_read = (native_execution || input.request.tools.iter().any(|tool| tool.name == read.name))
                         && !matches!(crate::approvals::tool_policy(&tx, &s.project_id, &s.id, &read)?, crate::approvals::PolicyDecision::Deny(..));
-                    let missed = if can_read {
-                        let root = crate::sessions::exec_root(&tx, &s.id)?;
-                        crate::attachments::import_project_media(&tx, &data, &now, &s.project_id, &root, paths, &mut images)?
-                    } else {
-                        paths.lines().map(str::trim).filter(|line| !line.is_empty()).collect()
-                    };
-                    // 미디어가 아닌 결과 파일은 첨부 대상이 아니다. 본문에 없으면 파일 링크만 덧붙인다.
-                    // 미디어 첨부 실패와 링크로 열 수 없는 경로만 실패로 알려 답변이 비지 않게 한다.
-                    let (mut skipped, mut links) = (0, vec![]);
-                    for path in missed {
-                        match crate::attachments::file_link(path).filter(|_| !crate::attachments::media_name(path)) {
-                            Some(link) => if !reply.contains(path) { links.push(format!("- {link}")) },
-                            None => skipped += 1,
+                    let root = if can_read { Some(crate::sessions::exec_root(&tx, &s.id)?) } else { None };
+                    crate::attachments::rewrite_media_manifests(&mut text, &mut parts, |reply, paths| {
+                        let missed = match &root {
+                            Some(root) => crate::attachments::import_project_media(&tx, &data, &now, &s.project_id, root, paths, &mut images)?,
+                            None => paths.lines().map(str::trim).filter(|line| !line.is_empty()).collect(),
+                        };
+                        // 미디어가 아닌 결과 파일은 첨부 대상이 아니다. 본문에 없으면 파일 링크만 덧붙인다.
+                        // 미디어 첨부 실패와 링크로 열 수 없는 경로만 실패로 알려 답변이 비지 않게 한다.
+                        let (mut skipped, mut links) = (0, vec![]);
+                        for path in missed {
+                            match crate::attachments::file_link(path).filter(|_| !crate::attachments::media_name(path)) {
+                                Some(link) => if !reply.contains(path) { links.push(format!("- {link}")) },
+                                None => skipped += 1,
+                            }
                         }
-                    }
-                    let links = links.join("\n");
-                    let notice = (skipped != 0).then(|| format!("파일 {skipped}개를 첨부하지 못했어요. 파일 경로, 형식, 크기 또는 읽기 권한을 확인해 주세요."));
-                    let format_reply = |reply: &str| [reply, &links, notice.as_deref().unwrap_or("")].into_iter()
-                        .filter(|part| !part.is_empty()).collect::<Vec<_>>().join("\n\n");
-                    if let Some(last) = parts.last_mut()
-                        && let Some((part, _)) = crate::attachments::media_manifest(last) {
-                        *last = format_reply(part);
-                    }
-                    text = format_reply(reply);
-                    images
-                } else {
-                    crate::attachments::import_generated(&tx, &data, &now, &s.project_id, &out.generated_images)?
-                };
+                        let links = links.join("\n");
+                        let notice = (skipped != 0).then(|| format!("파일 {skipped}개를 첨부하지 못했어요. 파일 경로, 형식, 크기 또는 읽기 권한을 확인해 주세요."));
+                        Ok::<_, ApiError>([reply, &links, notice.as_deref().unwrap_or("")].into_iter()
+                            .filter(|part| !part.is_empty()).collect::<Vec<_>>().join("\n\n"))
+                    })?;
+                }
                 let mut content = json!({
                     "text": text,
                     "tool_calls": out.tool_calls.iter().map(|c| json!({ "id": c.id, "name": c.name, "arguments": c.arguments })).collect::<Vec<_>>(),
@@ -1526,6 +1524,8 @@ pub struct LiveProgress {
 pub enum LiveTools {
     Single { index: usize, started_at: String },
     Multiple { count: usize, commands: usize },
+    /// CLI가 어떤 도구인지 내보내지 않고 실행 중이다.
+    Unreported { started_at: String },
 }
 
 #[derive(Serialize, ts_rs::TS)]
@@ -1536,10 +1536,18 @@ pub enum LiveCommand {
     Retry { attempts: u32 },
 }
 
-// CliWorkStep과 같은 절대 인덱스다. 표시 한도 밖의 실행도 종료될 때까지 추적한다.
-type ToolStarts = std::collections::BTreeMap<usize, String>;
+#[derive(Default)]
+struct ToolStarts {
+    // CliWorkStep과 같은 절대 인덱스다. 표시 한도 밖의 실행도 종료될 때까지 추적한다.
+    reported: std::collections::BTreeMap<usize, String>,
+    unreported: Option<String>,
+}
 
-fn live_progress(snapshot: &Value, previous: Option<&Value>, activity: &[Value], starts: &mut ToolStarts, now: String) -> LiveProgress {
+fn live_progress(snapshot: &Value, previous: Option<&Value>, activity: &[Value], unreported_tool: bool, starts: &mut ToolStarts, now: String) -> LiveProgress {
+    // 보고된 도구가 도는 동안에도 시작 시각을 유지해, 그 도구가 먼저 끝나면 남은 대기를 이어서 잰다.
+    if !unreported_tool { starts.unreported = None; } else if starts.unreported.is_none() { starts.unreported = Some(now.clone()); }
+    let unreported = starts.unreported.clone();
+    let starts = &mut starts.reported;
     starts.retain(|&index, _| index < activity.len());
     let mut commands = 0;
     for (index, item) in activity.iter().enumerate() {
@@ -1551,7 +1559,7 @@ fn live_progress(snapshot: &Value, previous: Option<&Value>, activity: &[Value],
         }
     }
     let (running, command) = match starts.first_key_value() {
-        None => (None, live_command(activity)),
+        None => (unreported.map(|started_at| LiveTools::Unreported { started_at }), live_command(activity)),
         Some((&index, started_at)) if starts.len() == 1 => (
             Some(LiveTools::Single { index, started_at: started_at.clone() }),
             live_command(&activity[..=index]),
@@ -2809,13 +2817,27 @@ mod reasoning_tests {
             json!({"name":"Bash","status":"running","input":{"command":"stdbuf -oL tccli sso login --profile private"}}),
             json!({"kind":"command","name":"shell","status":"in_progress","input":"cat log"}),
         ];
-        let mut sample = |items: &[Value], at: &str| json!(live_progress(&json!({}), None, items, &mut starts, at.into()));
+        let mut sample = |items: &[Value], at: &str| json!(live_progress(&json!({}), None, items, false, &mut starts, at.into()));
         assert_eq!(sample(&items, "start")["running"], json!({"kind":"multiple","count":2,"commands":2}));
         items[1]["status"] = json!("completed");
         assert_eq!(sample(&items, "later"), json!({"at":"later","command":{"kind":"sso_login"},
             "running":{"kind":"single","index":0,"started_at":"start"}}));
         items[0]["status"] = json!("completed");
         assert!(sample(&items, "done")["running"].is_null());
+    }
+
+    #[test]
+    fn live_progress_reports_a_tool_wait_the_cli_did_not_describe() {
+        let mut starts = ToolStarts::default();
+        let done = [json!({"name":"Bash","status":"completed","input":{"command":"true"}})];
+        let running = [json!({"name":"Bash","status":"running","input":{"command":"true"}})];
+        let mut sample = |items: &[Value], waiting: bool, at: &str| json!(live_progress(&json!({}), None, items, waiting, &mut starts, at.into()));
+        assert!(sample(&done, false, "idle")["running"].is_null());
+        assert_eq!(sample(&done, true, "start")["running"], json!({"kind":"unreported","started_at":"start"}));
+        assert_eq!(sample(&done, true, "later")["running"], json!({"kind":"unreported","started_at":"start"}), "대기 중에는 시작 시각을 유지한다");
+        assert_eq!(sample(&running, true, "visible")["running"]["kind"], "single", "보고된 도구를 우선한다");
+        assert!(sample(&done, false, "next")["running"].is_null());
+        assert_eq!(sample(&done, true, "again")["running"]["started_at"], "again", "다음 대기는 새로 잰다");
     }
 
     #[test]
@@ -2827,13 +2849,13 @@ mod reasoning_tests {
         let mut snapshot = json!({"text":"", "cli_activity":[{"status":"running"}]});
         let items = [check("other.test", "failed"), failed.clone(), running.clone()];
         let mut starts = ToolStarts::default();
-        let progress = live_progress(&snapshot, None, &items, &mut starts, "first".into());
+        let progress = live_progress(&snapshot, None, &items, false, &mut starts, "first".into());
         assert_eq!(json!(progress), json!({"at":"first","running":{"kind":"single","index":2,"started_at":"first"},"command":{"kind":"ssh_port","attempts":2}}));
         let mut previous = snapshot.clone();
         previous["live_progress"] = json!(progress);
-        assert_eq!(live_progress(&snapshot, Some(&previous), &items, &mut starts, "heartbeat".into()).at, "first");
+        assert_eq!(live_progress(&snapshot, Some(&previous), &items, false, &mut starts, "heartbeat".into()).at, "first");
         snapshot["cli_activity"][0]["status"] = json!("failed");
-        assert_eq!(live_progress(&snapshot, Some(&previous), &items, &mut starts, "next".into()).at, "next");
+        assert_eq!(live_progress(&snapshot, Some(&previous), &items, false, &mut starts, "next".into()).at, "next");
         assert!(matches!(live_command(&[failed.clone(), check("example.test", "completed"), running]),
             Some(LiveCommand::SshPort { attempts: 1 })));
         let other = json!({"name":"Bash","status":"failed","input":{"command":"cat /dev/tcp/example.test/22"}});

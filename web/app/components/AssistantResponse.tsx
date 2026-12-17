@@ -82,8 +82,10 @@ export function liveDetail(content: ResponseContent, seconds: number): string {
     }
     const activities = content.cli_activity;
     if (running) {
-        const item = activities?.[running.index - (content.cli_activity_omitted ?? 0)];
-        const label = command?.kind === "sso_login" ? "tccli SSO 로그인 중"
+        const item = running.kind === "single" ? activities?.[running.index - (content.cli_activity_omitted ?? 0)] : undefined;
+        // CLI가 어떤 도구인지 알려 주지 않은 대기에는 앞선 명령의 재시도 문구를 붙이지 않는다.
+        const label = running.kind === "unreported" ? runningLabel()
+            : command?.kind === "sso_login" ? "tccli SSO 로그인 중"
             : command?.kind === "retry" ? `명령 재시도 중 · ${command.attempts}회`
             : command?.kind === "ssh_port" ? (command.attempts > 1 ? `SSH 포트 재확인 중 · ${command.attempts}회` : "SSH 포트 확인 중")
             : runningLabel(item);

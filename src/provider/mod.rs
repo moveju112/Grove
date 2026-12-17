@@ -198,6 +198,8 @@ pub struct ModelOutput {
     /// CLI 백엔드가 자기 안에서 실행한 도구 활동(표시 전용, Grove가 다시 실행하지 않음)
     pub activity: Vec<Value>,
     pub(crate) cli_work: Vec<CliWorkStep>,
+    /// CLI가 도구를 실행 중이지만 어떤 도구인지 내보내지 않은 대기(표시 전용). 다음 모델 요청에서 풀린다.
+    pub(crate) unreported_tool: bool,
     pub native: Option<NativeContent>,
     /// 표시할 생성 이미지. 원문·호스트 경로는 첨부로 가져온 뒤 HTTP 응답에서 제외한다.
     pub generated_images: Vec<GeneratedImage>,

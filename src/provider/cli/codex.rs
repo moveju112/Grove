@@ -105,6 +105,8 @@ struct State {
     async_questions: HashMap<String, Vec<String>>,
     /// 질문 창으로 옮긴 질문 메시지. 같은 질문과 선택지를 본문에 다시 쓰지 않는다.
     async_messages: std::collections::HashSet<String>,
+    /// 스트리밍 중 화면 지시문일 수 있어 본문에서 미뤄 둔 메시지.
+    directive_messages: std::collections::HashSet<String>,
     async_replies: Vec<String>,
 }
 
@@ -134,6 +136,24 @@ fn usage_since(total: &Usage, baseline: &Usage) -> Usage {
         cache_write_tokens: total.cache_write_tokens.map(|n| n.saturating_sub(baseline.cache_write_tokens.unwrap_or(0))),
         reasoning_tokens: total.reasoning_tokens.map(|n| n.saturating_sub(baseline.reasoning_tokens.unwrap_or(0))),
         ..Default::default()
+    }
+}
+
+/// Codex 앱이 화면 신호로 소비하는 지시문(`::browser-complete{title="…"}`)만 담은 메시지인지 본다.
+/// 플러그인은 이런 지시문을 독립된 진행 메시지로 보내게 한다. Grove에는 대응하는 화면이 없어 본문에 넣지 않는다.
+/// `streaming`이면 아직 닫히지 않은 앞부분도 지시문으로 보고, 글이 이어지면 일반 본문으로 되돌린다.
+fn client_directive(text: &str, streaming: bool) -> bool {
+    let text = text.trim();
+    if streaming && text == ":" { return true; }
+    let Some(rest) = text.strip_prefix("::") else { return false };
+    if text.len() > 512 || text.contains('\n') { return false; }
+    let name_end = rest.find(|c: char| !(c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')).unwrap_or(rest.len());
+    let (name, attrs) = rest.split_at(name_end);
+    if name.is_empty() { return streaming && attrs.is_empty(); }
+    if !name.starts_with(|c: char| c.is_ascii_lowercase()) { return false; }
+    match attrs.strip_prefix('{') {
+        Some(attrs) => attrs.ends_with('}') || (streaming && !attrs.contains('}')),
+        None => streaming && attrs.is_empty(),
     }
 }
 
@@ -322,7 +342,8 @@ impl State {
                     self.image(id.into(), super::super::GeneratedImageSource::File { root, path })?;
                 }
             }
-            "agentMessage" if self.async_messages.contains(id) => {
+            "agentMessage" if self.async_messages.contains(id) || client_directive(item["text"].as_str().unwrap_or(""), false) => {
+                self.directive_messages.remove(id);
                 self.messages.retain(|(key, _)| key != id);
                 if let Some(&index) = self.work_text.get(id) {
                     self.output.cli_work[index] = CliWorkStep::text("");
@@ -330,6 +351,7 @@ impl State {
             }
             "agentMessage" => {
                 let text = item["text"].as_str().unwrap_or("");
+                self.directive_messages.remove(id);
                 *text_slot(&mut self.messages, id) = text.into();
                 self.work_message(id, text, item["phase"].as_str(), true);
             }
@@ -466,7 +488,8 @@ impl State {
     }
 
     fn rebuild(&mut self) -> Result<(), ProviderError> {
-        self.output.response_parts = self.messages.iter().map(|(_, text)| text.clone()).collect();
+        self.output.response_parts = self.messages.iter().filter(|(id, _)| !self.directive_messages.contains(id))
+            .map(|(_, text)| text.clone()).collect();
         self.output.text = self.output.response_parts.join("\n\n");
         self.output.reasoning = self
             .reasoning
@@ -518,8 +541,20 @@ impl State {
                 let id = p["itemId"].as_str().ok_or_else(invalid)?;
                 let delta = p["delta"].as_str().ok_or_else(invalid)?;
                 if !self.async_messages.contains(id) {
-                    text_slot(&mut self.messages, id).push_str(delta);
-                    self.work_message(id, delta, None, false);
+                    let text = text_slot(&mut self.messages, id);
+                    text.push_str(delta);
+                    if client_directive(text, true) {
+                        // 공백만 먼저 온 메시지처럼 이미 보인 조각도 지시문으로 판명되면 거둔다.
+                        if self.directive_messages.insert(id.into()) && let Some(&index) = self.work_text.get(id) {
+                            self.output.cli_work[index] = CliWorkStep::text("");
+                        }
+                    } else if self.directive_messages.remove(id) {
+                        // 지시문이 아닌 글로 이어지면 미뤄 둔 앞부분까지 한 번에 보인다.
+                        let text = text.clone();
+                        self.work_message(id, &text, None, true);
+                    } else {
+                        self.work_message(id, delta, None, false);
+                    }
                 }
             }
             "item/reasoning/summaryTextDelta" => {

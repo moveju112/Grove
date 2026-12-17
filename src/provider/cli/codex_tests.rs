@@ -1172,3 +1172,45 @@ async fn fresh_app_server_waits_only_until_the_last_seen_skill_count() {
         if calls == 0 { assert!((5..=11).contains(&seen), "{seen}") } else { assert_eq!(seen, calls, "{expected}") }
     }
 }
+
+/// Codex 앱의 화면 신호(`::browser-complete{…}`)만 담은 진행 메시지는 본문과 진행 설명에 넣지 않는다.
+#[test]
+fn standalone_client_directive_messages_are_not_shown() {
+    let mut state = State { thread: "thread".into(), turn: Some("turn".into()), ..State::default() };
+    let send = |state: &mut State, method: &str, mut params: Value| {
+        params["threadId"] = json!("thread");
+        params["turnId"] = json!("turn");
+        state.notification(&json!({"method":method,"params":params})).unwrap();
+    };
+    let message = |id: &str, phase: &str, text: &str| json!({"item":{"id":id,"type":"agentMessage","phase":phase,"text":text}});
+    send(&mut state, "item/completed", message("a", "commentary", "브라우저 연결을 확인할게."));
+    for delta in ["\n", ":", ":", "browser-", "complete{title=\"Found browser", " access unavailable\"}"] {
+        send(&mut state, "item/agentMessage/delta", json!({"itemId":"d","delta":delta}));
+        if delta != "\n" {
+            assert_eq!(state.output.response_parts, ["브라우저 연결을 확인할게."], "스트리밍 중에도 노출하지 않는다: {delta}");
+            assert!(!state.output.cli_work.iter().any(|step| matches!(step, CliWorkStep::Text { text, .. } if text.contains(':'))), "{:?}", state.output.cli_work);
+        }
+    }
+    send(&mut state, "item/completed", message("d", "commentary", r#"::browser-complete{title="Found browser access unavailable"}"#));
+    send(&mut state, "item/completed", message("b", "final_answer", "브라우저 없이 진행했어."));
+    assert_eq!(state.output.response_parts, ["브라우저 연결을 확인할게.", "브라우저 없이 진행했어."]);
+    assert_eq!(state.output.text, "브라우저 연결을 확인할게.\n\n브라우저 없이 진행했어.");
+    assert!(!format!("{:?}", state.output.cli_work).contains("browser-complete"), "{:?}", state.output.cli_work);
+
+    // 지시문처럼 시작해도 일반 글이면 그대로 보인다.
+    for (id, head, tail) in [
+        ("p0", ":", " 콜론으로 시작하는 글이야."),
+        ("p1", "::", "1은 IPv6 loopback 주소야."),
+        ("p2", "::std", "::fmt 모듈을 봐."),
+        ("p3", "::note{a=1}", " 뒤에 글이 이어지면 본문이야."),
+        ("p4", "설명\n", "::browser-complete{title=\"x\"}"),
+    ] {
+        let text = format!("{head}{tail}");
+        send(&mut state, "item/agentMessage/delta", json!({"itemId":id,"delta":head}));
+        send(&mut state, "item/agentMessage/delta", json!({"itemId":id,"delta":tail}));
+        assert_eq!(state.output.response_parts.last(), Some(&text), "스트리밍 중");
+        assert!(state.output.cli_work.iter().any(|step| matches!(step, CliWorkStep::Text { text: shown, .. } if *shown == text)), "{:?}", state.output.cli_work);
+        send(&mut state, "item/completed", message(id, "commentary", &text));
+        assert_eq!(state.output.response_parts.last(), Some(&text), "완료 후");
+    }
+}

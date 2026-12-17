@@ -129,6 +129,43 @@ async fn final_media_is_snapshotted_and_never_reads_outside_the_project_or_past_
     }
 }
 
+/// 답변 직후 합치기가 들어오면 그 답변은 같은 턴의 중간 응답으로 저장된다. 결과 목록은 그대로 첨부한다.
+#[tokio::test]
+async fn media_listed_before_a_late_steer_is_still_attached() {
+    let s = TestServer::start().await;
+    let f = Fixture::start().await;
+    let profile = s.fixture_profile(&f.base).await;
+    let project = s.create_project("media-steer").await;
+    let session = s.create_session(project["id"].as_str().unwrap()).await;
+    let sid = session["id"].as_str().unwrap();
+    let root = Path::new(project["root_path"].as_str().unwrap());
+    std::fs::write(root.join("shot.png"), png(10, 10)).unwrap();
+    f.push(fixture::slow_text(&["시안이 준비됐어요.\n\n```grove-media\n", "shot.png\n```"], 300));
+    f.push(fixture::text("이어서 반영했어요."));
+    let (status, body) = s.post(&format!("/api/v1/sessions/{sid}/turns"),
+        json!({"profile_id":profile,"text":"시안 보여줘"})).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    let tid = body["turn"]["id"].as_str().unwrap();
+    s.wait_status(tid, "running").await;
+    for _ in 0..200 {
+        if !f.requests().is_empty() { break; }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let (status, body) = s.post(&format!("/api/v1/sessions/{sid}/followups"),
+        json!({"kind":"steer","text":"색을 바꿔줘","profile_id":profile,"tools":true})).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    s.wait_status(tid, "completed").await;
+    assert_eq!(f.requests().len(), 2, "합치기는 같은 턴의 다음 모델 호출로 이어진다");
+    let messages = s.get(&format!("/api/v1/sessions/{sid}/messages")).await.1;
+    let answers: Vec<&Value> = messages["items"].as_array().unwrap().iter()
+        .filter(|m| m["role"] == "assistant" && m["turn_id"] == tid).collect();
+    assert_eq!(answers.len(), 2, "{answers:?}");
+    assert!(answers.iter().all(|m| !m["content"]["text"].as_str().unwrap().contains("grove-media")), "{answers:?}");
+    let attached: Vec<&str> = answers.iter().flat_map(|m| m["content"]["attachments"].as_array().into_iter().flatten())
+        .map(|a| a["mime"].as_str().unwrap()).collect();
+    assert_eq!(attached, ["image/png"]);
+}
+
 #[tokio::test]
 async fn non_media_results_stay_project_links_without_failure_notice() {
     let s = TestServer::start().await;

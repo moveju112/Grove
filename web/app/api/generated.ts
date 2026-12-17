@@ -284,7 +284,7 @@ evidence: { step: number; text: string; text_chars: number; truncated: boolean; 
  */
 queue?: { ahead: number; active: number; limit: number; reason?: "provider" | "account" }, };
 
-export type LiveTools = { "kind": "single", index: number, started_at: string, } | { "kind": "multiple", count: number, commands: number, };
+export type LiveTools = { "kind": "single", index: number, started_at: string, } | { "kind": "multiple", count: number, commands: number, } | { "kind": "unreported", started_at: string, };
 
 export type LiveCommand = { "kind": "sso_login" } | { "kind": "ssh_port", attempts: number, } | { "kind": "retry", attempts: number, };
 

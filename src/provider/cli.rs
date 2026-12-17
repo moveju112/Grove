@@ -498,6 +498,8 @@ struct CliStream {
     claude_work_blocks: HashMap<String, BTreeMap<u64, usize>>,
     claude_context_input: Option<u64>,
     claude_completion: ClaudeCompletion,
+    /// 현재 모델 메시지가 tool_use 블록을 스트림에 내보냈는지.
+    claude_tool_reported: bool,
     codex_messages: Vec<(String, String)>,
     codex_reasoning: Vec<(String, String)>,
     native_activity_indices: HashMap<String, usize>,
@@ -597,6 +599,23 @@ impl CliStream {
         }
     }
 
+    /// 코드 모드처럼 CLI가 실행 중인 도구를 내보내지 않는 대기를 찾는다.
+    /// 모델 메시지가 도구 호출로 끝났는데 그 메시지에 보고된 tool_use가 없으면 다음 모델 요청까지 도구를 기다리는 중이다.
+    /// 내부 명령 기록은 끝난 뒤에야 한꺼번에 오므로 대기의 끝으로 보지 않는다.
+    fn claude_tool_wait(&mut self, event: &Value) {
+        match event["type"].as_str() {
+            Some("message_start") => {
+                self.claude_tool_reported = false;
+                self.output.unreported_tool = false;
+            }
+            Some("content_block_start") if event["content_block"]["type"] == "tool_use" => self.claude_tool_reported = true,
+            Some("message_delta") if event["delta"]["stop_reason"] == "tool_use" => {
+                self.output.unreported_tool = !self.claude_tool_reported;
+            }
+            _ => {}
+        }
+    }
+
     fn claude_work_stream(&mut self, parent: &str, event: &Value) {
         let event_type = event["type"].as_str();
         if event_type == Some("message_start") {
@@ -649,6 +668,7 @@ impl CliStream {
             let e = &event["event"];
             self.claude_work_stream(parent, e);
             if event["parent_tool_use_id"].is_null() {
+                self.claude_tool_wait(e);
                 if e["type"] == "message_start" {
                     self.claude_context_input = claude_context_input(&e["message"]["usage"]);
                     self.output.context_usage.get_or_insert_with(ContextUsage::default).tokens = self.claude_context_input;
@@ -755,6 +775,7 @@ impl CliStream {
             }
             apply_event(protocol, &snapshot, &mut self.output, &mut self.final_text)?;
         }
+        if protocol == "claude_code" && event["type"] == "result" { self.output.unreported_tool = false; }
         if protocol == "claude_code" && event["type"] == "result"
             && let Some(text) = &self.final_text
         {
@@ -1895,6 +1916,43 @@ EVENTS"#);
         state.apply("claude_code", &json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tool-1","is_error":false,"content":"OK"}]}})).unwrap();
         assert_eq!(state.output.activity.len(), 1);
         assert_eq!(state.output.activity[0]["status"], "completed");
+    }
+
+    /// 코드 모드의 Claude Code는 실행 중인 도구를 스트림에 내보내지 않는다. 실제 스트림에서 줄인 순서다.
+    #[test]
+    fn claude_tool_wait_without_a_reported_tool_lasts_until_the_next_model_request() {
+        let stream = |event: Value| json!({"type":"stream_event","parent_tool_use_id":null,"event":event});
+        let waits = |state: &mut CliStream, event: Value| {
+            state.apply("claude_code", &event).unwrap();
+            state.output.unreported_tool
+        };
+        let tool_stop = || json!({"type":"message_delta","delta":{"stop_reason":"tool_use"}});
+        let mut state = CliStream::default();
+        assert!(!waits(&mut state, stream(json!({"type":"message_start"}))));
+        assert!(!waits(&mut state, stream(json!({"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}))));
+        assert!(waits(&mut state, stream(tool_stop())));
+        assert!(waits(&mut state, stream(json!({"type":"message_stop"}))));
+        assert!(waits(&mut state, json!({"type":"rate_limit_event"})));
+        // 끝난 뒤에야 한꺼번에 오는 내부 명령 기록은 대기를 끝내지 않는다.
+        assert!(waits(&mut state, json!({"type":"assistant","message":{"content":[
+            {"type":"tool_use","id":"t1","name":"Bash","input":{"command":"sleep 45"}}]}})));
+        assert!(waits(&mut state, json!({"type":"user","message":{"content":[
+            {"type":"tool_result","tool_use_id":"t1","is_error":false,"content":"ok"}]}})));
+        assert_eq!(state.output.activity[0]["status"], "completed");
+        assert!(!waits(&mut state, stream(json!({"type":"message_start"}))));
+
+        // 보고된 도구는 기존 활동으로 표시한다.
+        assert!(!waits(&mut state, stream(json!({"type":"content_block_start","index":0,
+            "content_block":{"type":"tool_use","id":"t2","name":"Bash"}}))));
+        assert!(!waits(&mut state, stream(tool_stop())));
+
+        // 하위 에이전트의 메시지는 이 턴의 대기가 아니다. 결과가 오면 대기도 끝난다.
+        let mut state = CliStream::default();
+        let mut child = stream(tool_stop());
+        child["parent_tool_use_id"] = json!("agent");
+        assert!(!waits(&mut state, child));
+        assert!(waits(&mut state, stream(tool_stop())));
+        assert!(!waits(&mut state, json!({"type":"result","is_error":false,"result":"완료"})));
     }
 
     #[test]

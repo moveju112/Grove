@@ -796,7 +796,7 @@ function LiveIdentity({ content }: { content: ResponseContent }) {
     const visible = usePageVisible();
     const progress = content.live_progress;
     const running = progress?.running;
-    const at = Date.parse((running?.kind === "single" ? running.started_at : progress?.at) ?? "");
+    const at = Date.parse((running?.kind === "single" || running?.kind === "unreported" ? running.started_at : progress?.at) ?? "");
     const seconds = useSyncExternalStore(
         visible && running?.kind !== "multiple" && Number.isFinite(at) ? subscribeSecondTick : noTick,
         () => {

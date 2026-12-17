@@ -264,6 +264,33 @@ async fn cli_backend_restart_keeps_changes_without_replaying() {
     interrupted_native_work(true).await;
 }
 
+/// 느린 명령이 도는 동안 실행 중 표시를 보낸다. Claude Code 코드 모드는 도구를 내보내지 않으므로 보고되지 않은 대기로 표시한다.
+#[tokio::test]
+#[ignore]
+async fn cli_backend_reports_a_running_tool_while_a_slow_command_runs() {
+    let s = TestServer::start().await;
+    let prof = cli_profile(&s).await;
+    let p = s.create_project("cli-wait").await;
+    let sid = s.create_session(p["id"].as_str().unwrap()).await["id"].as_str().unwrap().to_string();
+    let reader = {
+        let (c, b, t, sid) = (s.client.clone(), s.base.clone(), s.token.clone(), sid.clone());
+        tokio::spawn(async move { read_sse(&c, &b, &t, None, &sid, usize::MAX, 90_000).await })
+    };
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let (st, v) = s
+        .post(&format!("/api/v1/sessions/{sid}/turns"), json!({ "profile_id": prof, "effort": "low",
+            "text": "Run the shell command `sleep 12; echo finished` exactly once, wait for it to finish, then reply with the single word done." }))
+        .await;
+    assert_eq!(st, StatusCode::ACCEPTED, "{v}");
+    let t = wait_done(&s, v["turn"]["id"].as_str().unwrap()).await;
+    assert_eq!(t["status"], "completed", "{t}");
+    let evs = reader.await.unwrap();
+    let running: Vec<&Value> = evs.iter().filter(|(name, _)| name == "partial")
+        .map(|(_, v)| &v["snapshot"]["live_progress"]["running"]).filter(|running| !running.is_null()).collect();
+    eprintln!("running: {running:?}");
+    assert!(running.iter().any(|running| matches!(running["kind"].as_str(), Some("single" | "unreported"))), "{evs:?}");
+}
+
 // AUTH-001: CLI 연결 확인은 실행 파일 버전만 확인한다(모델 호출 없음).
 #[tokio::test]
 #[ignore]

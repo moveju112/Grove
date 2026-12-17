@@ -390,6 +390,29 @@ pub(crate) fn media_manifest(text: &str) -> Option<(&str, &str)> {
     Some((reply.trim_end(), paths))
 }
 
+/// 본문이나 응답 조각 가운데 결과 파일 목록으로 끝나는 것이 있는지.
+pub(crate) fn lists_media(text: &str, parts: &[String]) -> bool {
+    media_manifest(text).is_some() || parts.iter().any(|part| media_manifest(part).is_some())
+}
+
+/// 응답 조각 끝의 결과 파일 목록을 `attach`가 돌려준 글로 바꾼다.
+/// 합치기 직전의 답변처럼 마지막이 아닌 조각에 붙은 목록도 같은 방식으로 처리한다.
+pub(crate) fn rewrite_media_manifests<E>(text: &mut String, parts: &mut [String],
+    mut attach: impl FnMut(&str, &str) -> Result<String, E>) -> Result<(), E> {
+    for part in parts.iter_mut() {
+        let Some((reply, paths)) = media_manifest(part) else { continue };
+        let rewritten = attach(reply, paths)?;
+        // 본문이 조각을 이어 붙인 글이면 같은 원문을 함께 바꾼다.
+        if let Some(at) = text.find(part.as_str()) { text.replace_range(at..at + part.len(), &rewritten); }
+        *part = rewritten;
+    }
+    // 조각 경계가 없거나 본문을 따로 받은 응답은 본문 끝의 목록을 처리한다.
+    if let Some((reply, paths)) = media_manifest(text) {
+        *text = attach(reply, paths)?;
+    }
+    Ok(())
+}
+
 const MEDIA_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "mp4", "m4v", "mov", "webm", "wav", "mp3", "m4a", "ogg", "oga", "opus"];
 
 /// 결과 목록에서 미디어로 의도한 파일인지. 첨부 실패 안내는 이 파일에만 띄우고, 나머지는 본문 링크로 남긴다.
@@ -844,6 +867,31 @@ pub(crate) fn gc(
 #[cfg(test)]
 mod image_tests {
     use super::*;
+
+    #[test]
+    fn media_manifests_are_rewritten_in_every_response_part() {
+        let block = |paths: &str| format!("```grove-media\n{paths}\n```");
+        let attach = |reply: &str, paths: &str| Ok::<_, ()>(format!("{reply}[{}]", paths.replace('\n', ",")));
+        // 합치기 전의 답변(중간 조각)과 마지막 답변에 각각 목록이 있다.
+        let mut parts = vec!["진행 설명".to_string(), format!("시안이야.\n\n{}", block("a.png\nb.png")), format!("고쳤어.\n\n{}", block("c.png"))];
+        let mut text = parts.join("\n\n");
+        assert!(lists_media(&text, &parts));
+        rewrite_media_manifests(&mut text, &mut parts, attach).unwrap();
+        assert_eq!(parts, ["진행 설명", "시안이야.[a.png,b.png]", "고쳤어.[c.png]"]);
+        assert_eq!(text, "진행 설명\n\n시안이야.[a.png,b.png]\n\n고쳤어.[c.png]");
+        // 본문을 마지막 답변만으로 받은 응답도 조각과 본문을 함께 바꾼다.
+        let mut parts = vec![format!("시안이야.\n\n{}", block("a.png")), "끝났어.".to_string()];
+        let mut text = "끝났어.".to_string();
+        assert!(lists_media(&text, &parts));
+        rewrite_media_manifests(&mut text, &mut parts, attach).unwrap();
+        assert_eq!((parts[0].as_str(), text.as_str()), ("시안이야.[a.png]", "끝났어."));
+        // 조각 경계가 없는 응답은 본문 끝만 본다. 본문 중간의 코드 블록은 목록이 아니다.
+        let mut text = format!("결과야.\n\n{}", block("a.png"));
+        rewrite_media_manifests(&mut text, &mut [], attach).unwrap();
+        assert_eq!(text, "결과야.[a.png]");
+        let quoted = format!("{}\n\n이 블록은 예시야.", block("a.png"));
+        assert!(!lists_media(&quoted, &[quoted.clone()]));
+    }
     #[test]
     fn jpeg_orientation_is_applied_without_upscaling() {
         let img = image::RgbImage::from_pixel(3, 7, image::Rgb([255, 0, 0]));
