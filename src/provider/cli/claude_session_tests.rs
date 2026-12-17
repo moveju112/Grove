@@ -175,6 +175,7 @@ async fn live_steer_reaches_the_running_turn_at_a_tool_boundary_or_the_next_cli_
         ("steer-tool", 1, 1, "addition", "addition"),
         ("steer-after", 1, 3, "addition", "addition"),
         ("steer-tool", 1, 1, "/data/project 여기", "<user_message>\n/data/project 여기\n</user_message>"),
+        ("steer-update", 1, 1, "addition", "addition"),
     ] {
         let root = tempfile::tempdir().unwrap();
         let cli = fixture(root.path());
@@ -194,6 +195,9 @@ async fn live_steer_reaches_the_running_turn_at_a_tool_boundary_or_the_next_cli_
         let out = task.await.unwrap().unwrap();
         assert_eq!(out.response_steers, [(id.clone(), parts)], "{prompt}");
         assert_eq!(out.response_parts.last().map(String::as_str), Some("merged"), "{prompt}");
+        if prompt == "steer-update" {
+            assert_eq!(out.response_parts, ["started", "still running", "merged"], "합치기 뒤의 알림은 사용자 메시지 다음 조각으로 보인다");
+        }
         assert_eq!(out.usage.output_tokens, output_tokens, "{prompt}");
         assert_eq!(out.usage.model_request_ms, Some(if prompt == "steer-after" { 30 } else { 10 }), "{prompt}");
         let wire = records(root.path());

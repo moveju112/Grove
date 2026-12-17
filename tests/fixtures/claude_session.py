@@ -66,7 +66,7 @@ for line in sys.stdin:
         emit(type="assistant", message={"content": [{"type": "text", "text": "started"}]})
         import time
         time.sleep(60)
-    if text in ("steer-tool", "steer-after"):
+    if text in ("steer-tool", "steer-after", "steer-update"):
         # 실행 중 합치기: CLI는 다음 경계에서 같은 uuid로 replay한다.
         emit(type="assistant", message={"content": [{"type": "text", "text": "started"}]})
         steer = json.loads(next(sys.stdin))
@@ -78,6 +78,9 @@ for line in sys.stdin:
                  usage={"output_tokens": 2})
             emit(type="system", subtype="init", session_id=session)
         emit(type="user", isReplay=True, uuid=steer["uuid"], message=steer["message"], session_id=session)
+        if text == "steer-update":
+            # 작업 중 받은 질문에는 thinking 블록 형식의 알림으로 먼저 답한다.
+            emit(type="assistant", narration_block_indexes=[0], message={"content": [{"type": "thinking", "thinking": "still running\n\n"}]})
         emit(type="assistant", message={"content": [{"type": "text", "text": "merged"}]})
         text = "merged"
     api_total += 10

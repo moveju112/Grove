@@ -334,6 +334,16 @@ fn codex_failure(message: &str) -> ProviderError {
     ProviderError::new(super::cli_failure_code(message), format!("codex: {message}"))
 }
 
+/// Claude Code가 작업 중 사용자에게 보여 주는 알림 글(순정 화면의 `· summary` 줄).
+/// API는 thinking 블록으로 보내고, CLI가 확정 이벤트의 `narration_block_indexes`에 그 블록의 content 위치를 적는다.
+/// 표시가 없는 thinking 글은 추론 요약일 수 있어 알림으로 보지 않는다. 하위 에이전트의 알림은 사용자에게 한 말이 아니다.
+fn claude_narration<'a>(event: &Value, index: usize, block: &'a Value) -> Option<&'a str> {
+    let marked = event["parent_tool_use_id"].is_null() && event["narration_block_indexes"].as_array()
+        .is_some_and(|marks| marks.iter().any(|mark| mark.as_u64() == Some(index as u64)));
+    if !marked || block["type"] != "thinking" { return None; }
+    block["thinking"].as_str().map(str::trim_end).filter(|text| !text.is_empty())
+}
+
 /// 한 줄(JSONL 이벤트)을 누적기에 반영한다.
 pub fn apply_event(protocol: &str, e: &Value, out: &mut ModelOutput, final_text: &mut Option<String>) -> Result<(), ProviderError> {
     if protocol == "claude_code" {
@@ -742,7 +752,17 @@ impl CliStream {
             if protocol == "claude_code" && event["type"] == "assistant"
                 && let Some(content) = snapshot["message"]["content"].as_array_mut()
             {
-                for c in content.iter() {
+                for (index, c) in content.iter_mut().enumerate() {
+                    if let Some(text) = claude_narration(event, index, c).map(str::to_owned) {
+                        // 스트림은 이 블록을 thinking으로 시작했다. 그 자리를 글로 바꿔 "생각함" 행이 따로 남지 않게 한다.
+                        let streamed = self.claude_work_blocks.get(parent).and_then(|blocks| blocks.values().copied()
+                            .find(|&index| matches!(self.output.cli_work[index], CliWorkStep::Thinking { .. })));
+                        if let Some(index) = streamed { self.output.cli_work[index] = CliWorkStep::text(""); }
+                        self.claude_work_snapshot(parent, CliWorkStep::text(text.as_str()));
+                        // 본문 조각으로 넘겨 일반 진행 글과 같은 자리에 보이게 한다.
+                        *c = json!({"type":"text","text":text});
+                        continue;
+                    }
                     match c["type"].as_str() {
                         Some("tool_use") => {
                             if let Some(id) = c["id"].as_str() { self.activity(id, claude_tool_activity(c)); }
@@ -1870,6 +1890,59 @@ EVENTS"#);
         }
         assert_eq!(lasts, ["", "토큰을 찾았어.", "다음 설명"], "새 글이 오기 전까지 직전 설명을 마지막 조각으로 유지한다");
         assert_eq!(state.output.response_parts, ["토큰을 찾았어.", "다음 설명"]);
+    }
+
+    /// 작업 중 받은 질문에 Claude Code가 보내는 알림. 실제 stream-json 순서를 줄였고 signature는 뺐다.
+    #[test]
+    fn claude_narration_is_shown_as_a_progress_part_instead_of_hidden_reasoning() {
+        let stream = |event: Value| json!({"type":"stream_event","parent_tool_use_id":null,"thinking_display":"updates","event":event});
+        let thinking = |text: &str| json!({"type":"thinking","thinking":text});
+        let note = "아직 첫 번째 명령이 실행 중이에요. 터미널은 닫지 마세요.";
+        let mut state = CliStream::default();
+        for event in [
+            stream(json!({"type":"message_start","message":{"id":"a"}})),
+            stream(json!({"type":"content_block_start","index":0,"content_block":thinking("")})),
+            stream(json!({"type":"content_block_stop","index":0})),
+            json!({"type":"assistant","thinking_display":"updates","message":{"id":"a","content":[thinking("")]}}),
+            stream(json!({"type":"content_block_start","index":1,"content_block":thinking("")})),
+            stream(json!({"type":"content_block_delta","index":1,"delta":{"type":"thinking_delta","thinking":"아직 첫 번째"}})),
+        ] {
+            state.apply("claude_code", &event).unwrap();
+        }
+        assert!(state.output.response_parts.is_empty(), "스트림에는 알림 표시가 없어 확정 전에는 글로 내보내지 않는다");
+        for event in [
+            stream(json!({"type":"content_block_stop","index":1})),
+            json!({"type":"assistant","thinking_display":"updates","narration_block_indexes":[0],
+                "message":{"id":"a","content":[thinking(&format!("{note}\n\n"))]}}),
+            stream(json!({"type":"message_delta","delta":{"stop_reason":"tool_use"}})),
+        ] {
+            state.apply("claude_code", &event).unwrap();
+        }
+        assert_eq!(state.output.response_parts, [note]);
+        assert_eq!(state.output.text, note);
+        assert_eq!(state.output.reasoning, "", "알림은 추론으로 세지 않는다");
+        assert_eq!(json!(state.output.cli_work), json!([{"kind":"thinking","done":true}, {"kind":"text","text":note}]));
+        assert!(state.claude_completion.completed.is_none() && state.claude_completion.active.as_ref().is_some_and(|reply| reply.text.is_empty()),
+            "알림을 턴의 최종 답변으로 복구하지 않는다");
+
+        for event in [
+            stream(json!({"type":"message_start","message":{"id":"b"}})),
+            stream(json!({"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"다 끝났어."}})),
+            json!({"type":"assistant","message":{"id":"b","content":[{"type":"text","text":"다 끝났어."}]}}),
+            json!({"type":"result","result":"다 끝났어.","usage":{}}),
+        ] {
+            state.apply("claude_code", &event).unwrap();
+        }
+        assert_eq!(state.output.response_parts, [note, "다 끝났어."], "최종 답은 알림을 덮어쓰지 않는다");
+
+        // 표시가 없는 thinking 글은 지금처럼 추론으로만 센다.
+        let mut state = CliStream::default();
+        state.apply("claude_code", &json!({"type":"assistant","message":{"content":[thinking("추론 요약")]}})).unwrap();
+        state.apply("claude_code", &json!({"type":"assistant","narration_block_indexes":[1],"message":{"content":[thinking("추론 요약")]}})).unwrap();
+        state.apply("claude_code", &json!({"type":"assistant","parent_tool_use_id":"agent","narration_block_indexes":[0],
+            "message":{"content":[thinking("추론 요약")]}})).unwrap();
+        assert!(state.output.response_parts.is_empty());
+        assert_eq!(state.output.reasoning, "추론 요약추론 요약추론 요약");
     }
 
     #[test]
