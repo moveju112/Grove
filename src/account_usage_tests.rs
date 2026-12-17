@@ -1,5 +1,7 @@
 use super::*;
+use futures_util::FutureExt;
 use serde_json::json;
+use tokio::sync::oneshot;
 
 #[test]
 fn codex_uses_every_bucket_and_does_not_duplicate_the_legacy_view() {
@@ -96,12 +98,39 @@ fn claude_does_not_invent_missing_meters_or_reuse_invalid_rows() {
 #[tokio::test]
 async fn cache_is_per_provider_and_clear_removes_old_account_values() {
     let cache = Cache::default();
-    let usage = AccountUsage { protocol:"codex_cli".into(), name:"Codex".into(), status:"available".into(),
-        limits:vec![], checked_at:"2026-01-01T00:00:00Z".into() };
-    *cache.codex.lock().await = Some((Instant::now() + Duration::from_secs(60), usage.clone()));
+    let usage = sample_usage("2026-01-01T00:00:00Z");
+    *cache.codex.value.lock().unwrap() = Some((Instant::now() + Duration::from_secs(60), usage.clone()));
     assert_eq!(cache.read("codex_cli", "ignored").await.checked_at, usage.checked_at);
     cache.clear("claude_code").await;
-    assert!(cache.codex.lock().await.is_some());
+    assert!(cache.codex.snapshot().is_some());
     cache.clear("codex_cli").await;
-    assert!(cache.codex.lock().await.is_none());
+    assert!(cache.codex.snapshot().is_none());
+}
+
+fn sample_usage(checked_at: &str) -> AccountUsage {
+    AccountUsage { protocol:"codex_cli".into(), name:"Codex".into(), status:"available".into(),
+        limits:vec![], checked_at:checked_at.into() }
+}
+
+#[tokio::test]
+async fn display_returns_expired_usage_while_a_single_refresh_updates_it() {
+    let entry = Arc::new(Entry::default());
+    let old = "2026-01-01T00:00:00Z";
+    let updated = "2026-01-01T00:01:00Z";
+    *entry.value.lock().unwrap() = Some((Instant::now(), sample_usage(old)));
+    let (finish, pending) = oneshot::channel();
+    let first = entry.read_for_display(async { pending.await.unwrap() })
+        .now_or_never().expect("기존 표시값은 공급자 응답을 기다리지 않는다");
+    assert_eq!(first.checked_at, old);
+
+    let second = entry.read_for_display(async { panic!("갱신이 겹쳐 실행됐다") })
+        .now_or_never().expect("진행 중인 갱신도 표시를 막지 않는다");
+    assert_eq!(second.checked_at, old);
+    let fresh = entry.read(async { panic!("보조 작업도 진행 중인 갱신을 재사용한다") });
+    tokio::pin!(fresh);
+    assert!(futures_util::poll!(&mut fresh).is_pending());
+
+    finish.send(sample_usage(updated)).unwrap_or_else(|_| panic!("진행 중인 갱신이 없다"));
+    assert_eq!(fresh.await.checked_at, updated);
+    assert_eq!(entry.read_for_display(async { panic!("유효한 캐시는 갱신하지 않는다") }).await.checked_at, updated);
 }

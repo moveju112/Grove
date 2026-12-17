@@ -3,6 +3,8 @@ use crate::{App, auth::Principal, error::ApiResult};
 use axum::{Json, extract::State, response::{IntoResponse, Response}};
 use serde::Serialize;
 use serde_json::Value;
+use std::future::Future;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const CLAUDE_USAGE_TTL: Duration = Duration::from_secs(5 * 60);
@@ -36,10 +38,54 @@ pub struct AccountUsageReport {
 
 #[derive(Default)]
 pub struct Cache {
-    codex: tokio::sync::Mutex<Option<(Instant, AccountUsage)>>,
-    claude: tokio::sync::Mutex<Option<(Instant, AccountUsage)>>,
+    codex: Arc<Entry>,
+    claude: Arc<Entry>,
     /// 실행이 한도 오류로 거절된 계정과 다시 시도할 시각. 조회 캐시가 따라오기 전까지 보조 작업을 대체 모델로 보낸다.
     blocked: std::sync::Mutex<std::collections::HashMap<String, Instant>>,
+}
+
+#[derive(Default)]
+struct Entry {
+    value: Mutex<Option<(Instant, AccountUsage)>>,
+    refresh: Arc<tokio::sync::Mutex<()>>,
+}
+
+impl Entry {
+    fn snapshot(&self) -> Option<(Instant, AccountUsage)> {
+        self.value.lock().expect("account usage cache").clone()
+    }
+
+    async fn read(&self, load: impl Future<Output = AccountUsage>) -> AccountUsage {
+        // 여러 기기와 보조 작업의 동시 조회도 공급자 요청 한 번으로 합친다.
+        let _refresh = self.refresh.lock().await;
+        self.refresh_if_expired(load).await
+    }
+
+    async fn read_for_display(self: &Arc<Self>, load: impl Future<Output = AccountUsage> + Send + 'static) -> AccountUsage {
+        let Some((until, usage)) = self.snapshot() else { return self.read(load).await; };
+        // 화면은 이전 값을 즉시 표시하고, 첫 요청만 만료된 캐시의 갱신을 시작한다.
+        if until <= Instant::now() && let Ok(refresh) = self.refresh.clone().try_lock_owned() {
+            let entry = self.clone();
+            tokio::spawn(async move {
+                let _refresh = refresh;
+                entry.refresh_if_expired(load).await;
+            });
+        }
+        usage
+    }
+
+    async fn refresh_if_expired(&self, load: impl Future<Output = AccountUsage>) -> AccountUsage {
+        if let Some((_, usage)) = self.snapshot().filter(|(until, _)| *until > Instant::now()) {
+            return usage;
+        }
+        let usage = load.await;
+        // 탭·기기·수동 새로고침과 무관하게 `/usage` 요청의 빈도를 제한한다.
+        let ttl = if usage.protocol == "claude_code" && usage.status != "authentication_required" {
+            CLAUDE_USAGE_TTL
+        } else { Duration::from_secs(60) };
+        *self.value.lock().expect("account usage cache") = Some((Instant::now() + ttl, usage.clone()));
+        usage
+    }
 }
 
 impl Cache {
@@ -53,41 +99,45 @@ impl Cache {
         blocked.contains_key(account)
     }
 
-    fn entry(&self, protocol: &str) -> &tokio::sync::Mutex<Option<(Instant, AccountUsage)>> {
+    fn entry(&self, protocol: &str) -> &Arc<Entry> {
         if protocol == "codex_cli" { &self.codex } else { &self.claude }
     }
 
-    pub async fn clear(&self, protocol: &str) { *self.entry(protocol).lock().await = None; }
+    pub async fn clear(&self, protocol: &str) {
+        let entry = self.entry(protocol);
+        let _refresh = entry.refresh.lock().await;
+        *entry.value.lock().expect("account usage cache") = None;
+    }
 
     pub(crate) async fn read(&self, protocol: &str, now: &str) -> AccountUsage {
-        // 여러 기기의 동시 조회도 공급자 요청 한 번으로 합친다.
-        let mut cache = self.entry(protocol).lock().await;
-        if let Some((_, usage)) = cache.as_ref().filter(|(until, _)| *until > Instant::now()) {
-            return usage.clone();
-        }
-        let result = if protocol == "codex_cli" {
-            crate::provider::cli::account_limits().await.and_then(|value| codex_limits(&value))
-        } else {
-            read_claude().await
-        };
-        let (limits, status) = match result {
-            Ok(limits) if !limits.is_empty() => (limits, "available"),
-            Ok(_) | Err("unsupported") => (vec![], "unsupported"),
-            Err("authentication_required") => (vec![], "authentication_required"),
-            Err("rate_limited") => (vec![], "rate_limited"),
-            Err(_) => (vec![], "unavailable"),
-        };
-        let usage = AccountUsage {
-            protocol: protocol.into(),
-            name: if protocol == "codex_cli" { "Codex" } else { "Claude" }.into(),
-            status: status.into(), limits, checked_at: now.into(),
-        };
-        // 탭·기기·수동 새로고침과 무관하게 `/usage` 요청의 빈도를 제한한다.
-        let ttl = if protocol == "claude_code" && status != "authentication_required" {
-            CLAUDE_USAGE_TTL
-        } else { Duration::from_secs(60) };
-        *cache = Some((Instant::now() + ttl, usage.clone()));
-        usage
+        self.entry(protocol).read(load_usage(protocol, now)).await
+    }
+
+    async fn read_for_display(&self, protocol: &str, now: &str) -> AccountUsage {
+        let entry = self.entry(protocol);
+        let protocol = protocol.to_owned();
+        let now = now.to_owned();
+        entry.read_for_display(async move { load_usage(&protocol, &now).await }).await
+    }
+}
+
+async fn load_usage(protocol: &str, now: &str) -> AccountUsage {
+    let result = if protocol == "codex_cli" {
+        crate::provider::cli::account_limits().await.and_then(|value| codex_limits(&value))
+    } else {
+        read_claude().await
+    };
+    let (limits, status) = match result {
+        Ok(limits) if !limits.is_empty() => (limits, "available"),
+        Ok(_) | Err("unsupported") => (vec![], "unsupported"),
+        Err("authentication_required") => (vec![], "authentication_required"),
+        Err("rate_limited") => (vec![], "rate_limited"),
+        Err(_) => (vec![], "unavailable"),
+    };
+    AccountUsage {
+        protocol: protocol.into(),
+        name: if protocol == "codex_cli" { "Codex" } else { "Claude" }.into(),
+        status: status.into(), limits, checked_at: now.into(),
     }
 }
 
@@ -101,7 +151,7 @@ pub(crate) fn account_protocols(c: &rusqlite::Connection) -> ApiResult<Vec<Strin
 pub async fn get(State(app): State<App>, _p: Principal) -> ApiResult<Response> {
     let protocols = app.db.call(|c| account_protocols(c)).await?;
     let now = app.now();
-    let mut accounts = futures_util::future::join_all(protocols.iter().map(|protocol| app.account_usage.read(protocol, &now))).await;
+    let mut accounts = futures_util::future::join_all(protocols.iter().map(|protocol| app.account_usage.read_for_display(protocol, &now))).await;
     // 실행이 로그인 거절로 실패한 계정은 한도 조회가 다른 이유로 실패해도 로그인이 필요하다고 표시한다.
     let signed_out = app.db.call(|c| crate::agent_auth_watch::signed_out(c)).await.unwrap_or_default();
     for account in accounts.iter_mut().filter(|account| account.status != "available" && signed_out.contains(&account.protocol)) {
