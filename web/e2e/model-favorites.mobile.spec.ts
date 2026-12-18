@@ -46,8 +46,8 @@ test("모델·추론·Fast 즐겨찾기는 두 기기에서 공유되고 공급�
         await expect(panel.getByRole("button", { name: removeLabel })).toBeEnabled();
         await device.bringToFront();
         await expect(grid.getByRole("button")).toHaveCount(2);
-        const fast = grid.getByRole("button", { name: /high · Fast 켜짐/ });
-        const standard = grid.getByRole("button", { name: /· API · medium · Fast 꺼짐$/ });
+        const fast = grid.getByRole("button", { name: /HIGH · Fast 켜짐/ });
+        const standard = grid.getByRole("button", { name: /· API · MEDIUM · Fast 꺼짐$/ });
         await fast.tap();
         await expect(fast).toHaveAttribute("aria-pressed", "true");
         await expect(otherPanel.getByRole("button", { name: "모델 프로필" })).toHaveAttribute("data-selected-profile", codex.id);
@@ -108,7 +108,7 @@ test("모델·추론·Fast 즐겨찾기는 두 기기에서 공유되고 공급�
             const box = (await button.boundingBox())!;
             return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
         };
-        const low = grid.getByRole("button", { name: /low · Fast 꺼짐/ });
+        const low = grid.getByRole("button", { name: /LOW · Fast 꺼짐/ });
         const hold = async () => {
             await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [await center(low)] });
             await expect(low).toHaveAttribute("data-order-dragging", "true");

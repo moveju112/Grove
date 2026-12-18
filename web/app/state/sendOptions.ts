@@ -80,7 +80,7 @@ export function modelOptionCapabilities(o: SendOptions): string[] {
 export function capabilityProblem(c: ModelCapabilities | undefined, options: SendOptions, images: boolean, model?: AvailableModel): string | null {
     if (options.mode !== "model") return null;
     if (options.tools && c?.tools === false) return "선택한 모델은 Grove 도구 루프 미지원입니다. 도구를 끄거나 다른 모델을 선택하세요.";
-    if (options.effort && options.effort !== "auto" && c?.effort === false) return "선택한 모델은 추론 미지원입니다. auto 또는 다른 모델을 선택하세요.";
+    if (options.effort && options.effort !== "auto" && c?.effort === false) return "선택한 모델은 추론 미지원입니다. AUTO 또는 다른 모델을 선택하세요.";
     if (images && c?.images === false) return "선택한 모델은 이미지 입력 미지원입니다. 첨부를 제거하거나 다른 모델을 선택하세요.";
     if (isExtendedEffort(options.effort) && !model?.reasoning_efforts?.includes(options.effort!)) {
         return "선택한 모델이 지원하는 추론 옵션을 선택하세요.";

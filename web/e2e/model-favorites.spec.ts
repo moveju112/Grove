@@ -39,7 +39,7 @@ test("PC에서는 즐겨찾기를 공급자 열로 나누고, 같은 열 안에�
         await expect(buttons).toHaveCount(4);
         const [claudeBox, codexBox] = await Promise.all([claudeColumn.boundingBox(), codexColumn.boundingBox()]);
         expect(claudeBox!.x + claudeBox!.width).toBeLessThanOrEqual(codexBox!.x);
-        const chip = (effort: string) => buttons.filter({ hasText: new RegExp(`^.*${effort} · Fast 꺼짐$`) }).and(panel.locator(`[aria-label*="· ${effort} ·"]`));
+        const chip = (effort: string) => buttons.filter({ hasText: new RegExp(`^.*${effort.toUpperCase()} · Fast 꺼짐$`) }).and(panel.locator(`[aria-label*="· ${effort.toUpperCase()} ·"]`));
         const center = async (button: Locator) => {
             const box = (await button.boundingBox())!;
             return { x: box.x + box.width / 2, y: box.y + box.height / 2 };

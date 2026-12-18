@@ -10,12 +10,17 @@ export function modelEfforts(profile: ModelProfile | undefined, model: Available
     return model?.reasoning_efforts ?? (profile?.protocol === "codex_cli" || profile?.protocol === "codex_oauth" ? [] : ["low", "medium", "high"]);
 }
 
+/// 추론 단계는 값(소문자)과 달리 화면에는 대문자로 보인다.
+export function effortLabel(value: string): string {
+    return value.toUpperCase();
+}
+
 /// 드롭다운의 추론 선택지를 높은 단계부터 늘어놓는다(max가 위, auto가 맨 아래). 목록에 없는 현재 값은 고를 수 없는 항목으로 남긴다.
 export function effortChoices(current: string | null | undefined, efforts: readonly string[], supported = true) {
     const value = current ?? "auto";
-    return [...[...efforts].reverse().map((item) => ({ value: item, label: item, disabled: !supported })),
-        ...(value !== "auto" && !efforts.includes(value) ? [{ value, label: `${value} · 미지원`, disabled: true }] : []),
-        { value: "auto", label: "auto", disabled: false }];
+    return [...[...efforts].reverse().map((item) => ({ value: item, label: effortLabel(item), disabled: !supported })),
+        ...(value !== "auto" && !efforts.includes(value) ? [{ value, label: `${effortLabel(value)} · 미지원`, disabled: true }] : []),
+        { value: "auto", label: effortLabel("auto"), disabled: false }];
 }
 
 /// 가로 막대의 칸. auto부터 오름차순이고, 추론을 지원하지 않는 프로필은 auto만 고를 수 있다.

@@ -8,6 +8,7 @@ import { parseContract } from "../api/validation";
 import { Button } from "../design/Button";
 import { useQuery } from "../state/store";
 import { composerStyles } from "./composer.stylex";
+import { effortLabel } from "./model-catalog";
 import { Icon } from "./icons";
 import { useAutosave } from "./settings/useAutosave";
 import { useTouchOrder } from "./useTouchOrder";
@@ -112,7 +113,7 @@ export function FavoriteChips({ favorites: { shared, state }, current, profiles,
                     const active = key === selectedKey;
                     const profile = profiles.find((p) => p.id === item.profile_id)!;
                     const label = active ? currentName : labelFor(item);
-                    const meta = `${item.effort} · Fast ${item.fast ? "켜짐" : "꺼짐"}`;
+                    const meta = `${effortLabel(item.effort)} · Fast ${item.fast ? "켜짐" : "꺼짐"}`;
                     return <Button key={key} type="button" appearance="navigation" width="100%"
                         data-favorite-key={key} data-order-dragging={drag?.id === key || undefined}
                         data-order-drop={drag?.target === key || undefined}

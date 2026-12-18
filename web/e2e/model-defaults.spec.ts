@@ -103,9 +103,20 @@ test("다른 대화에서 모델만 바꿔도 새 대화에 사용할 최신 추
         await page.keyboard.press("Escape");
         await expect(firstView.getByTestId("model-effort")).toBeFocused();
         // 모델 설정 팝오버의 추론 선택도 칩 옆 막대와 같은 값을 바꾼다.
-        const popoverEffort = (await modelSettings(firstView)).getByRole("combobox", { name: "추론", exact: true });
-        await expectChoice(popoverEffort, "high");
-        await selectChoice(popoverEffort, "medium");
+        // 팝오버에서는 모든 단계 이름이 보이고, 이름을 누르면 그 칸을 고른다.
+        const panel = await modelSettings(firstView);
+        const scale = panel.getByTestId("effort-scale");
+        await expect(scale).toHaveAttribute("data-selected-value", "high");
+        await expect(scale).toHaveAttribute("data-stops", "auto low medium high");
+        const name = (await panel.getByText("MEDIUM", { exact: true }).boundingBox())!;
+        await page.mouse.click(name.x + name.width / 2, name.y + name.height / 2);
+        await expect(scale).toHaveAttribute("data-selected-value", "medium");
+        await page.screenshot({ path: test.info().outputPath("effort-scale.png"), animations: "disabled" });
+        await scale.focus();
+        await page.keyboard.press("Alt+ArrowLeft");
+        await expect(scale).toHaveAttribute("data-selected-value", "low");
+        await page.keyboard.press("ArrowRight");
+        await expect(scale).toHaveAttribute("data-selected-value", "medium");
         await closeModelSettings(firstView);
         await expectComposerSetting(firstView, "추론", "medium");
         await composerOption(firstView, "추론", "high");

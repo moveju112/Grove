@@ -30,8 +30,8 @@ import { nativeCommands } from "../api/nativeCommands";
 import { nativeSlashCommands, type NativeSlashCommand } from "../state/nativeCommands";
 import { useNativeCommandCatalog } from "../state/useNativeCommandCatalog";
 import { useCapability } from "../state/capabilities";
-import { ModelSelect, useModelCatalog } from "./ModelSelect";
-import { catalogModel, effortChoices, effortStops, modelEfforts, stepEffort } from "./model-catalog";
+import { EffortScale, ModelSelect, useModelCatalog } from "./ModelSelect";
+import { catalogModel, effortStops, modelEfforts, stepEffort } from "./model-catalog";
 import { FOLLOW_LABEL, SendButton } from "./SendButton";
 import { localRecoveryStorage, requireServerAction, useServerBlockReason } from "./pwa/lifecycle";
 import { serverStorage } from "../state/serverStorage";
@@ -185,7 +185,7 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
     const efforts = modelEfforts(selectedProfile, selectedModel);
     const effortSupported = selectedProfile?.capabilities?.effort !== false;
     const effortShortcut = eff.mode === "model" && effortSupported && efforts.length > 0;
-    const effortOptions = eff.mode !== "model" ? undefined : effortChoices(eff.effort, efforts, effortSupported);
+    const stops = eff.mode === "model" ? effortStops(efforts, effortSupported) : undefined;
     const tiers = selectedProfile?.capabilities.fast ? selectedModel?.service_tiers ?? [] : [];
     const fastTier = tiers.find((tier) => tier.id === "priority");
     const fastEnabled = !!eff.serviceTier && eff.serviceTier !== "default";
@@ -585,7 +585,7 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
                     effort={eff.mode === "model" ? eff.effort ?? "auto" : undefined} fast={fastEnabled}
                     save={eff.mode === "save"}
                     onExpandedChange={setExpandedModel}
-                    effortStops={eff.mode === "model" ? effortStops(efforts, effortSupported) : undefined} effortShortcut={effortShortcut}
+                    effortStops={stops} effortShortcut={effortShortcut}
                     onEffort={(value) => update({ effort: value as SendOptions["effort"] })}
                     onFavorite={(favorite) => {
                         update({ profileId: favorite.profile_id, model: favorite.model, mode: "model",
@@ -593,13 +593,8 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
                         setMsg(null);
                     }}
                     onChange={(profileId, model) => { update({ profileId, model, mode: "model" }); setMsg(null); }}>
-                    {effortOptions && <Stack direction="horizontal" align="center" justify="between" gap={2} minHeight={44}>
-                        <GroveText type="inherit" color="secondary">추론</GroveText>
-                        <Select label="추론" hideLabel variant="ghost" value={eff.effort ?? "auto"}
-                            controlStyle={{ minHeight: 44 }}
-                            aria-description="auto는 모델 기본값" onChange={(value) => update({ effort: value as SendOptions["effort"] })}
-                            options={effortOptions} />
-                    </Stack>}
+                    {stops && <EffortScale effort={eff.effort ?? "auto"} stops={stops}
+                        onChange={(value) => update({ effort: value as SendOptions["effort"] })} />}
                     {eff.mode === "model" && (fastTier || fastEnabled) && <>
                         <Divider />
                         <Stack minHeight={44} justify="center">

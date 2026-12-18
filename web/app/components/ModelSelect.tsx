@@ -13,7 +13,7 @@ import { api } from "../api/client";
 import { useQuery } from "../state/store";
 import { useCapability } from "../state/capabilities";
 import { loadPrefs, savePrefs, usePrefs } from "../state/device";
-import { latestModels, prefetchProfiles, readRecentProfiles, rememberRecentProfile, sortModels, stepEffort } from "./model-catalog";
+import { latestModels, prefetchProfiles, readRecentProfiles, rememberRecentProfile, sortModels, stepEffort, effortLabel } from "./model-catalog";
 import type { SendOptions } from "../state/sendOptions";
 import { FavoriteChips, FavoriteStar, useModelFavorites } from "./ModelFavorites";
 import { providerIcon } from "./usage/ProviderMark";
@@ -103,11 +103,39 @@ function ModelSummary({ name, protocol, effort, fast, measuring = false }: {
     return <GroveStack as="span" direction="horizontal" align="center" wrap="wrap" gap={1} xstyle={composerStyles.modelName}>
         {providerIcon(protocol)}
         <GroveText as="span" type="inherit" data-testid={measuring ? undefined : "model-summary"}>{name}</GroveText>
-        {effort && <GroveText as="span" type="inherit" color="secondary">· {effort}</GroveText>}
+        {effort && <GroveText as="span" type="inherit" color="secondary">· {effortLabel(effort)}</GroveText>}
         {fast && <GroveStack as="span" direction="horizontal" align="center" gap={0} role="img" aria-label="Fast 켜짐">
             <Icon name="fast" size={14} color="blue" />
         </GroveStack>}
     </GroveStack>;
+}
+
+/// 추론 칸 고르기의 공통 상태. 목록에 없는 현재 값은 이름만 남기고 손잡이를 auto 칸에 둔다. 열기만 해서는 값을 바꾸지 않는다.
+function useEffortStops(effort: string, stops: string[], onChange: (value: string) => void) {
+    const [focusRing, setFocusRing] = useState(false);
+    const known = stops.includes(effort);
+    const at = Math.max(0, stops.indexOf(effort));
+    const last = stops.length - 1;
+    const pick = (next: string | undefined) => { if (next && next !== effort) onChange(next); };
+    const label = known ? effortLabel(effort) : `${effortLabel(effort)} · 미지원`;
+    // 보이지 않는 native range가 끌기·탭·키보드·보조 기술을 맡는다.
+    const input = {
+        type: "range", "aria-label": "추론", "aria-valuetext": label, min: 0, max: last, step: 1, value: at, disabled: known && last === 0,
+        "data-stops": stops.join(" "),
+        onChange: (event: React.ChangeEvent<HTMLInputElement>) => pick(stops[Number(event.currentTarget.value)]),
+        // 손잡이가 이미 놓인 칸을 눌러도(미지원 값의 auto) 그 칸을 고른다.
+        onClick: (event: React.MouseEvent<HTMLInputElement>) => pick(stops[Number(event.currentTarget.value)]),
+        onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => {
+            const direction = event.key === "ArrowRight" || event.key === "ArrowUp" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowDown" ? -1 : 0;
+            if (!direction || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            // 방향키는 직접 옮긴다. Alt+←가 브라우저 뒤로 가기가 되지 않고, 미지원 값에서도 ←로 auto에 닿는다.
+            event.preventDefault();
+            pick(stepEffort(effort, stops.slice(1), direction));
+        },
+        onFocus: (event: React.FocusEvent<HTMLInputElement>) => setFocusRing(event.currentTarget.matches(":focus-visible")),
+        onBlur: () => setFocusRing(false),
+    } as const;
+    return { known, at, idle: known && last === 0, label, focusRing, input, place: (index: number) => last > 0 ? index / last : 0 };
 }
 
 /// 칩 옆의 추론 단계 막대. auto부터 오름차순인 칸을 가로로 놓고, 입력창의 Alt+←/→와 같은 값을 바꾼다.
@@ -116,53 +144,60 @@ function EffortBar({ effort, stops, shortcut, onChange }: {
     effort: string; stops: string[]; shortcut: boolean; onChange: (value: string) => void;
 }) {
     const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
-    const [focusRing, setFocusRing] = useState(false);
-    // 목록에 없는 현재 값은 이름만 남기고 손잡이를 auto 칸에 둔다. 열기만 해서는 값을 바꾸지 않는다.
-    const known = stops.includes(effort);
-    const at = Math.max(0, stops.indexOf(effort));
-    const last = stops.length - 1;
-    const place = (index: number) => last > 0 ? index / last : 0;
-    const idle = known && last === 0;
-    const pick = (next: string | undefined) => { if (next && next !== effort) onChange(next); };
-    const label = known ? effort : `${effort} · 미지원`;
+    const { at, idle, label, focusRing, input, place } = useEffortStops(effort, stops, onChange);
     return <Popover label="추론" placement="above" alignment="start" width={264} padding={4} content={
         <div {...stylex.props(composerStyles.effortPanel)}>
-            <GroveStack direction="horizontal" align="center" justify="between" gap={2} minHeight={20}>
-                <GroveText as="span" weight="semibold" data-testid="effort-name">{label}</GroveText>
-                {shortcut && !touch && <GroveStack direction="horizontal" align="center" gap={1} aria-hidden="true" data-testid="effort-shortcut">
+            <div {...stylex.props(composerStyles.effortHead)}>
+                <GroveText as="span" weight="semibold" data-testid="effort-name" xstyle={composerStyles.effortName}>{label}</GroveText>
+                {shortcut && !touch && <GroveStack direction="horizontal" align="center" gap={1} aria-hidden="true" data-testid="effort-shortcut"
+                    xstyle={composerStyles.effortKeys}>
                     <Kbd keys="alt" /><Kbd keys="left" /><Kbd keys="right" />
                 </GroveStack>}
-            </GroveStack>
+            </div>
             <div {...stylex.props(composerStyles.effortSlider, idle && composerStyles.effortSliderIdle)}>
                 <div aria-hidden="true" {...stylex.props(composerStyles.effortRail)}>
                     <div {...stylex.props(composerStyles.effortFill, composerStyles.effortFillAt(place(at)))} />
                     {stops.map((stop, index) => index === at ? null : <i key={stop}
                         {...stylex.props(composerStyles.effortDot, index < at && composerStyles.effortDotFilled, composerStyles.effortDotAt(place(index)))} />)}
                 </div>
-                <input type="range" aria-label="추론" aria-valuetext={label} min={0} max={last} step={1} value={at} disabled={idle}
-                    data-testid="effort-slider" data-stops={stops.join(" ")}
-                    onChange={(event) => pick(stops[Number(event.currentTarget.value)])}
-                    // 손잡이가 이미 놓인 칸을 눌러도(미지원 값의 auto) 그 칸을 고른다.
-                    onClick={(event) => pick(stops[Number(event.currentTarget.value)])}
-                    onKeyDown={(event) => {
-                        const direction = event.key === "ArrowRight" || event.key === "ArrowUp" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowDown" ? -1 : 0;
-                        if (!direction || event.ctrlKey || event.metaKey || event.shiftKey) return;
-                        // 방향키는 직접 옮긴다. Alt+←가 브라우저 뒤로 가기가 되지 않고, 미지원 값에서도 ←로 auto에 닿는다.
-                        event.preventDefault();
-                        pick(stepEffort(effort, stops.slice(1), direction));
-                    }}
-                    onFocus={(event) => setFocusRing(event.currentTarget.matches(":focus-visible"))} onBlur={() => setFocusRing(false)}
-                    {...stylex.props(composerStyles.effortInput)} />
+                <input {...input} data-testid="effort-slider" {...stylex.props(composerStyles.effortInput)} />
                 <div aria-hidden="true" {...stylex.props(composerStyles.effortThumb, composerStyles.effortThumbAt(place(at)), focusRing && composerStyles.effortThumbFocus)} />
             </div>
         </div>}>
         <Button type="button" appearance="disclosure" aria-label="추론"
             aria-keyshortcuts={shortcut ? "Alt+ArrowLeft Alt+ArrowRight" : undefined}
             data-selected-value={effort} data-testid="model-effort" xstyle={composerStyles.effortTrigger}>
-            <GroveText as="span" type="inherit" color="secondary">{effort}</GroveText>
+            <GroveText as="span" type="inherit" color="secondary">{effortLabel(effort)}</GroveText>
             <Icon name="chevronDown" size={14} />
         </Button>
     </Popover>;
+}
+
+/// 모델 설정 팝오버의 추론 눈금 막대. 가는 선 위의 칸과 그 아래 모든 단계 이름을 보이고, 이름이나 칸을 눌러 고른다.
+/// 입력의 손잡이 폭(36px)을 칸 여백과 맞춰 native range의 누른 위치가 그 칸 이름과 일치한다.
+export function EffortScale({ effort, stops, onChange }: { effort: string; stops: string[]; onChange: (value: string) => void }) {
+    const { known, at, idle, label, focusRing, input, place } = useEffortStops(effort, stops, onChange);
+    return <div {...stylex.props(composerStyles.scale)}>
+        <div {...stylex.props(composerStyles.scaleHead)}>
+            <GroveText type="inherit" color="secondary">추론</GroveText>
+            {!known && <GroveText as="span" type="inherit" color="secondary" data-testid="effort-scale-name">{label}</GroveText>}
+        </div>
+        <div {...stylex.props(composerStyles.scaleBody, idle && composerStyles.effortSliderIdle)}>
+            <div aria-hidden="true" {...stylex.props(composerStyles.scaleTrack)}>
+                <div {...stylex.props(composerStyles.scaleLine)} />
+                <div {...stylex.props(composerStyles.scaleLine, composerStyles.scaleFill, composerStyles.scaleFillAt(place(at)))} />
+                {stops.map((stop, index) => index === at ? null : <i key={stop}
+                    {...stylex.props(composerStyles.scaleTick, index < at && composerStyles.scaleTickOn, composerStyles.scaleAt(place(index)))} />)}
+                <div {...stylex.props(composerStyles.scaleKnob, composerStyles.scaleAt(place(at)), focusRing && composerStyles.effortThumbFocus)} />
+            </div>
+            <div aria-hidden="true" {...stylex.props(composerStyles.scaleNames)}>
+                {stops.map((stop, index) => <span key={stop}
+                    {...stylex.props(composerStyles.scaleName, known && index === at && composerStyles.scaleNameOn, composerStyles.scaleAt(place(index)))}>{effortLabel(stop)}</span>)}
+            </div>
+            <input {...input} aria-description="AUTO는 모델 기본값" data-testid="effort-scale" data-selected-value={effort}
+                {...stylex.props(composerStyles.scaleInput)} />
+        </div>
+    </div>;
 }
 
 export function ModelSelect({ profiles, profileId, model, effort, fast = false, ready, save, onChange, onFavorite, children, onExpandedChange, effortStops, effortShortcut = false, onEffort }: {

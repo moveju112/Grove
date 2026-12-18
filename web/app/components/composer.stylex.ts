@@ -27,6 +27,10 @@ export const composerStyles = stylex.create({
     effortTrigger: { flexShrink: 0, minHeight: 32, height: "auto", paddingInline: 6, gap: 2, color: "var(--muted)" },
     // 추론 막대: 굵은 알약 트랙(28px)과 같은 지름의 손잡이. 칸 위치는 손잡이 반지름만큼 양끝을 띄운다.
     effortPanel: { display: "flex", flexDirection: "column", rowGap: 10 },
+    // 단계 이름은 막대 가운데 위에 두고, 단축키는 오른쪽 끝에 둔다.
+    effortHead: { display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center", columnGap: 8, minHeight: 20 },
+    effortName: { gridColumn: "2", textAlign: "center" },
+    effortKeys: { gridColumn: "3", justifySelf: "end" },
     effortSlider: { position: "relative", height: 28, containerType: "inline-size" },
     effortSliderIdle: { opacity: 0.5 },
     effortRail: { position: "absolute", inset: 0, overflow: "hidden", borderRadius: 9999, backgroundColor: "var(--sel)" },
@@ -58,6 +62,37 @@ export const composerStyles = stylex.create({
         height: { default: "100%", "@media (pointer: coarse)": "calc(100% + 16px)" },
         cursor: { default: "pointer", ":disabled": "default" },
         "::thumb": { width: 28, height: 28 },
+    },
+    // 모델 설정 팝오버의 추론 눈금 막대: 4px 선, 8px 칸, 20px 손잡이, 그 아래 11px 단계 이름. 칸은 양끝에서 18px 띄운다.
+    scale: { display: "flex", flexDirection: "column", rowGap: 6, paddingBlock: "10px 12px" },
+    scaleHead: { display: "flex", alignItems: "center", justifyContent: "space-between", minHeight: 24 },
+    scaleBody: { position: "relative" },
+    scaleTrack: { position: "relative", height: 24 },
+    scaleLine: { position: "absolute", insetInline: 0, top: 10, height: 4, borderRadius: 2, backgroundColor: "var(--sel)" },
+    scaleFill: {
+        insetInlineEnd: "auto", backgroundColor: "var(--accent)",
+        transitionProperty: "width", transitionTimingFunction: "var(--ease-standard)",
+        transitionDuration: { default: "var(--duration-fast)", "@media (prefers-reduced-motion: reduce)": "0s" },
+    },
+    scaleFillAt: (progress: number) => ({ width: `calc(18px + ${progress} * (100% - 36px))` }),
+    scaleAt: (progress: number) => ({ insetInlineStart: `calc(18px + ${progress} * (100% - 36px))` }),
+    scaleTick: { position: "absolute", top: 8, width: 8, height: 8, marginInlineStart: -4, borderRadius: "50%", backgroundColor: "var(--sel)" },
+    scaleTickOn: { backgroundColor: "var(--accent)" },
+    scaleKnob: {
+        position: "absolute", top: 2, width: 20, height: 20, marginInlineStart: -10, boxSizing: "border-box", borderRadius: "50%",
+        backgroundColor: "var(--on-accent)", borderWidth: 2, borderStyle: "solid", borderColor: "var(--accent)",
+        boxShadow: "0 1px 3px rgb(0 0 0 / 0.28)", pointerEvents: "none",
+        transitionProperty: "inset-inline-start", transitionTimingFunction: "var(--ease-standard)",
+        transitionDuration: { default: "var(--duration-fast)", "@media (prefers-reduced-motion: reduce)": "0s" },
+    },
+    scaleNames: { position: "relative", height: 20, marginTop: 2 },
+    scaleName: { position: "absolute", top: 0, translate: "-50% 0", fontSize: 11, fontWeight: 500, color: "var(--muted)", whiteSpace: "nowrap" },
+    scaleNameOn: { color: "var(--text)", fontWeight: 700 },
+    // 선과 이름을 함께 덮어(46px) 이름을 눌러도 그 칸을 고른다.
+    scaleInput: {
+        position: "absolute", inset: 0, margin: 0, width: "100%", height: "100%", opacity: 0, appearance: "none", touchAction: "pan-y",
+        cursor: { default: "pointer", ":disabled": "default" },
+        "::thumb": { width: 36, height: 36 },
     },
     profileTrigger: { minWidth: 0, minHeight: 44, fontSize: "inherit" },
     profileDetail: { minWidth: 0, flexShrink: 2 },
