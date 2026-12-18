@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { apiCall, choiceOptions, closeModelSettings, composerOption, composerSetting, ensureProjects, expectChoice, login, modelSettings, sessionView, state } from "./helpers";
+import { apiCall, closeModelSettings, effortStops, composerOption, composerSetting, ensureProjects, expectChoice, login, modelSettings, sessionView, state } from "./helpers";
 
 test.use({ isMobile: true, hasTouch: true });
 test.skip(process.env.GROVE_E2E_FAKE_CLI !== "1", "격리된 CLI 모델 목록 fixture 필요");
@@ -29,11 +29,12 @@ for (const theme of ["light", "dark"] as const) {
             await expect(view.getByTestId("model-effort")).toHaveText("auto");
             await expect(view.getByRole("img", { name: "Fast 켜짐", exact: true })).toHaveCount(0);
             const reasoning = await composerSetting(view, "추론");
-            await test.step("추론 선택지 확인", async () => {
-                await expect(await choiceOptions(reasoning)).toHaveText(["ultra", "max", "xhigh", "high", "medium", "low", "auto"]);
+            await test.step("추론 막대의 칸 확인", async () => {
+                expect(await effortStops(reasoning)).toEqual(["auto", "low", "medium", "high", "xhigh", "max", "ultra"]);
+                await expect(page.getByTestId("effort-name").filter({ visible: true })).toHaveText("auto");
                 await page.screenshot({ path: info.outputPath(`reasoning-open-${theme}-390.png`) });
             });
-            await test.step("추론 목록 닫기", () => page.keyboard.press("Escape"));
+            await test.step("추론 막대 닫기", () => page.keyboard.press("Escape"));
             await test.step("max 선택", () => composerOption(view, "추론", "max"));
             await expect(view.getByTestId("model-effort")).toHaveText("max");
             const speed = await composerSetting(view, "Fast");
@@ -175,7 +176,10 @@ for (const theme of ["light", "dark"] as const) {
             expect(request().threadId).not.toBe(heldThread);
             await view.getByLabel("메시지 입력").fill("모델 변경 후에도 남는 초안");
             await composerOption(view, "모델 프로필", JSON.stringify([profile.id, "fixture-light"]));
-            await expect((await choiceOptions(reasoning)).filter({ hasText: /^max$/ })).toHaveCount(0);
+            // 새 모델에 없는 현재 값은 이름에 미지원으로 남고, 막대를 열기만 해서는 바뀌지 않는다.
+            expect(await effortStops(reasoning)).not.toContain("max");
+            await expect(page.getByTestId("effort-name").filter({ visible: true })).toHaveText("xhigh · 미지원");
+            await expect(reasoning).toHaveAttribute("data-selected-value", "xhigh");
             await page.keyboard.press("Escape");
             await expect(reasoning).toBeFocused();
             await expect(view.getByRole("button", { name: "보내기", exact: true })).toBeDisabled();
@@ -183,6 +187,9 @@ for (const theme of ["light", "dark"] as const) {
             await page.reload();
             await expect(sessionView(page, session.id).getByLabel("메시지 입력")).toHaveValue("");
             await expectChoice(await composerSetting(sessionView(page, session.id), "추론"), "xhigh");
+            // 미지원 값에서는 ← 한 번으로 고를 수 있는 칸(auto)에 닿는다.
+            await composerOption(sessionView(page, session.id), "추론", "auto");
+            await expect(sessionView(page, session.id).getByTestId("model-effort")).toHaveText("auto");
         } finally {
             if (active) await apiCall("POST", `/turns/${active}/cancel`);
         }

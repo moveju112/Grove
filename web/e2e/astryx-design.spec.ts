@@ -13,11 +13,9 @@ for (const width of [390, 1400]) {
                 await expect(page.getByTestId("brand-mark").locator("svg path")).toHaveCount(3);
                 await expect(page.getByTestId("brand-mark").locator("svg path").first()).toHaveAttribute("d", "M12 21v-9");
                 await expect(page.getByTestId("brand-mark")).toHaveCSS("color", theme === "dark" ? "rgb(95, 191, 138)" : "rgb(47, 125, 85)");
-                const help = page.getByRole("button", { name: "보관 방식 도움말", exact: true });
+                // 로그인 화면은 페어링 등록만 안내한다(토큰 보관 도움말은 페어링 통합 때 없어졌다).
                 await page.locator("html[data-hydrated=true]").waitFor({ state: "attached" });
-                await help.click();
-                await expect(page.getByRole("tooltip")).toContainText("토큰은 이 브라우저에 저장하지 않습니다.");
-                await page.keyboard.press("Escape");
+                await expect(page.getByRole("button", { name: "페어링 링크·QR로 등록", exact: true })).toBeVisible();
                 await page.screenshot({ path: info.outputPath("login.png"), fullPage: true });
                 const { a } = await ensureProjects();
                 const title = `디자인 확인 ${width} ${theme}`;

@@ -1,10 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AvailableModel, ModelProfile } from "../api/generated";
-import { catalogModel, latestModels, modelEfforts, prefetchProfiles, readRecentProfiles, rememberRecentProfile, RECENT_PROFILES_KEY, sortModels, stepEffort, effortChoices } from "./model-catalog";
+import { catalogModel, latestModels, modelEfforts, prefetchProfiles, readRecentProfiles, rememberRecentProfile, RECENT_PROFILES_KEY, sortModels, stepEffort, effortChoices, effortStops } from "./model-catalog";
 
 const model = (id: string, name = id): AvailableModel => ({ id, name });
 
 describe("모델별 추론 옵션", () => {
+    it("막대의 칸은 auto부터 오름차순이고 단계가 없거나 추론 미지원이면 auto만 남는다", () => {
+        expect(effortStops(["low", "medium", "high"])).toEqual(["auto", "low", "medium", "high"]);
+        expect(effortStops([])).toEqual(["auto"]);
+        expect(effortStops(["low", "medium", "high"], false)).toEqual(["auto"]);
+        // 목록에 없는 현재 값은 어느 방향으로 옮겨도 고를 수 있는 칸에 닿는다.
+        expect(stepEffort("ultra", ["low", "medium", "high"], -1)).toBe("auto");
+        expect(stepEffort("high", [], -1)).toBe("auto");
+    });
     it("Alt+방향키 단계 이동은 auto부터 양 끝에서 멈추고 미지원 값은 auto에서 출발한다", () => {
         const efforts = ["low", "medium", "high"];
         expect(stepEffort("medium", efforts, 1)).toBe("high");

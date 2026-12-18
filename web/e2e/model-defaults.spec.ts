@@ -72,21 +72,37 @@ test("다른 대화에서 모델만 바꿔도 새 대화에 사용할 최신 추
         await expectComposerSetting(secondView, "모델 프로필", f.secondary.id);
         await expectComposerSetting(secondView, "추론", "low");
         await expectComposerSetting(firstView, "추론", "high");
-        // PC 입력 중 Alt+↑/↓는 초안을 건드리지 않고 추론 단계만 옮기며, 끝에서는 멈춘다.
+        // PC 입력 중 Alt+←/→는 초안을 건드리지 않고 추론 단계만 옮기며, 끝에서는 멈춘다.
         const input = firstView.getByLabel("메시지 입력");
         await input.fill("단축키 초안");
-        await input.press("Alt+ArrowDown");
+        await input.press("Alt+ArrowLeft");
         await expectComposerSetting(firstView, "추론", "medium");
-        await input.press("Alt+ArrowUp");
-        await input.press("Alt+ArrowUp");
+        await input.press("Alt+ArrowRight");
+        await input.press("Alt+ArrowRight");
         await expectComposerSetting(firstView, "추론", "high");
         await expect(input).toHaveValue("단축키 초안");
         await firstView.getByTestId("model-effort").click();
         await expect(page.getByTestId("effort-shortcut")).toBeVisible();
         await page.screenshot({ path: test.info().outputPath("effort-menu.png"), animations: "disabled" });
+        // 막대에 초점이 있어도 Alt+←/→는 브라우저 뒤로 가기가 아니라 단계 이동이다.
+        const slider = page.getByTestId("effort-slider").filter({ visible: true });
+        await expect(slider).toBeFocused();
+        const url = page.url();
+        await page.keyboard.press("Alt+ArrowLeft");
+        await expectComposerSetting(firstView, "추론", "medium");
+        await page.keyboard.press("Alt+ArrowRight");
+        await expectComposerSetting(firstView, "추론", "high");
+        expect(page.url()).toBe(url);
+        // 트랙의 칸을 누르면 그 단계로 옮긴다.
+        const track = (await slider.boundingBox())!;
+        await page.mouse.click(track.x + 14, track.y + track.height / 2);
+        await expectComposerSetting(firstView, "추론", "auto");
+        await page.mouse.click(track.x + track.width - 14, track.y + track.height / 2);
+        await expectComposerSetting(firstView, "추론", "high");
+        await slider.focus();
         await page.keyboard.press("Escape");
         await expect(firstView.getByTestId("model-effort")).toBeFocused();
-        // 모델 설정 팝오버의 추론 선택도 칩 옆 메뉴와 같은 값을 바꾼다.
+        // 모델 설정 팝오버의 추론 선택도 칩 옆 막대와 같은 값을 바꾼다.
         const popoverEffort = (await modelSettings(firstView)).getByRole("combobox", { name: "추론", exact: true });
         await expectChoice(popoverEffort, "high");
         await selectChoice(popoverEffort, "medium");

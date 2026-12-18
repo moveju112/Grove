@@ -10,8 +10,7 @@ export function modelEfforts(profile: ModelProfile | undefined, model: Available
     return model?.reasoning_efforts ?? (profile?.protocol === "codex_cli" || profile?.protocol === "codex_oauth" ? [] : ["low", "medium", "high"]);
 }
 
-/// 추론 선택지를 높은 단계부터 늘어놓는다(max가 위, auto가 맨 아래). 목록에 없는 현재 값은 고를 수 없는 항목으로 남긴다.
-/// Alt+↑가 목록에서도 위 칸이 되도록 `stepEffort`의 오름차순과 반대로 둔다.
+/// 드롭다운의 추론 선택지를 높은 단계부터 늘어놓는다(max가 위, auto가 맨 아래). 목록에 없는 현재 값은 고를 수 없는 항목으로 남긴다.
 export function effortChoices(current: string | null | undefined, efforts: readonly string[], supported = true) {
     const value = current ?? "auto";
     return [...[...efforts].reverse().map((item) => ({ value: item, label: item, disabled: !supported })),
@@ -19,9 +18,14 @@ export function effortChoices(current: string | null | undefined, efforts: reado
         { value: "auto", label: "auto", disabled: false }];
 }
 
+/// 가로 막대의 칸. auto부터 오름차순이고, 추론을 지원하지 않는 프로필은 auto만 고를 수 있다.
+export function effortStops(efforts: readonly string[], supported = true): string[] {
+    return supported ? ["auto", ...efforts] : ["auto"];
+}
+
 /// 추론 단계를 auto부터 한 칸 올리거나 내린다. 양 끝에서는 멈추고, 지원하지 않는 값은 auto에서 출발한다.
 export function stepEffort(current: string | null | undefined, efforts: readonly string[], direction: 1 | -1): string {
-    const choices = ["auto", ...efforts];
+    const choices = effortStops(efforts);
     const from = Math.max(0, choices.indexOf(current ?? "auto"));
     return choices[Math.min(choices.length - 1, Math.max(0, from + direction))]!;
 }

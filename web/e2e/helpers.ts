@@ -440,8 +440,25 @@ export async function closeMobileSidebar(page: Page) {
 export async function selectChoice(control: Locator, value: string) {
     control = control.and(control.page().locator("button"));
     if (await control.getAttribute("data-testid") === "model-effort") {
-        await (await choiceOptions(control)).and(control.page().locator(`[data-option-value=${JSON.stringify(value)}]`)).click();
-        await expect(control).toHaveAttribute("data-selected-value", value);
+        // 추론 막대는 키보드로 한 칸씩 옮긴다(마우스·터치 프로젝트 공통). 목록에 없는 현재 값은 ←로 auto에 닿은 뒤 출발한다.
+        const stops = await effortStops(control);
+        const target = stops.indexOf(value);
+        if (target < 0) throw new Error(`추론 막대에 ${value} 칸이 없습니다: ${stops.join(", ")}`);
+        const slider = control.page().getByTestId("effort-slider").filter({ visible: true });
+        let at = stops.indexOf((await control.getAttribute("data-selected-value")) ?? "");
+        if (at < 0) {
+            await slider.press("ArrowLeft");
+            await expect(control).toHaveAttribute("data-selected-value", stops[0]!);
+            at = 0;
+        }
+        while (at !== target) {
+            const forward = target > at;
+            await slider.press(forward ? "ArrowRight" : "ArrowLeft");
+            at += forward ? 1 : -1;
+            await expect(control).toHaveAttribute("data-selected-value", stops[at]!);
+        }
+        await control.page().keyboard.press("Escape");
+        await expect(control).toHaveAttribute("aria-expanded", "false");
         return;
     }
     if (await control.getAttribute("aria-haspopup") === "menu") {
@@ -491,12 +508,17 @@ async function modelChoices(control: Locator, profileId: string) {
     return menu.getByRole("menuitemradio");
 }
 
+/// 추론 막대를 열어 고를 수 있는 칸을 auto부터 순서대로 읽는다. 막대는 열어 둔다.
+export async function effortStops(control: Locator): Promise<string[]> {
+    control = control.and(control.page().locator("button"));
+    if (await control.getAttribute("aria-expanded") !== "true") await control.click();
+    const slider = control.page().getByTestId("effort-slider").filter({ visible: true });
+    await expect(slider).toBeVisible();
+    return ((await slider.getAttribute("data-stops")) ?? "").split(" ").filter(Boolean);
+}
+
 export async function choiceOptions(control: Locator) {
     control = control.and(control.page().locator("button"));
-    if (await control.getAttribute("data-testid") === "model-effort") {
-        if (await control.getAttribute("aria-expanded") !== "true") await control.click();
-        return control.page().locator(`[id=${JSON.stringify(await control.getAttribute("aria-controls"))}]`).getByRole("menuitemradio");
-    }
     if (await control.getAttribute("aria-haspopup") === "menu") {
         return modelChoices(control, (await control.getAttribute("data-selected-profile"))!);
     }

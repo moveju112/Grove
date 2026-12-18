@@ -22,6 +22,8 @@ for (const theme of ["light", "dark"] as const) {
         await expect(page.getByRole("listbox")).toHaveCount(0);
         await page.screenshot({ path: info.outputPath(`settings-selector-${theme}-390.png`) });
         await page.reload();
+        // 새로고침하면 설정 화면은 닫히고 저장한 값만 남는다.
+        await openSettings(page, "local");
         await page.getByLabel("설정 검색").fill("Enter로");
         await expect(page.getByRole("combobox", { name: "Enter로 보내기", exact: true })).toHaveAttribute("data-selected-value", "true");
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

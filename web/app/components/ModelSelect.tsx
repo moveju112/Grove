@@ -1,5 +1,6 @@
 import { Stack as GroveStack } from "@astryxdesign/core/Stack";
-import { usePopover } from "@astryxdesign/core/Popover";
+import { Popover, usePopover } from "@astryxdesign/core/Popover";
+import * as stylex from "@stylexjs/stylex";
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuDivider, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSubMenu } from "@astryxdesign/core/DropdownMenu";
 import { Text as GroveText } from "@astryxdesign/core/Text";
@@ -12,7 +13,7 @@ import { api } from "../api/client";
 import { useQuery } from "../state/store";
 import { useCapability } from "../state/capabilities";
 import { loadPrefs, savePrefs, usePrefs } from "../state/device";
-import { latestModels, prefetchProfiles, readRecentProfiles, rememberRecentProfile, sortModels } from "./model-catalog";
+import { latestModels, prefetchProfiles, readRecentProfiles, rememberRecentProfile, sortModels, stepEffort } from "./model-catalog";
 import type { SendOptions } from "../state/sendOptions";
 import { FavoriteChips, FavoriteStar, useModelFavorites } from "./ModelFavorites";
 import { providerIcon } from "./usage/ProviderMark";
@@ -109,35 +110,65 @@ function ModelSummary({ name, protocol, effort, fast, measuring = false }: {
     </GroveStack>;
 }
 
-export type EffortOption = { value: string; label: string; disabled?: boolean };
-
-/// 칩 옆의 추론 단계 메뉴. 입력창의 Alt+↑/↓와 같은 값을 바꾸므로 메뉴 아래에 그 단축키를 보인다.
-function EffortMenu({ effort, options, shortcut, onChange }: {
-    effort: string; options: EffortOption[]; shortcut: boolean; onChange: (value: string) => void;
+/// 칩 옆의 추론 단계 막대. auto부터 오름차순인 칸을 가로로 놓고, 입력창의 Alt+←/→와 같은 값을 바꾼다.
+/// Astryx Slider는 손잡이 20px이 이동 계산에 고정돼 굵은 알약 막대를 만들 수 없어, 보이지 않는 native range 위에 직접 그린다.
+function EffortBar({ effort, stops, shortcut, onChange }: {
+    effort: string; stops: string[]; shortcut: boolean; onChange: (value: string) => void;
 }) {
     const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
-    return <DropdownMenu placement="above" alignment="start" hasChevron={false} menuWidth={176}
-        renderTrigger={(props) => <Button {...props} type="button" appearance="disclosure" aria-label="추론"
-            aria-keyshortcuts={shortcut ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
+    const [focusRing, setFocusRing] = useState(false);
+    // 목록에 없는 현재 값은 이름만 남기고 손잡이를 auto 칸에 둔다. 열기만 해서는 값을 바꾸지 않는다.
+    const known = stops.includes(effort);
+    const at = Math.max(0, stops.indexOf(effort));
+    const last = stops.length - 1;
+    const place = (index: number) => last > 0 ? index / last : 0;
+    const idle = known && last === 0;
+    const pick = (next: string | undefined) => { if (next && next !== effort) onChange(next); };
+    const label = known ? effort : `${effort} · 미지원`;
+    return <Popover label="추론" placement="above" alignment="start" width={264} padding={4} content={
+        <div {...stylex.props(composerStyles.effortPanel)}>
+            <GroveStack direction="horizontal" align="center" justify="between" gap={2} minHeight={20}>
+                <GroveText as="span" weight="semibold" data-testid="effort-name">{label}</GroveText>
+                {shortcut && !touch && <GroveStack direction="horizontal" align="center" gap={1} aria-hidden="true" data-testid="effort-shortcut">
+                    <Kbd keys="alt" /><Kbd keys="left" /><Kbd keys="right" />
+                </GroveStack>}
+            </GroveStack>
+            <div {...stylex.props(composerStyles.effortSlider, idle && composerStyles.effortSliderIdle)}>
+                <div aria-hidden="true" {...stylex.props(composerStyles.effortRail)}>
+                    <div {...stylex.props(composerStyles.effortFill, composerStyles.effortFillAt(place(at)))} />
+                    {stops.map((stop, index) => index === at ? null : <i key={stop}
+                        {...stylex.props(composerStyles.effortDot, index < at && composerStyles.effortDotFilled, composerStyles.effortDotAt(place(index)))} />)}
+                </div>
+                <input type="range" aria-label="추론" aria-valuetext={label} min={0} max={last} step={1} value={at} disabled={idle}
+                    data-testid="effort-slider" data-stops={stops.join(" ")}
+                    onChange={(event) => pick(stops[Number(event.currentTarget.value)])}
+                    // 손잡이가 이미 놓인 칸을 눌러도(미지원 값의 auto) 그 칸을 고른다.
+                    onClick={(event) => pick(stops[Number(event.currentTarget.value)])}
+                    onKeyDown={(event) => {
+                        const direction = event.key === "ArrowRight" || event.key === "ArrowUp" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowDown" ? -1 : 0;
+                        if (!direction || event.ctrlKey || event.metaKey || event.shiftKey) return;
+                        // 방향키는 직접 옮긴다. Alt+←가 브라우저 뒤로 가기가 되지 않고, 미지원 값에서도 ←로 auto에 닿는다.
+                        event.preventDefault();
+                        pick(stepEffort(effort, stops.slice(1), direction));
+                    }}
+                    onFocus={(event) => setFocusRing(event.currentTarget.matches(":focus-visible"))} onBlur={() => setFocusRing(false)}
+                    {...stylex.props(composerStyles.effortInput)} />
+                <div aria-hidden="true" {...stylex.props(composerStyles.effortThumb, composerStyles.effortThumbAt(place(at)), focusRing && composerStyles.effortThumbFocus)} />
+            </div>
+        </div>}>
+        <Button type="button" appearance="disclosure" aria-label="추론"
+            aria-keyshortcuts={shortcut ? "Alt+ArrowLeft Alt+ArrowRight" : undefined}
             data-selected-value={effort} data-testid="model-effort" xstyle={composerStyles.effortTrigger}>
             <GroveText as="span" type="inherit" color="secondary">{effort}</GroveText>
             <Icon name="chevronDown" size={14} />
-        </Button>}
-        footer={shortcut && !touch ? <GroveStack direction="horizontal" align="center" justify="end" gap={1}
-            aria-hidden="true" data-testid="effort-shortcut" xstyle={composerStyles.effortHint}>
-            <Kbd keys="alt" /><Kbd keys="up" /><Kbd keys="down" />
-        </GroveStack> : undefined}>
-        <DropdownMenuRadioGroup label="추론" value={effort} onChange={onChange}>
-            {options.map((item) => <DropdownMenuRadioItem key={item.value} value={item.value} label={item.label}
-                isDisabled={item.disabled} data-option-value={item.value} />)}
-        </DropdownMenuRadioGroup>
-    </DropdownMenu>;
+        </Button>
+    </Popover>;
 }
 
-export function ModelSelect({ profiles, profileId, model, effort, fast = false, ready, save, onChange, onFavorite, children, onExpandedChange, efforts, effortShortcut = false, onEffort }: {
+export function ModelSelect({ profiles, profileId, model, effort, fast = false, ready, save, onChange, onFavorite, children, onExpandedChange, effortStops, effortShortcut = false, onEffort }: {
     profiles: ModelProfile[]; profileId: string | null; model?: string | null;
     effort?: SendOptions["effort"]; fast?: boolean;
-    efforts?: EffortOption[]; effortShortcut?: boolean; onEffort?: (value: string) => void;
+    effortStops?: string[]; effortShortcut?: boolean; onEffort?: (value: string) => void;
     ready: boolean; save: boolean;
     onChange: (profileId: string, model: string | null) => void;
     onFavorite: (favorite: ModelFavorite) => void;
@@ -210,7 +241,7 @@ export function ModelSelect({ profiles, profileId, model, effort, fast = false, 
                 <ModelSummary name={summary} protocol={shownProtocol} effort={shownEffort} fast={shownFast} measuring />
             </GroveText>
         </Button>
-        {shownEffort && efforts && onEffort && <EffortMenu effort={shownEffort} options={efforts} shortcut={effortShortcut} onChange={onEffort} />}
+        {shownEffort && effortStops && onEffort && <EffortBar effort={shownEffort} stops={effortStops} shortcut={effortShortcut} onChange={onEffort} />}
         {prefetch.map((item) => <CatalogPrefetch key={item.id} profile={item} />)}
         {popover.render(<GroveStack gap={1} data-testid="model-settings">
                 <FavoriteChips favorites={favorites} current={currentFavorite} profiles={profiles} currentName={summary}
