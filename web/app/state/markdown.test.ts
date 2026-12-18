@@ -31,6 +31,38 @@ describe("markdown", () => {
         expect(b[1]).toEqual({ t: "code", lang: "", text: "끝나지 않은 코드" });
     });
 
+    it("keeps escaped pipes inside table cells and fits every row to the header columns", () => {
+        const source = [
+            "| 항목 | 사실 | 판단 |",
+            "|---|---|---|",
+            "| 가드 | matcher가 `^(Bash\\|Edit\\|Read)$`라서 | **우회** |",
+            "| 이어가기 | SessionStart(resume\\|compact) | 중복 |",
+            "| 정규식 | 없음 | `a|b`가 든 파일 |",
+            "| 끊긴 줄 | 함",
+            "| 빈 칸 | 남음 | 끝 | |",
+        ].join("\n");
+        const [table] = parseMarkdown(source) as [{ t: "table"; head: unknown[]; rows: unknown[][] }];
+        expect(table.rows.map((row) => row.length)).toEqual([3, 3, 3, 3, 3]);
+        expect(table.rows[0]![1]).toEqual([{ t: "text", v: "matcher가 " }, { t: "code", v: "^(Bash|Edit|Read)$" }, { t: "text", v: "라서" }]);
+        expect(table.rows[1]![1]).toEqual([{ t: "text", v: "SessionStart(resume|compact)" }]);
+        // 구분하지 않은 `|`로 칸이 넘치면 버리지 않고 마지막 칸에 원문대로 잇는다.
+        expect(table.rows[2]![2]).toEqual([{ t: "code", v: "a|b" }, { t: "text", v: "가 든 파일" }]);
+        expect(table.rows[3]).toEqual([[{ t: "text", v: "끊긴 줄" }], [{ t: "text", v: "함" }], []]);
+        expect(table.rows[4]![2]).toEqual([{ t: "text", v: "끝" }]);
+        expect(html(source).match(/<td/g)).toHaveLength(15);
+    });
+
+    it("closes code spans only on a backtick run of the same length", () => {
+        expect(parseInline("정규식 `` `{3,}|~{3,} `` 과 `a`")).toEqual([
+            { t: "text", v: "정규식 " }, { t: "code", v: "`{3,}|~{3,}" }, { t: "text", v: " 과 " }, { t: "code", v: "a" },
+        ]);
+        expect(parseInline("`a``b` ``c``")).toEqual([{ t: "code", v: "a``b" }, { t: "text", v: " " }, { t: "code", v: "c" }]);
+        // 짝이 없는 백틱 묶음은 통째로 글자이고, 그 안에서 더 짧은 구간을 열지 않는다.
+        expect(parseInline("``짝 없음 `a`")).toEqual([{ t: "text", v: "``짝 없음 " }, { t: "code", v: "a" }]);
+        const table = parseMarkdown("| 항목 | 값 |\n|---|---|\n| 펜스 | 정규식(`` `{3,}|~{3,} ``)이 든 파일 |")[0] as { rows: unknown[][] };
+        expect(table.rows[0]).toEqual([[{ t: "text", v: "펜스" }], [{ t: "text", v: "정규식(" }, { t: "code", v: "`{3,}|~{3,}" }, { t: "text", v: ")이 든 파일" }]]);
+    });
+
     it("parses fence variants without hanging", () => {
         // 백틱 4개 펜스 안의 백틱 3개는 닫는 줄이 아니다.
         expect(parseMarkdown("````md\n```js\nx\n```\n````\n끝")).toEqual([

@@ -39,9 +39,18 @@ export function parseInline(s: string): Inline[] {
     while (i < s.length) {
         const rest = s.slice(i);
         let m: RegExpMatchArray | null;
-        if ((m = rest.match(/^`([^`]+)`/))) {
-            flush();
-            out.push({ t: "code", v: m[1]! });
+        if ((m = rest.match(/^`+/))) {
+            // CommonMark 코드 구간: 여는 백틱과 같은 개수의 백틱에서만 닫힌다(`` `a` ``). 짝이 없는 백틱 묶음은 통째로 글자다.
+            const span = rest.match(/^(`+)(?!`)([\s\S]*?[^`])\1(?!`)/);
+            if (span) {
+                flush();
+                const v = span[2]!;
+                // 백틱으로 시작·끝나는 내용을 쓰려고 넣은 앞뒤 공백 한 칸은 내용이 아니다.
+                out.push({ t: "code", v: v.startsWith(" ") && v.endsWith(" ") && v.trim() ? v.slice(1, -1) : v });
+                m = span;
+            } else {
+                buf += m[0];
+            }
         } else if ((m = rest.match(/^\*\*(.+?)\*\*/)) || (m = rest.match(/^__(.+?)__/))) {
             flush();
             out.push({ t: "b", c: parseInline(m[1]!) });
@@ -76,13 +85,36 @@ export function parseInline(s: string): Inline[] {
     return out;
 }
 
-const cells = (line: string) =>
-    line
-        .trim()
-        .replace(/^\|/, "")
-        .replace(/\|$/, "")
-        .split("|")
-        .map((c) => parseInline(c.trim()));
+// GFM 표의 칸 원문. `\|`는 칸 구분이 아닌 글자 `|`이고(인라인 코드 안에서도 같다), 줄 앞뒤의 `|`는 칸을 만들지 않는다.
+function splitCells(line: string): string[] {
+    const s = line.trim();
+    const out: string[] = [];
+    let cell = "";
+    for (let i = s[0] === "|" ? 1 : 0; i < s.length; i += 1) {
+        if (s[i] === "\\" && i + 1 < s.length) {
+            cell += s[i + 1] === "|" ? "|" : s[i]! + s[i + 1]!;
+            i += 1;
+        } else if (s[i] === "|") {
+            out.push(cell);
+            cell = "";
+        } else {
+            cell += s[i];
+        }
+    }
+    if (cell || !out.length) out.push(cell);
+    return out;
+}
+
+/// 본문 줄은 머리글 칸 수(columns)에 맞춘다. 한 줄의 칸 수가 다르면 표 전체 열이 그 줄을 따라 늘어난다.
+/// 모자라면 빈 칸을 채우고, 넘치면 구분하지 않은 `|`로 보고 버리지 않은 채 마지막 칸에 원문대로 잇는다(끝의 빈 칸은 버린다).
+function cells(line: string, columns?: number): Inline[][] {
+    const parts = splitCells(line);
+    while (columns !== undefined && parts.length > columns && !parts.at(-1)!.trim()) parts.pop();
+    const fitted = columns === undefined
+        ? parts
+        : Array.from({ length: columns }, (_, n) => (n === columns - 1 ? parts.slice(n).join("|") : parts[n] ?? ""));
+    return fitted.map((c) => parseInline(c.trim()));
+}
 
 // CommonMark 펜스: 같은 문자 3개 이상. 백틱 펜스의 info에는 백틱이 올 수 없고(```a```는 인라인 코드),
 // 닫는 줄은 같은 문자로 여는 길이 이상이며 뒤에 공백만 온다.
@@ -131,7 +163,7 @@ export function parseMarkdown(src: string): Block[] {
             const head = cells(line);
             const rows: Inline[][][] = [];
             i += 2;
-            while (i < lines.length && lines[i]!.includes("|") && lines[i]!.trim()) rows.push(cells(lines[i++]!));
+            while (i < lines.length && lines[i]!.includes("|") && lines[i]!.trim()) rows.push(cells(lines[i++]!, head.length));
             out.push({ t: "table", head, rows });
             continue;
         }

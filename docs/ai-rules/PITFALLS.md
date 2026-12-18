@@ -62,3 +62,17 @@ Symptom: 합치기로 보낸 질문에 답이 없고 도구 실행만 이어진�
 Cause: 모델은 작업 중 알림을 일반 글이 아니라 thinking 블록으로 보내고, CLI가 확정 `assistant` 이벤트의 `narration_block_indexes`에 그 위치를 적는다. thinking을 모두 추론으로 세면 이 글이 버려진다.
 Fix: 표시된 블록만 본문 조각으로 넘겨 진행 설명에 보인다(`claude_narration`). 스트림 delta에는 표시가 없으므로 확정 이벤트에서만 내보내고, 표시 없는 thinking 글은 그대로 숨긴다.
 근거: `evidence: src/provider/cli.rs`, `evidence: tests/fixtures/claude_session.py`.
+
+## 답변 표의 한 줄이 표 전체 열을 밀어냄
+
+Symptom: 3열 표가 화면 절반 폭으로 좁아져 글자가 세로로 쪼개지고, 한 줄만 7칸으로 갈라지며 백틱이 글자로 보인다.
+Cause: 칸 안의 `\|`(글자 `|`)를 칸 구분으로 나눴고, 줄마다 나온 칸을 그대로 그려 가장 긴 줄이 표의 열 수를 정했다.
+Fix: `splitCells`가 `\|`를 글자로 남기고, `cells`가 본문 줄을 머리글 칸 수에 맞춘다. 넘치는 칸은 버리지 않고 마지막 칸에 잇는다.
+근거: `evidence: web/app/state/markdown.ts`, `evidence: web/app/state/markdown.test.ts`.
+
+## 백틱 두 개로 감싼 코드가 백틱 글자로 보임
+
+Symptom: `` `{3,}|~{3,} ``처럼 백틱이 든 코드를 쓰면 바깥 백틱이 글자로 남고 코드 범위가 뒤바뀐다.
+Cause: 인라인 코드를 백틱 한 개짜리 구간으로만 읽었다.
+Fix: 여는 백틱과 같은 개수의 백틱에서만 닫고, 짝이 없는 백틱 묶음은 통째로 글자로 둔다(`parseInline`).
+근거: `evidence: web/app/state/markdown.ts`, `evidence: web/app/state/markdown.test.ts`.
