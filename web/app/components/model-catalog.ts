@@ -10,6 +10,15 @@ export function modelEfforts(profile: ModelProfile | undefined, model: Available
     return model?.reasoning_efforts ?? (profile?.protocol === "codex_cli" || profile?.protocol === "codex_oauth" ? [] : ["low", "medium", "high"]);
 }
 
+/// 추론 선택지를 높은 단계부터 늘어놓는다(max가 위, auto가 맨 아래). 목록에 없는 현재 값은 고를 수 없는 항목으로 남긴다.
+/// Alt+↑가 목록에서도 위 칸이 되도록 `stepEffort`의 오름차순과 반대로 둔다.
+export function effortChoices(current: string | null | undefined, efforts: readonly string[], supported = true) {
+    const value = current ?? "auto";
+    return [...[...efforts].reverse().map((item) => ({ value: item, label: item, disabled: !supported })),
+        ...(value !== "auto" && !efforts.includes(value) ? [{ value, label: `${value} · 미지원`, disabled: true }] : []),
+        { value: "auto", label: "auto", disabled: false }];
+}
+
 /// 추론 단계를 auto부터 한 칸 올리거나 내린다. 양 끝에서는 멈추고, 지원하지 않는 값은 auto에서 출발한다.
 export function stepEffort(current: string | null | undefined, efforts: readonly string[], direction: 1 | -1): string {
     const choices = ["auto", ...efforts];

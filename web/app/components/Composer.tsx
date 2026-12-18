@@ -31,7 +31,7 @@ import { nativeSlashCommands, type NativeSlashCommand } from "../state/nativeCom
 import { useNativeCommandCatalog } from "../state/useNativeCommandCatalog";
 import { useCapability } from "../state/capabilities";
 import { ModelSelect, useModelCatalog } from "./ModelSelect";
-import { catalogModel, modelEfforts, stepEffort } from "./model-catalog";
+import { catalogModel, effortChoices, modelEfforts, stepEffort } from "./model-catalog";
 import { FOLLOW_LABEL, SendButton } from "./SendButton";
 import { localRecoveryStorage, requireServerAction, useServerBlockReason } from "./pwa/lifecycle";
 import { serverStorage } from "../state/serverStorage";
@@ -185,10 +185,7 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
     const efforts = modelEfforts(selectedProfile, selectedModel);
     const effortSupported = selectedProfile?.capabilities?.effort !== false;
     const effortShortcut = eff.mode === "model" && effortSupported && efforts.length > 0;
-    const effortOptions = eff.mode !== "model" ? undefined : [{ value: "auto", label: "auto" },
-        ...(eff.effort && eff.effort !== "auto" && !efforts.includes(eff.effort)
-            ? [{ value: eff.effort, label: `${eff.effort} · 미지원`, disabled: true }] : []),
-        ...efforts.map((value) => ({ value, label: value, disabled: !effortSupported }))];
+    const effortOptions = eff.mode !== "model" ? undefined : effortChoices(eff.effort, efforts, effortSupported);
     const tiers = selectedProfile?.capabilities.fast ? selectedModel?.service_tiers ?? [] : [];
     const fastTier = tiers.find((tier) => tier.id === "priority");
     const fastEnabled = !!eff.serviceTier && eff.serviceTier !== "default";

@@ -30,7 +30,7 @@ for (const theme of ["light", "dark"] as const) {
             await expect(view.getByRole("img", { name: "Fast 켜짐", exact: true })).toHaveCount(0);
             const reasoning = await composerSetting(view, "추론");
             await test.step("추론 선택지 확인", async () => {
-                await expect(await choiceOptions(reasoning)).toHaveText(["auto", "low", "medium", "high", "xhigh", "max", "ultra"]);
+                await expect(await choiceOptions(reasoning)).toHaveText(["ultra", "max", "xhigh", "high", "medium", "low", "auto"]);
                 await page.screenshot({ path: info.outputPath(`reasoning-open-${theme}-390.png`) });
             });
             await test.step("추론 목록 닫기", () => page.keyboard.press("Escape"));

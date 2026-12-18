@@ -1,6 +1,6 @@
 import { DropdownMenu, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@astryxdesign/core/DropdownMenu";
 import { ProfileModelMenus, useModelCatalog } from "./ModelSelect";
-import { catalogModel, modelEfforts } from "./model-catalog";
+import { catalogModel, effortChoices, modelEfforts } from "./model-catalog";
 import { Stack as GroveStack } from "@astryxdesign/core/Stack";
 import { Grid } from "@astryxdesign/core/Grid";
 import { Switch } from "@astryxdesign/core/Switch";
@@ -119,9 +119,7 @@ export function ProfileChoice({ d, value, disabled, edit, roleEnabled, onEffortC
                 <GroveText type="supporting" color="secondary">추론 강도</GroveText>
                 <Select label={`${d.label} 추론 강도`} hideLabel variant={workflow ? undefined : "ghost"} value={effort} disabled={disabled}
                     onChange={(value) => chooseOptions({ effort: value, service_tier: fast })}
-                    options={[{ value: "auto", label: "auto" },
-                        ...(effort !== "auto" && !efforts.includes(effort) ? [{ value: effort, label: `${effort} · 미지원`, disabled: true }] : []),
-                        ...efforts.map((value) => ({ value, label: value }))]} />
+                    options={effortChoices(effort, efforts)} />
             </GroveStack>}
         {optionProfile && (fastTier || fast) && (() => {
             const control = <Switch label={`${d.label} Fast`} isLabelHidden value={!!fast} size="sm" isDisabled={disabled || (!fast && !fastTier)}

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AvailableModel, ModelProfile } from "../api/generated";
-import { catalogModel, latestModels, modelEfforts, prefetchProfiles, readRecentProfiles, rememberRecentProfile, RECENT_PROFILES_KEY, sortModels, stepEffort } from "./model-catalog";
+import { catalogModel, latestModels, modelEfforts, prefetchProfiles, readRecentProfiles, rememberRecentProfile, RECENT_PROFILES_KEY, sortModels, stepEffort, effortChoices } from "./model-catalog";
 
 const model = (id: string, name = id): AvailableModel => ({ id, name });
 
@@ -14,6 +14,14 @@ describe("모델별 추론 옵션", () => {
         expect(stepEffort(undefined, efforts, 1)).toBe("low");
         expect(stepEffort("max", efforts, 1)).toBe("low");
         expect(stepEffort("auto", [], 1)).toBe("auto");
+    });
+    it("선택지는 높은 단계가 위, auto가 맨 아래이고 미지원 현재 값은 고를 수 없게 남긴다", () => {
+        const efforts = ["low", "medium", "high", "xhigh", "max"];
+        expect(effortChoices("high", efforts).map((item) => item.value)).toEqual(["max", "xhigh", "high", "medium", "low", "auto"]);
+        expect(effortChoices(undefined, []).map((item) => item.value)).toEqual(["auto"]);
+        expect(effortChoices("ultra", efforts).slice(-2)).toEqual([
+            { value: "ultra", label: "ultra · 미지원", disabled: true }, { value: "auto", label: "auto", disabled: false }]);
+        expect(effortChoices("low", efforts, false).filter((item) => !item.disabled).map((item) => item.value)).toEqual(["auto"]);
     });
     it("Claude의 기본 모델과 명시적으로 고른 모델 각각의 목록을 사용한다", () => {
         const profile = { protocol: "claude_code", model: "default" } as ModelProfile;
