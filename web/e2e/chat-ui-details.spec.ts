@@ -108,6 +108,42 @@ test("답변 표는 열 폭을 내용 길이에 맞춰 나누고 긴 식별자�
     await page.screenshot({ path: info.outputPath("markdown-table-columns-390.png") });
 });
 
+test("답변 표는 머리글도 줄바꿈해 짧은 열을 눌러 단어 중간에서 끊지 않는다", async ({ page }, info) => {
+    const { view, profile, session, title } = await conversation(page);
+    const answer = [
+        "| 서버 | 버전 | 재시작한 것 | 옛 라이브러리를 아직 쓰는 것 |",
+        "|---|---|---|---|",
+        "| weis_dev | 1.22.1-2ubuntu4.4 | 보조 서비스 | `postgres` |",
+        "| weis_live, weis_live_db | 1.22.1-2ubuntu4.4 | 보조 서비스 | 없음 |",
+        "| git-server(=forgejo-server) | 1.22.1-2ubuntu4.4 | 보조 서비스 | `postgres` |",
+    ].join("\n");
+    await script({ marker: title, frames: frames.text([answer]) });
+    await apiCall("POST", `/sessions/${session.id}/turns`, { profile_id: profile, text: title });
+    const table = view.getByTestId("md-table").last();
+    await expect(table).toContainText("forgejo-server");
+    const fit = await table.evaluate((area) => {
+        const grid = area.querySelector("table")!;
+        const broken: string[] = [];
+        for (const cell of grid.querySelectorAll("th, td")) {
+            const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                const text = node.textContent ?? "";
+                // 공백과 하이픈 뒤는 원래 줄바꿈 자리다. 그 사이 단어가 두 줄에 걸치면 쏠림으로 끊긴 것이다.
+                for (const match of text.matchAll(/[^\s-]+-?/g)) {
+                    const range = document.createRange();
+                    range.setStart(node, match.index);
+                    range.setEnd(node, match.index + match[0].length);
+                    if (new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size > 1) broken.push(match[0]);
+                }
+            }
+        }
+        return { overflow: grid.getBoundingClientRect().width - area.clientWidth, broken };
+    });
+    expect(fit.overflow).toBeLessThanOrEqual(1);
+    expect(fit.broken).toEqual([]);
+    await page.screenshot({ path: info.outputPath("markdown-table-balance-390.png") });
+});
+
 test("모바일 도구의 탭·닫기는 화면 안에 있고 패널을 닫아도 입력 초안이 남는다", async ({ page }, info) => {
     const { view } = await conversation(page);
     const composer = view.getByLabel("메시지 입력", { exact: true });
