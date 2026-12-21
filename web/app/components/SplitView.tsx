@@ -360,7 +360,7 @@ function PaneView(p: ViewProps & { leaf: L.Leaf }) {
                 </Suspense>
             </StackItem>
             {active?.kind === "session" && active.resource_id &&
-                <SessionActivityIndicator key={active.id} sessionId={active.resource_id} visible={visible} focused={focused} viewportRef={viewport} />}
+                <SessionActivityIndicator key={active.id} sessionId={active.resource_id} visible={visible} viewportRef={viewport} />}
             </Stack>
         </Stack>
         </PaneToolsTarget.Provider>

@@ -40,10 +40,9 @@ export function deviceName(): string {
 }
 
 export const VINE_GROUPS = [2, 3, 4, 5, 6, 7] as const;
-// "animated"는 이전 버전의 저장값을 그대로 쓰도록 포커스한 영역만 움직이는 절약 모드로 유지한다.
+// 예전 절약 모드 저장값 "animated"는 loadPrefs가 애니메이션("animatedAll")으로 읽는다.
 export const activityDisplayOptions = [
     { value: "animatedAll", label: "애니메이션" },
-    { value: "animated", label: "애니메이션(절약)" },
     { value: "static", label: "정지 표시" },
     { value: "hidden", label: "숨김" },
 ] as const;
@@ -70,7 +69,7 @@ export const progressVisibilityOptions = [
 ] as const;
 
 export function isActivityAnimated(display: Prefs["activityDisplay"]): boolean {
-    return display === "animated" || display === "animatedAll";
+    return display === "animatedAll";
 }
 
 // 화면 위쪽 알림을 띄워 두는 시간(초). 0이면 그 종류를 띄우지 않는다.
@@ -151,7 +150,7 @@ export const defaultPrefs: Prefs = {
     runningSendMode: "steer",
     progressVisibility: "collapse",
     keyboardShortcuts: DEFAULT_SHORTCUTS,
-    activityDisplay: "animated", sessionVineLength: "medium", sessionVineSpeed: "normal", sessionVineSize: "normal", sessionVineStyle: "orbit", sessionVineGroups: 2,
+    activityDisplay: "animatedAll", sessionVineLength: "medium", sessionVineSpeed: "normal", sessionVineSize: "normal", sessionVineStyle: "orbit", sessionVineGroups: 2,
 };
 const CLOCKS: readonly Prefs["clock"][] = ["system", "24h", "12h"];
 const TIME_STYLES: readonly Prefs["timeStyle"][] = ["absolute", "relative"];
@@ -176,7 +175,9 @@ export function loadPrefs(): Prefs {
         for (const [key] of topNoticeKinds) if (!NOTICE_SECONDS.includes(prefs[key])) prefs[key] = defaultPrefs[key];
         if (typeof prefs.showAllModels !== "boolean") prefs.showAllModels = defaultPrefs.showAllModels;
         if (typeof prefs.showSidebarUsage !== "boolean") prefs.showSidebarUsage = defaultPrefs.showSidebarUsage;
-        if (!activityDisplayOptions.some(({ value }) => saved.activityDisplay === value)) {
+        // 없앤 절약 모드("animated")를 쓰던 기기는 모든 분할 영역이 움직이는 애니메이션으로 옮긴다.
+        if ((saved.activityDisplay as string | undefined) === "animated") prefs.activityDisplay = "animatedAll";
+        else if (!activityDisplayOptions.some(({ value }) => saved.activityDisplay === value)) {
             prefs.activityDisplay = sessionVines === false ? "hidden" : defaultPrefs.activityDisplay;
         }
         if (!VINE_LENGTHS.includes(prefs.sessionVineLength)) prefs.sessionVineLength = defaultPrefs.sessionVineLength;

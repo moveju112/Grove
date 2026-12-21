@@ -93,7 +93,7 @@ for (const width of [390, 1280]) {
             const speed = leaves.getByRole("combobox", { name: "잎 회전 속도", exact: true });
             await expect(leaves.getByRole("button", { name: /^진행 중 효과/ })).toHaveCount(0);
             await expect(enabled).toBeVisible();
-            await selectChoice(enabled, "animated");
+            await selectChoice(enabled, "animatedAll");
             await selectChoice(groups, "4");
             await selectChoice(speed, "fast");
             await enabled.scrollIntoViewIfNeeded();

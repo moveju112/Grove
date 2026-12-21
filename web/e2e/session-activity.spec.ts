@@ -174,7 +174,7 @@ for (const width of [390, 1400]) {
                 await expect(groups).toBeDisabled();
                 await expect(size).toBeDisabled();
                 await expect(vineStyle).toBeDisabled();
-                await selectChoice(display, "animated");
+                await selectChoice(display, "animatedAll");
                 await selectChoice(length, "long");
                 await selectChoice(speed, "fast");
                 await expect(indicator.locator("[data-vine-leaf]")).toHaveCount(36);
@@ -207,7 +207,7 @@ for (const width of [390, 1400]) {
                 await page.reload();
                 await openSettings(page, "local");
                 await page.getByLabel("설정 검색").fill("새싹");
-                await expectChoice(display, "animated");
+                await expectChoice(display, "animatedAll");
                 await expectChoice(groups, "7");
                 await expectChoice(length, "long");
                 await expectChoice(speed, "fast");
@@ -344,8 +344,10 @@ for (const width of [390, 1400]) {
                 await expect(page.getByTestId("session-activity").filter({ visible: true })).toHaveCount(1);
                 const staticFrame = (owner: typeof pane) => owner.getByTestId("session-activity-static");
                 const runners = (owner: typeof pane) => owner.getByTestId("session-vine-runner");
-                await expect(staticFrame(pane)).toBeVisible();
-                await expect(runners(pane)).toHaveCount(0);
+                // 포커스하지 않은 분할 영역도 정지하지 않고 계속 움직인다.
+                await expect(pane).toHaveAttribute("data-focused", "false");
+                await expect(head).toBeVisible();
+                await expect(staticFrame(pane)).toHaveCount(0);
 
                 const otherMarker = "second-sprout-running";
                 await script({ marker: otherMarker, frames: frames.text([otherMarker]).slice(0, 1), hang: true });
@@ -355,19 +357,10 @@ for (const width of [390, 1400]) {
                     await pane.getByRole("tab", { selected: true }).getByTestId("tab-title").click();
                     await expect(pane).toHaveAttribute("data-focused", "true");
                     await expect(head).toBeVisible();
-                    await expect(runners(idlePane)).toHaveCount(0);
-                    await expect(staticFrame(idlePane)).toBeVisible();
-                    await expect(staticFrame(pane)).toHaveCount(0);
-                    // 애니메이션 모드는 포커스하지 않은 분할 영역도 함께 움직인다.
-                    await page.evaluate(() => {
-                        const key = "grove.device.prefs";
-                        localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key) ?? "{}"), activityDisplay: "animatedAll" }));
-                        window.dispatchEvent(new Event("grove-prefs"));
-                    });
+                    await expect(runners(idlePane).first()).toBeAttached();
                     await expect(idlePane.locator("[data-vine-head]").first()).toBeVisible();
                     await expect(staticFrame(idlePane)).toHaveCount(0);
-                    await expect(head).toBeVisible();
-                    await expect(pane).toHaveAttribute("data-focused", "true");
+                    await expect(staticFrame(pane)).toHaveCount(0);
                 } finally {
                     await apiCall("POST", `/turns/${other.turn.id}/cancel`);
                 }
@@ -387,7 +380,7 @@ for (const width of [390, 1400]) {
             const { profile, session, indicator, view, pane } = await openSession(page, `자라는 줄기 ${width}`);
             await page.evaluate(() => {
                 const prefs = JSON.parse(localStorage.getItem("grove.device.prefs") ?? "{}");
-                localStorage.setItem("grove.device.prefs", JSON.stringify({ ...prefs, activityDisplay: "animated", sessionVineStyle: "grow" }));
+                localStorage.setItem("grove.device.prefs", JSON.stringify({ ...prefs, activityDisplay: "animatedAll", sessionVineStyle: "grow" }));
                 window.dispatchEvent(new Event("grove-prefs"));
             });
             const question = `줄기가 자라는 모양 ${width}`;
@@ -507,7 +500,7 @@ test.describe("390px 안쪽 잎 시안", () => {
             const display = page.getByRole("combobox", { name: "진행 중 표시", exact: true });
             await selectChoice(display, "hidden");
             await expect(indicator).toHaveCount(0);
-            await selectChoice(display, "animated");
+            await selectChoice(display, "animatedAll");
             await expect(staticFrame).toBeVisible();
             await page.getByRole("button", { name: "설정 닫기", exact: true }).click();
         } finally {
