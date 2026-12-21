@@ -398,27 +398,39 @@ for (const width of [390, 1400]) {
                 await expect(indicator).toHaveCSS("opacity", "1");
                 await expect(indicator.getByTestId("session-vine-growth")).toBeAttached();
                 await expect(indicator.locator("[data-vine-tile]")).toHaveCount(0);
-                await expect(indicator.locator("[data-vine-growth-bud]")).toHaveCount(2);
-                const bud = indicator.locator("[data-vine-growth-bud]").first();
-                const position = await bud.boundingBox();
-                await expect.poll(() => bud.boundingBox()).not.toEqual(position);
-                const stem = indicator.locator("[data-vine-growth-stem]").first();
-                const offset = await stem.evaluate((node) => getComputedStyle(node).strokeDashoffset);
-                await expect.poll(() => stem.evaluate((node) => getComputedStyle(node).strokeDashoffset)).not.toBe(offset);
-                // 새순이 지나간 꼬리 안의 잎만 보이고 나머지 둘레의 잎은 숨는다.
-                const opacities = await indicator.locator("[data-vine-growth-node]").evaluateAll((nodes) =>
-                    nodes.map((node) => Number(getComputedStyle(node).opacity)));
-                expect(opacities.filter((value) => value > .5).length).toBeGreaterThan(5);
-                expect(opacities.filter((value) => value === 0).length).toBeGreaterThan(opacities.length / 3);
-                await indicator.evaluate((node) => node.getAnimations({ subtree: true }).forEach((animation) => {
-                    if (animation.effect?.getTiming().iterations === Infinity) {
-                        animation.pause();
-                        animation.currentTime = 3000;
+                const canvas = indicator.getByTestId("session-vine-growth");
+                await expect(canvas).toHaveJSProperty("tagName", "CANVAS");
+                // 잎마다 타일과 무한 애니메이션을 두지 않고 영역마다 canvas 하나에 그린다.
+                expect(await indicator.evaluate((node) => node.getAnimations({ subtree: true })
+                    .filter((animation) => animation.effect?.getTiming().iterations === Infinity).length)).toBe(0);
+                // 화면 픽셀 밀도에 맞춰 선명하게 그린다.
+                const density = await page.evaluate(() => devicePixelRatio);
+                expect(await canvas.evaluate((node: HTMLCanvasElement) => node.width / node.getBoundingClientRect().width)).toBeCloseTo(density, 1);
+                const painted = () => canvas.evaluate((node: HTMLCanvasElement) => {
+                    const { data } = node.getContext("2d")!.getImageData(0, 0, node.width, node.height);
+                    let count = 0;
+                    for (let i = 3; i < data.length; i += 4) if (data[i]! > 128) count++;
+                    return count;
+                });
+                await expect.poll(painted).toBeGreaterThan(200);
+                // 새순이 둘레를 따라 움직이며 줄기와 잎을 다시 그린다.
+                const snapshot = () => canvas.evaluate((node: HTMLCanvasElement) => node.toDataURL());
+                const first = await snapshot();
+                await expect.poll(snapshot).not.toBe(first);
+                // 테마를 바꾸면 다음 프레임부터 바뀐 포인트 색으로 그린다.
+                const brandPixels = (rgb: [number, number, number]) => canvas.evaluate((node: HTMLCanvasElement, [r, g, b]) => {
+                    const { data } = node.getContext("2d")!.getImageData(0, 0, node.width, node.height);
+                    let count = 0;
+                    for (let i = 0; i < data.length; i += 4) {
+                        if (data[i + 3]! > 240 && Math.abs(data[i]! - r) < 6 && Math.abs(data[i + 1]! - g) < 6 && Math.abs(data[i + 2]! - b) < 6) count++;
                     }
-                }));
+                    return count;
+                }, rgb);
                 for (const theme of ["light", "dark"] as const) {
                     await page.emulateMedia({ colorScheme: theme });
                     await expect(pane).toHaveCSS("background-color", theme === "dark" ? "rgb(23, 26, 32)" : "rgb(255, 255, 255)");
+                    // --brand: light-dark(#2f7d55, #5fbf8a)
+                    await expect.poll(() => brandPixels(theme === "dark" ? [95, 191, 138] : [47, 125, 85])).toBeGreaterThan(20);
                     await page.screenshot({ path: info.outputPath(`vine-growth-${theme}-${width}.png`) });
                 }
                 await page.emulateMedia({ reducedMotion: "reduce" });

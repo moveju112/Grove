@@ -61,16 +61,21 @@ export function stemPoint(geometry: Geometry, distance: number, scale = 1) {
     return { x: x - Math.sin(radians) * offset, y: y + Math.cos(radians) * offset, angle };
 }
 
+/// 줄기 점 간격(px). canvas는 이 점을 이어 그리고 양 끝은 보간해 새순 이동이 계단처럼 보이지 않게 한다.
+export const GROWTH_STEM_STEP = 2;
+
 export function growthLayout(width: number, height: number, geometry: Geometry, trailLength: number, groups: number, scale: number) {
     const { perimeter } = geometry;
     if (geometry.radius <= 0 || width <= 0 || height <= 0) return null;
     const cycle = perimeter / groups;
     // 줄기끼리 겹치지 않게 한 무리 간격 안에서 꼬리가 끝난다.
     const trail = Math.min(trailLength * scale, cycle * .85);
-    const points: string[] = [];
-    for (let d = 0; d < perimeter; d += 6) {
-        const p = stemPoint(geometry, d, scale);
-        points.push(p.x.toFixed(1) + " " + p.y.toFixed(1));
+    const count = Math.ceil(perimeter / GROWTH_STEM_STEP);
+    const points = new Float32Array(count * 2);
+    for (let i = 0; i < count; i++) {
+        const p = stemPoint(geometry, i * GROWTH_STEM_STEP, scale);
+        points[i * 2] = p.x;
+        points[i * 2 + 1] = p.y;
     }
     const spacing = GROWTH_LEAF_SPACING * scale;
     const nodes: GrowthNode[] = [];
@@ -83,44 +88,35 @@ export function growthLayout(width: number, height: number, geometry: Geometry, 
         if (k % 5 === 2) nodes.push({ ...base, kind: "tendril", tone: "main", angle: angle + 18, size: .9 * scale, opacity: .8, grow: 120 * scale });
     }
     return {
-        path: "M" + points.join("L") + "Z", perimeter, cycle, trail, nodes,
+        geometry, scale, points, perimeter, cycle, trail, nodes,
         head: HEAD_PHASE * perimeter,
         stems: GROWTH_STEM_LAYERS.map(([share, stroke]) => ({ length: trail * share, width: stroke * Math.sqrt(scale) })),
-        bud: budKeyframes(geometry, scale),
     };
 }
+export type GrowthLayout = NonNullable<ReturnType<typeof growthLayout>>;
 
-/// 새순이 지나간 뒤의 나이(거리)에 따라 열리고 옅어지는 한 주기의 키프레임. 다음 새순이 오기 전까지는 숨긴다.
-export function nodeKeyframes(node: GrowthNode, trail: number, cycle: number): Keyframe[] {
-    const ages = new Set<number>();
-    for (let i = 0; i <= 6; i++) ages.add(Math.min(trail, node.grow * i / 6));
-    for (let i = 1; i <= 5; i++) ages.add(trail * i / 5);
-    const scaleAt = (age: number) => node.kind === "leaf"
+/// 재생 시각의 무리별 새순 위치(둘레 거리). 한 바퀴는 duration초이고 무리는 cycle 간격으로 뒤따른다.
+export function headDistances(layout: GrowthLayout, elapsedMs: number, duration: number, groups: number): number[] {
+    const travelled = (elapsedMs / (duration * 1000)) * layout.perimeter;
+    return Array.from({ length: groups }, (_, i) => (((layout.head + travelled + i * layout.cycle) % layout.perimeter) + layout.perimeter) % layout.perimeter);
+}
+
+/// 새순이 지나간 뒤의 나이(거리)에 따른 잎·덩굴손 크기. 잎은 감쇠 진동으로 열리고 덩굴손은 곧게 자란다.
+export function nodeScale(node: GrowthNode, age: number): number {
+    return node.kind === "leaf"
         ? node.size * (.55 + .5 * leafSpring(age / node.grow))
         : node.size * Math.max(.05, clamp(age / node.grow));
-    const frame = (age: number, opacity: number, offset = age / cycle): Keyframe => ({
-        offset, opacity: Number(opacity.toFixed(3)),
-        transform: `translate(${node.x.toFixed(2)}px, ${node.y.toFixed(2)}px) rotate(${node.angle.toFixed(1)}deg) scale(${scaleAt(age).toFixed(3)})`,
-    });
-    const frames = [...ages].sort((a, b) => a - b).map((age) => frame(age, node.opacity * clamp(1 - Math.pow(age / trail, 2.2))));
-    frames.push(frame(trail, 0, 1));
-    return frames;
+}
+
+/// 나이에 따른 잎 상태. 꼬리 쪽부터 옅어지고 꼬리를 지나면 다음 새순이 올 때까지 숨는다.
+export function nodeState(node: GrowthNode, age: number, trail: number): { opacity: number; scale: number } {
+    if (age > trail) return { opacity: 0, scale: nodeScale(node, trail) };
+    return { opacity: node.opacity * clamp(1 - Math.pow(age / trail, 2.2)), scale: nodeScale(node, age) };
 }
 
 /// 시작 시각에 이미 지난 비율. 새순은 head에서 출발해 cycle마다 같은 자리를 지난다.
 export function passedFraction(head: number, distance: number, cycle: number) {
     return (((head - distance) / cycle) % 1 + 1) % 1;
-}
-
-function budKeyframes(geometry: Geometry, scale: number): Keyframe[] {
-    const frames: Keyframe[] = [];
-    for (let d = 0; d < geometry.perimeter; d += 12) {
-        const { x, y, angle } = stemPoint(geometry, d, scale);
-        frames.push({ offset: d / geometry.perimeter, transform: `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) rotate(${angle.toFixed(1)}deg)` });
-    }
-    const start = stemPoint(geometry, 0, scale);
-    frames.push({ offset: 1, transform: `translate(${start.x.toFixed(2)}px, ${start.y.toFixed(2)}px) rotate(360deg)` });
-    return frames;
 }
 
 /// 덩굴손 모양(끝에서 말리는 나선). 시안과 같은 식으로 한 번 계산한다.
