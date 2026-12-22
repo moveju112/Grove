@@ -580,7 +580,7 @@ pub fn system_prompt(def: &Value, project_root: &str, tools_enabled: bool) -> St
             .into(),
     );
     let mut env = format!("# Environment\nProject root: {project_root}\n");
-    env.push_str("When citing a known project file, use a Markdown link to its verified full path inside the project, including any subdirectories. Leave ambiguous filenames as plain text.\n");
+    env.push_str("When citing a known project file, use a Markdown link to its verified full path inside the project, including any subdirectories. Leave ambiguous filenames as plain text. Write section references in words in the user's language (\"11.1절\", \"section 11.1\"), not with the § sign, unless quoting a source.\n");
     if tools_enabled {
         env.push_str("Paths in tool arguments are relative to the project root. Mutating tools (write, edit, shell) wait for the user's approval.\n");
     }
@@ -2448,6 +2448,7 @@ mod tests {
         assert_eq!(system_prompt(&json!({"output_style":"concise"}), "/fixture", false),
             system_prompt(&json!({"output_style":"simple"}), "/fixture", false));
         let default = system_prompt(&json!({"output_style":"default"}), "/fixture", false);
+        assert!(default.contains("not with the § sign"), "절 표기 지시는 스타일을 끈 답변에도 적용한다");
         for absent in [json!({}), json!({"output_style":null}), json!({"output_style":"unknown"})] {
             assert_eq!(system_prompt(&absent, "/fixture", false), default);
         }
