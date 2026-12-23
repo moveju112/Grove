@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { Message } from "../app/api/generated";
 import { frames } from "./fixture";
-import { apiCall, ensureProfile, ensureProjects, login, openTool, script, sessionView } from "./helpers";
+import { apiCall, ensureProfile, ensureProjects, login, openTool, script, sessionView, state } from "./helpers";
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
@@ -142,6 +142,58 @@ test("답변 표는 머리글도 줄바꿈해 짧은 열을 눌러 단어 중간
     expect(fit.overflow).toBeLessThanOrEqual(1);
     expect(fit.broken).toEqual([]);
     await page.screenshot({ path: info.outputPath("markdown-table-balance-390.png") });
+});
+
+test("답변 표는 긴 파일 링크가 있어도 옆 열을 누르지 않고 식별자를 이름 경계에서 줄바꿈한다", async ({ page }, info) => {
+    const { view, profile, session, title } = await conversation(page);
+    const file = (name: string) => `[${name}](${state().projA}/tools/test/${name})`;
+    const answer = [
+        "| 파일 | 내용 |",
+        "|---|---|",
+        `| ${file("Event.php")} | \`receiveAttendanceReward()\`에 통합 수령 추가, 누적 보상 수집을 \`getClaimableBonusAttendanceRewards()\`로 분리 |`,
+        `| ${file("EventEnum.php")} | \`AttendanceType::ALL = 3\` 추가 |`,
+        `| ${file("eventAttendanceCombinedClaimTest.php")} | 회귀 테스트 신규 |`,
+        `| ${file("run_all.sh")} | 새 테스트 등록 |`,
+    ].join("\n");
+    await script({ marker: title, frames: frames.text([answer]) });
+    await apiCall("POST", `/sessions/${session.id}/turns`, { profile_id: profile, text: title });
+    const table = view.getByTestId("md-table").last();
+    await expect(table).toContainText("run_all.sh");
+    await expect(table.getByTestId("file-link")).toHaveCount(4);
+    const fit = await table.evaluate((area) => {
+        const grid = area.querySelector("table")!;
+        // 화면에서 같은 줄에 놓인 글자끼리 묶어 실제 줄바꿈 위치를 읽는다.
+        const lines = (root: Element) => {
+            const out: string[] = [];
+            let top: number | null = null;
+            const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                for (let i = 0; i < node.textContent!.length; i++) {
+                    const range = document.createRange();
+                    range.setStart(node, i);
+                    range.setEnd(node, i + 1);
+                    const rect = range.getClientRects()[0];
+                    if (!rect) continue;
+                    if (top === null || Math.abs(rect.top - top) > 4) { out.push(""); top = rect.top; }
+                    out.push((out.pop() ?? "") + node.textContent!.charAt(i));
+                }
+            }
+            return out;
+        };
+        return {
+            overflow: grid.getBoundingClientRect().width - area.clientWidth,
+            widths: [...grid.querySelectorAll("th")].map((cell) => cell.getBoundingClientRect().width / area.clientWidth),
+            files: [...grid.querySelectorAll("[data-testid=file-link] .astryx-text .astryx-text:last-child")].map(lines),
+            codes: [...grid.querySelectorAll("code")].map(lines),
+        };
+    });
+    expect(fit.overflow).toBeLessThanOrEqual(1);
+    expect(fit.widths[1]).toBeGreaterThan(0.5);
+    expect(fit.files.map((lines) => lines.join(""))).toEqual(["Event.php", "EventEnum.php", "eventAttendanceCombinedClaimTest.php", "run_all.sh"]);
+    for (const short of [0, 1, 3]) expect(fit.files[short]).toHaveLength(1);
+    // 줄은 단어 첫 글자(대문자·확장자 점·공백 뒤)에서만 새로 시작한다.
+    for (const lines of [...fit.files, ...fit.codes]) for (const line of lines.slice(1)) expect(line, JSON.stringify(lines)).toMatch(/^([A-Z.=]|3$)/);
+    await page.screenshot({ path: info.outputPath("markdown-table-files-390.png") });
 });
 
 test("모바일 도구의 탭·닫기는 화면 안에 있고 패널을 닫아도 입력 초안이 남는다", async ({ page }, info) => {

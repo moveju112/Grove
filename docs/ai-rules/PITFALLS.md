@@ -70,6 +70,13 @@ Cause: 칸 안의 `\|`(글자 `|`)를 칸 구분으로 나눴고, 줄마다 나�
 Fix: `splitCells`가 `\|`를 글자로 남기고, `cells`가 본문 줄을 머리글 칸 수에 맞춘다. 넘치는 칸은 버리지 않고 마지막 칸에 잇는다.
 근거: `evidence: web/app/state/markdown.ts`, `evidence: web/app/state/markdown.test.ts`.
 
+## 답변 표의 긴 이름이 옆 열을 눌러 글자가 세로로 쪼개짐
+
+Symptom: 긴 파일 링크가 있는 열이 화면을 거의 다 차지하고, 옆 열의 인라인 코드가 몇 글자씩 세로로 끊긴다.
+Cause: 자동 열 폭은 열마다 끊을 수 없는 가장 긴 글자 폭을 먼저 보장한다. `overflow-wrap: break-word`는 이 최소 폭을 줄이지 않고, `anywhere`나 `word-break: break-word`는 한 글자까지 줄여 짧은 단어도 끊는다.
+Fix: CSS 줄바꿈 값을 바꾸지 말고 `cellBreaks`가 긴 이름의 경계에 `<wbr>`을 넣게 한다. 표 안의 새 글자 표시도 `breakable`을 거친다.
+근거: `evidence: web/app/state/markdown.ts`, `evidence: web/e2e/chat-ui-details.spec.ts`.
+
 ## 백틱 두 개로 감싼 코드가 백틱 글자로 보임
 
 Symptom: `` `{3,}|~{3,} ``처럼 백틱이 든 코드를 쓰면 바깥 백틱이 글자로 남고 코드 범위가 뒤바뀐다.

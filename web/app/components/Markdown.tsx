@@ -11,8 +11,8 @@ import { contentStyles } from "../design/content.stylex";
 import { CodeBlock as DisplayCodeBlock } from "../design/CodeBlock";
 // 모델 답 표시(UI-010·011). 문법 트리를 React 요소로만 그린다: HTML 문자열을 넣지 않으므로 답 안의 <script>·onerror 등은 글자로 보인다.
 import { Button as GroveButton } from "../design/Button";
-import { createContext, memo, useContext, useMemo, useRef, useState, type ReactNode } from "react";
-import { codeFileRef, fileLink, imageFile, parseMarkdown, type Block, type Inline } from "../state/markdown";
+import { Fragment, createContext, memo, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { cellBreaks, codeFileRef, fileLink, imageFile, parseMarkdown, type Block, type Inline } from "../state/markdown";
 import { ApiError, api } from "../api/client";
 import type { FileContent } from "../api/generated";
 import { openOrDownloadProjectFile } from "../api/fileOpen";
@@ -91,12 +91,18 @@ function FileLink({ href, children, code = false }: { href: string; children: Re
     </>;
 }
 
-function InlineCode({ v }: { v: string }) {
+/// 표 칸의 긴 식별자·경로에 줄바꿈 자리를 넣는다. wbr이라 복사한 글자는 원문 그대로다.
+function breakable(text: string): ReactNode {
+    const parts = cellBreaks(text);
+    return parts.length < 2 ? text : parts.map((part, k) => <Fragment key={k}>{k > 0 && <wbr />}{part}</Fragment>);
+}
+
+function InlineCode({ v, cell }: { v: string; cell: boolean }) {
     const onRef = useContext(FileRefContext);
     const project = useContext(FileLinkContext);
     const r = onRef ? codeFileRef(v, project?.rootPath) : null;
-    if (!r || !onRef) return <Code size="inherit">{v}</Code>;
-    const label = <Code size="inherit" color="inherit" xstyle={contentStyles.fileCode}>{v}</Code>;
+    if (!r || !onRef) return <Code size="inherit" xstyle={cell && contentStyles.markdownCellCode}>{cell ? breakable(v) : v}</Code>;
+    const label = <Code size="inherit" color="inherit" xstyle={[contentStyles.fileCode, cell && contentStyles.markdownCellCode]}>{cell ? breakable(v) : v}</Code>;
     if (project) return <FileLink href={v.trim()} code>{label}</FileLink>;
     return (
         <GroveButton appearance="link" xstyle={contentStyles.inlineFileButton} data-testid="file-ref" title="파일 열기" onClick={() => onRef(r.path, r.line)}>
@@ -105,30 +111,30 @@ function InlineCode({ v }: { v: string }) {
     );
 }
 
-function inl(c: Inline[]): ReactNode[] {
+function inl(c: Inline[], cell = false): ReactNode[] {
     return c.map((x, k) => {
         switch (x.t) {
             case "text":
-                return x.v;
+                return cell ? <Fragment key={k}>{breakable(x.v)}</Fragment> : x.v;
             case "code":
-                return <InlineCode key={k} v={x.v} />;
+                return <InlineCode key={k} v={x.v} cell={cell} />;
             case "b":
-                return <strong key={k}>{inl(x.c)}</strong>;
+                return <strong key={k}>{inl(x.c, cell)}</strong>;
             case "i":
-                return <em key={k}>{inl(x.c)}</em>;
+                return <em key={k}>{inl(x.c, cell)}</em>;
             case "a": {
                 // 새 창으로 열고 opener·referrer를 넘기지 않는다. 그럴듯한 문구로 다른 곳을 여는 일을 막기 위해 실제 목적지를 함께 보인다(UI-031).
                 const dest = linkDest(x.href);
                 return (
                     <Link type="inherit" hasUnderline key={k} href={x.href} target="_blank" rel="noopener noreferrer nofollow" tooltip={x.href}>
-                        {inl(x.c)}
-                        <GroveText type="supporting" color="inherit" data-testid="link-dest"> ↗ {dest}</GroveText>
+                        {inl(x.c, cell)}
+                        <GroveText type="supporting" color="inherit" data-testid="link-dest"> ↗ {cell ? breakable(dest) : dest}</GroveText>
                     </Link>
                 );
             }
             case "file":
                 if (imageFile(x.href)) return <MarkdownImage key={k} href={x.href} alt={inlineLabel(x.c)} />;
-                return <FileLink key={k} href={x.href}>{inl(x.c)}</FileLink>;
+                return <FileLink key={k} href={x.href}>{inl(x.c, cell)}</FileLink>;
             case "image":
                 return <MarkdownImage key={k} href={x.href} alt={x.alt} />;
             case "br":
@@ -208,7 +214,7 @@ function block(b: Block, k: number): ReactNode {
                         <TableHeader>
                             <TableRow isHeaderRow>
                                 {b.head.map((h, j) => (
-                                    <TableHeaderCell scope="col" key={j} xstyle={contentStyles.markdownCell}>{inl(h)}</TableHeaderCell>
+                                    <TableHeaderCell scope="col" key={j} xstyle={contentStyles.markdownCell}>{inl(h, true)}</TableHeaderCell>
                                 ))}
                             </TableRow>
                         </TableHeader>
@@ -216,7 +222,7 @@ function block(b: Block, k: number): ReactNode {
                             {b.rows.map((r, j) => (
                                 <TableRow key={j}>
                                     {r.map((c, n) => (
-                                        <TableCell key={n} xstyle={contentStyles.markdownCell}>{inl(c)}</TableCell>
+                                        <TableCell key={n} xstyle={contentStyles.markdownCell}>{inl(c, true)}</TableCell>
                                     ))}
                                 </TableRow>
                             ))}

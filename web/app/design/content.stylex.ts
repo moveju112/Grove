@@ -9,8 +9,10 @@ export const contentStyles = stylex.create({
     markdownTable: (columns: number) => ({ width: "100cqi", minWidth: `${columns * 5}em` }),
     // Astryx 줄바꿈 셀의 max-width:0은 열을 균등 분배한다. 답변 표는 내용 길이에 따라 열 폭을 나눈다.
     // 머리글 nowrap과 셀의 word-break:break-word는 긴 머리글 열만 넓히고 짧은 열을 글자 단위로 끊는다.
-    // 머리글도 단어 사이에서 줄바꿈하고, 한글·영문 단어는 표 폭이 모자랄 때만 끊는다. 인라인 코드는 자체 규칙으로 줄바꿈한다.
+    // 머리글도 단어 사이에서 줄바꿈하고, 긴 식별자·경로는 cellBreaks가 넣은 자리에서만 끊는다.
     markdownCell: { maxWidth: "none", whiteSpace: "normal", wordBreak: "keep-all", overflowWrap: "break-word" },
+    // Astryx Code의 word-break:break-word는 열의 최소 폭을 한 글자로 만들어, 옆 열이 길면 코드가 세로로 쪼개진다.
+    markdownCellCode: { wordBreak: "keep-all" },
     inlineFileButton: {
         minHeight: 0,
         maxWidth: "100%",

@@ -275,3 +275,32 @@ export function fileLink(href: string, rootPath?: string): { path: string; line?
     if (line !== undefined && (!Number.isSafeInteger(line) || line < 1)) return null;
     return { path, ...(line === undefined ? {} : { line }) };
 }
+
+/// 표 칸의 긴 식별자·경로를 나눌 자리. 이보다 짧은 단어는 통째로 둔다.
+const CELL_WORD_MAX = 16;
+// 구분 기호 뒤, 확장자 점 앞, camelCase 경계.
+const NAME_BOUNDARY = /[/\\_:=,;&?#|@+(](?![/\\_:=,;&?#|@+()])|[\p{L}\p{N}](?=\.[\p{L}\p{N}])|[\p{Ll}\p{N}](?=\p{Lu})/gu;
+
+/// 표 칸 글자를 줄바꿈할 수 있는 조각으로 나눈다. 이어 붙이면 원문과 같다.
+/// 끊을 자리가 없는 긴 단어는 표의 자동 열 폭을 독차지하므로 이름 경계에서, 경계가 없으면 일정 길이로 나눈다.
+export function cellBreaks(text: string): string[] {
+    const out: string[] = [];
+    let kept = "";
+    const flush = () => { if (kept) out.push(kept); kept = ""; };
+    // 공백과 하이픈 뒤는 브라우저가 이미 줄바꿈한다.
+    for (const word of text.match(/[^\s-]*(?:[\s-]+|$)/gu) ?? []) {
+        if ([...word.trimEnd()].length <= CELL_WORD_MAX) { kept += word; continue; }
+        flush();
+        let start = 0;
+        const ends = [...word.matchAll(NAME_BOUNDARY)].map((match) => match.index + match[0].length);
+        for (const end of [...ends, word.length]) {
+            const chars = [...word.slice(start, end)];
+            for (let i = 0; i < chars.length; i += CELL_WORD_MAX) out.push(chars.slice(i, i + CELL_WORD_MAX).join(""));
+            start = end;
+        }
+        // 뒤따르는 공백에서 이미 줄이 바뀌므로 마지막 조각은 다음 글자와 이어 둔다.
+        kept = out.pop() ?? "";
+    }
+    flush();
+    return out;
+}

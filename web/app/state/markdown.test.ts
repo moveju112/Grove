@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { codeFileRef, fileLink, fileRef, imageFile, parseInline, parseMarkdown, safeHref } from "./markdown";
+import { cellBreaks, codeFileRef, fileLink, fileRef, imageFile, parseInline, parseMarkdown, safeHref } from "./markdown";
 import { FileLinkContext, FileRefContext, Markdown } from "../components/Markdown";
 
 const html = (s: string) => renderToStaticMarkup(createElement(Markdown, { text: s }));
@@ -223,5 +223,26 @@ describe("markdown", () => {
         expect(out).toContain('aria-label="라이트 시안 보기 미리보기"');
         expect(out).not.toContain('data-testid="file-link"');
         expect(html(text)).not.toContain('data-testid="markdown-image"');
+    });
+
+    it("breaks long names in table cells at name boundaries without changing the text", () => {
+        expect(cellBreaks("eventAttendanceCombinedClaimTest.php")).toEqual(["event", "Attendance", "Combined", "Claim", "Test", ".php"]);
+        expect(cellBreaks("AttendanceType::ALL = 3 추가")).toEqual(["Attendance", "Type::", "ALL = 3 추가"]);
+        expect(cellBreaks("src/components/run_all_tests.sh")).toEqual(["src/", "components/", "run_", "all_", "tests", ".sh"]);
+        // 짧은 단어와 하이픈으로 나뉘는 이름은 통째로 둔다.
+        for (const text of ["EventEnum.php", "1.22.1-2ubuntu4.4", "git-server(=forgejo-server) 보조 서비스", ""]) {
+            expect(cellBreaks(text).join("")).toBe(text);
+            expect(cellBreaks(text).length).toBeLessThanOrEqual(1);
+        }
+        const hash = "9a3e2437712e".repeat(4);
+        expect(cellBreaks(hash).map((part) => part.length)).toEqual([16, 16, 16]);
+        expect(cellBreaks(`😀${"가".repeat(20)} 끝`).join("")).toBe(`😀${"가".repeat(20)} 끝`);
+    });
+
+    it("adds break points only inside tables", () => {
+        const name = "`getClaimableBonusAttendanceRewards()`";
+        expect(html(name)).not.toContain("<wbr");
+        const table = html(`| 항목 |\n|---|\n| ${name} |`);
+        expect(table).toContain("get<wbr/>Claimable<wbr/>Bonus<wbr/>Attendance<wbr/>Rewards()");
     });
 });
