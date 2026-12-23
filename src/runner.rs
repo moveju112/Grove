@@ -972,10 +972,10 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
         let workspace = if native_execution {
             let root = input.request.cli.as_ref().expect("CLI context").cwd.clone();
             let data = app.cfg.data_dir.clone();
-            match tokio::task::spawn_blocking(move || crate::changes::WorkspaceSnapshot::capture(&root, &data, true)).await {
-                Ok(Ok(snapshot)) => Some(snapshot),
-                _ => {
-                    tracing::warn!("CLI 턴 시작 파일 상태를 기록하지 못했습니다");
+            match tokio::task::spawn_blocking(move || crate::changes::WorkspaceSnapshot::capture(&root, &data, true)).await.map_err(std::io::Error::other).flatten() {
+                Ok(snapshot) => Some(snapshot),
+                Err(error) => {
+                    tracing::warn!(%error, "CLI 턴 시작 파일 상태를 기록하지 못했습니다");
                     None
                 }
             }
@@ -1140,10 +1140,10 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
             match tokio::task::spawn_blocking(move || {
                 let after = crate::changes::WorkspaceSnapshot::capture(&root, &data, false)?;
                 before.changes(after, &root, &data)
-            }).await {
-                Ok(Ok(changes)) => changes,
-                _ => {
-                    tracing::warn!("CLI 턴 종료 파일 상태를 기록하지 못했습니다");
+            }).await.map_err(std::io::Error::other).flatten() {
+                Ok(changes) => changes,
+                Err(error) => {
+                    tracing::warn!(%error, "CLI 턴 종료 파일 상태를 기록하지 못했습니다");
                     Vec::new()
                 }
             }

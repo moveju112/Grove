@@ -82,6 +82,25 @@ async fn maintainer_usage_limit_retries_once_on_fallback() {
     assert_eq!(used,backup_prof,"정리 기록은 실제로 쓴 모델을 남긴다");
 }
 
+/// 계정 한도 소진 안내는 대체 모델로 실제 정리할 때만 남긴다. 할 일이 없는 세션을 매 주기 기록하면 로그 보관분을 밀어낸다.
+#[tokio::test]
+async fn idle_maintainer_ticks_do_not_repeat_fallback_log() {
+    let out=tempfile::NamedTempFile::new().unwrap();
+    let writer=out.reopen().unwrap();
+    tracing_subscriber::fmt().with_ansi(false).with_writer(std::sync::Mutex::new(writer)).with_max_level(tracing::Level::INFO).init();
+    let (s,_main,aux,_profile,backup,pid,_sid)=setup().await;
+    let app=&s.server.as_ref().unwrap().app;
+    app.db.call(|c| Ok(c.execute("INSERT INTO model_profiles(id,name,protocol,base_url,model,enabled,created_at,updated_at) \
+        VALUES('codex-limited','codex-limited','codex_cli','','default',1,'t','t')",[])?)).await.unwrap();
+    for (key,value) in [("memory.enabled",json!(true)),("memory.profile",json!("codex-limited")),("memory.fallback",json!(backup))] { setting(&s,&pid,key,value).await; }
+    grove::usage_fallback::note_failure(app,"codex_cli","usage_limit");
+    aux.push(fixture::text("결정: 대체 모델로 정리한다."));
+    for _ in 0..3 { grove::memory::tick(app).await.unwrap(); }
+    assert_eq!(aux.requests().len(),1);
+    let log=std::fs::read_to_string(out.path()).unwrap();
+    assert_eq!(log.matches("계정 한도 소진으로 대체 모델 사용").count(),1,"{log}");
+}
+
 #[tokio::test]
 async fn disabled_unconfigured_and_failed_maintainer_never_borrow_main_model() {
     let (s,main,aux,_profile,model,pid,_sid)=setup().await;

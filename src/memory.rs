@@ -47,8 +47,6 @@ async fn maintain(app: &App, session_id: &str) -> ApiResult<bool> {
         let s = crate::sessions::get_active(&tx, &sid)?;
         if s.active_turn.is_some() { return Ok(None); }
         let Some((selection, def)) = route(&tx, &s)? else { return Ok(None) };
-        // 설정 철회 검사는 원래 선택으로, 실행·기록은 한도 소진 시 대체 모델로 한다.
-        let run = crate::usage_fallback::apply(&tx, "memory.profile", selection.clone(), &exhausted)?;
         let timeline: i64 = tx.query_row("SELECT timeline_revision FROM sessions WHERE id=?1", [&sid], |r| r.get(0))?;
         let checkpoint: Option<(i64,String)> = tx.query_row("SELECT upto_seq,attempted_at FROM memory_checkpoints WHERE session_id=?1 AND timeline_revision=?2", params![sid,timeline], |r| Ok((r.get(0)?,r.get(1)?))).optional()?;
         let minutes = crate::settings::effective(&tx, "memory.interval_minutes", Some(&s.project_id), Some(&sid))?.as_i64().unwrap_or(10);
@@ -61,6 +59,9 @@ async fn maintain(app: &App, session_id: &str) -> ApiResult<bool> {
         let Some(last) = source.last() else { return Ok(None) };
         let upto = last["upto_seq"].as_i64().unwrap();
         let source_at = last["source_at"].as_str().unwrap().to_string();
+        // 설정 철회 검사는 원래 선택으로, 실행·기록은 한도 소진 시 대체 모델로 한다.
+        // 전환 로그가 실제 실행마다 한 번만 남도록 정리할 내용이 있을 때만 고른다.
+        let run = crate::usage_fallback::apply(&tx, "memory.profile", selection.clone(), &exhausted)?;
         // 호출 전에 시도 시각을 저장한다. 실패·프로세스 종료 후에도 매 tick 재호출하지 않는다.
         tx.execute("INSERT INTO memory_checkpoints(session_id,timeline_revision,upto_seq,attempted_at) VALUES(?1,?2,?3,?4) \
             ON CONFLICT(session_id) DO UPDATE SET timeline_revision=excluded.timeline_revision,upto_seq=excluded.upto_seq,attempted_at=excluded.attempted_at,error_code=NULL",
