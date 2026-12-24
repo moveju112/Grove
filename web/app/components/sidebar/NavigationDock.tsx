@@ -16,16 +16,16 @@ export function NavigationDock({ open, projects, recent, controls, showUsage, on
     return <Stack gap={0} xstyle={[dockStyles.space, open && dockStyles.spaceOpen]}>
         <Stack gap={0} role="complementary" aria-label="탐색" data-testid="sidebar" inert={!open}
             xstyle={[workspaceStyles.navigation, dockStyles.panel, !hasUsage && dockStyles.withoutUsage, !open && dockStyles.closed]}>
-            <Stack gap={0} paddingInline={1} xstyle={dockStyles.column}>{projects}</Stack>
-            <Stack gap={0} paddingInline={4} xstyle={[dockStyles.column, dockStyles.divided]}>{recent}</Stack>
-            <Stack gap={0} paddingInline={4} xstyle={[dockStyles.column, dockStyles.divided]}>
-                <Stack direction="horizontal" align="center" justify={hasUsage ? "between" : "end"} gap={0} minHeight={32} paddingInlineStart={hasUsage ? 2 : 0}>
-                    {hasUsage && <Heading level={2} type="navigation">사용 한도</Heading>}
-                    <Stack direction="horizontal" align="center" gap={0}>{controls}</Stack>
-                </Stack>
+            <Stack gap={0} xstyle={[dockStyles.column, dockStyles.projects]}>{projects}</Stack>
+            <Stack gap={0} xstyle={[dockStyles.column, dockStyles.divided]}>{recent}</Stack>
+            <Stack gap={0} xstyle={[dockStyles.column, dockStyles.divided, hasUsage && dockStyles.usage]}>
+                {hasUsage && <Heading level={2} type="navigation" xstyle={[dockStyles.title, dockStyles.usageTitle]}>사용 한도</Heading>}
                 {showUsage && <PaneVisibility value={open}>
-                    <SidebarUsage presentation="dock" onOpen={onOpenUsage} onAuthenticate={onAuthenticate} />
+                    <Stack gap={0} xstyle={dockStyles.usageBody}>
+                        <SidebarUsage presentation="dock" onOpen={onOpenUsage} onAuthenticate={onAuthenticate} />
+                    </Stack>
                 </PaneVisibility>}
+                <Stack align="center" gap={0} xstyle={dockStyles.controls}>{controls}</Stack>
             </Stack>
         </Stack>
     </Stack>;

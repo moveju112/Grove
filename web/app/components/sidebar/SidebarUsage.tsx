@@ -14,6 +14,7 @@ import { usePrefs } from "../../state/device";
 import { absoluteTime } from "../../state/time";
 import { revalidateQuery, subscribeQuery, useQuery } from "../../state/store";
 import { usePageVisible, usePaneVisible } from "../../state/paneVisibility";
+import { dockStyles } from "./dock.stylex";
 import { usageStyles } from "./usage.stylex";
 import { dashboardStyles } from "../usage/dashboard.stylex";
 import { providerName } from "../usage/dashboardModel";
@@ -64,11 +65,11 @@ export function connectedAccounts(report: AccountUsageReport) {
 
 function UsageSummaryPlaceholder({ dock = false }: { dock?: boolean }) {
     const line = dock ? 16 : 13;
-    return <Stack as="section" gap={0.5} paddingInline={2} xstyle={[usageStyles.summary, dock && usageStyles.dock]}
+    return <Stack as="section" gap={0.5} xstyle={[usageStyles.summary, dock && dockStyles.usageSummary]}
         aria-label="사용 한도" aria-busy="true" data-testid="sidebar-usage">
         <VisuallyHidden role="status">사용량 불러오는 중</VisuallyHidden>
         {accounts.map(({ protocol }, index) => <Grid key={protocol} columns={2} gap={2} aria-hidden="true"
-            xstyle={[usageStyles.limits, dock ? usageStyles.dockAccount : index > 0 && usageStyles.divided]}>
+            xstyle={[usageStyles.limits, dock ? dockStyles.usageAccount : index > 0 && usageStyles.divided]}>
             {periods.map((period) => <Stack key={period} gap={0.5}>
                 <Stack direction="horizontal" justify="between" align="center" height={line}>
                     <Skeleton width="42%" height={9} radius={1} />
@@ -88,14 +89,14 @@ export function UsageSummary({ report, failed = false, now = Date.now(), dock = 
     const prefs = usePrefs();
     const connected = connectedAccounts(report);
     if (connected.length === 0) return null;
-    return <Stack as="section" gap={0.5} paddingInline={2}
-        aria-label="사용 한도" data-testid="sidebar-usage" xstyle={[usageStyles.summary, dock && usageStyles.dock, onOpen && usageStyles.opens]}
+    return <Stack as="section" gap={0.5}
+        aria-label="사용 한도" data-testid="sidebar-usage" xstyle={[usageStyles.summary, dock && dockStyles.usageSummary, onOpen && usageStyles.opens]}
         // 요약을 누르면 서버 전체 사용량 창을 연다. 키보드는 상단 사용량 버튼을 쓰고, 안쪽 버튼은 자기 동작만 한다.
         onClick={onOpen && ((event) => { if (!(event.target as Element).closest("button, a")) onOpen(); })}>
         {failed && <GroveText type="inherit" color="warning">갱신 실패 · 이전 값</GroveText>}
         {connected.map((account, index) => <Stack key={account.protocol} gap={0} data-testid="account-usage"
-            xstyle={dock ? usageStyles.dockAccount : index > 0 && usageStyles.divided}>
-            {account.status !== "available" ? <Stack direction="horizontal" justify="between" gap={2}>
+            xstyle={dock ? dockStyles.usageAccount : index > 0 && usageStyles.divided}>
+            {account.status !== "available" ? <Stack direction="horizontal" justify="between" align="center" gap={2}>
                 <GroveText type="inherit" color="secondary"><ProviderMark protocol={account.protocol} />{account.name}</GroveText>
                 {account.status === "authentication_required" && onAuthenticate ? <Button type="button" appearance="link" density="compact"
                     aria-label={`${account.name} 인증 설정 열기`} aria-haspopup="dialog" xstyle={usageStyles.authAction}
@@ -144,7 +145,7 @@ export function UsageSummary({ report, failed = false, now = Date.now(), dock = 
                         </Stack>}
                         {models.map((item) => <ProgressBar key={item.label} data-testid="account-usage-model" label={`${account.name} ${item.label} 사용`}
                             isLabelHidden value={item.used} max={100} variant="accent" xstyle={usageStyles.model} />)}
-                        {left !== null && left > 0 && <GroveText type="inherit" color="secondary" hasTabularNumbers xstyle={[usageStyles.reset, dock && usageStyles.dockReset]}>
+                        {left !== null && left > 0 && <GroveText type="inherit" color="secondary" hasTabularNumbers xstyle={[usageStyles.reset, dock && dockStyles.usageReset]}>
                             {remainingTime(left)} 남음
                         </GroveText>}
                     </Stack>;

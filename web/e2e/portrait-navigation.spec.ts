@@ -1,11 +1,12 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import { mkdtempSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { AccountUsageReport, Project, RecentItem } from "../app/api/generated";
 import { audit } from "./a11y-audit";
 import { apiCall, ensureProjects, login, openSettings, selectChoice, startProjectConversation, state, useWorkspaces } from "./helpers";
 
-const DOCK_HEIGHT = 176;
+// 넓은 배치는 제목을 왼쪽에 두어 낮고, 좁은 배치는 제목을 위에 둔다.
+const dockHeight = (width: number) => width >= 1200 ? 128 : 176;
 const toggle = (page: Page) => page.getByRole("button", { name: "하단 패널", exact: true });
 const dock = (page: Page) => page.getByTestId("sidebar");
 
@@ -25,13 +26,14 @@ async function expectDockAtBottom(page: Page) {
     await expect.poll(async () => {
         const box = await dock(page).boundingBox();
         return box && [box.x, Math.round(box.y), box.width, Math.round(box.height)];
-    }).toEqual([0, height - DOCK_HEIGHT, width, DOCK_HEIGHT]);
+    }).toEqual([0, height - dockHeight(width), width, dockHeight(width)]);
 }
 
 for (const theme of ["light", "dark"] as const) {
     for (const reducedMotion of ["no-preference", "reduce"] as const) {
         test(`${theme} ${reducedMotion}: 가로·세로 모드를 오가도 작성 중인 입력을 유지하고 하단 패널을 접고 편다`, async ({ page }, info) => {
-            await page.setViewportSize({ width: 1080, height: 1500 });
+            const width = theme === "light" ? 1338 : 1080;
+            await page.setViewportSize({ width, height: 1500 });
             await page.emulateMedia({ colorScheme: theme, reducedMotion });
             const { a } = await ensureProjects();
             await login(page);
@@ -49,7 +51,7 @@ for (const theme of ["light", "dark"] as const) {
             await expectDockAtBottom(page);
             expect(await kept()).toBe(true);
             const banner = page.getByRole("banner");
-            expect((await banner.boundingBox())!.width).toBe(1080);
+            expect((await banner.boundingBox())!.width).toBe(width);
             await expect(page.getByRole("button", { name: "사이드바", exact: true })).toHaveCount(0);
             await expect(page.getByTestId("sidebar-rail")).toHaveCount(0);
             for (const name of ["사용량", "설정", "하단 패널", "프로젝트·폴더 추가"]) {
@@ -57,7 +59,7 @@ for (const theme of ["light", "dark"] as const) {
                 await expect(banner.getByRole("button", { name, exact: true })).toHaveCount(0);
             }
             const composer = (await input.boundingBox())!;
-            expect(composer.y + composer.height).toBeLessThan(1500 - DOCK_HEIGHT);
+            expect(composer.y + composer.height).toBeLessThan(1500 - dockHeight(width));
             await page.screenshot({ path: info.outputPath(`portrait-${theme}-${reducedMotion}.png`) });
 
             const panel = await dock(page).elementHandle();
@@ -73,7 +75,7 @@ for (const theme of ["light", "dark"] as const) {
                     return points;
                 });
                 // 움직임은 패널만 미끄러지고, 모션 줄이기에서는 곧바로 끝 위치에 놓인다.
-                const moving = tops.filter((top) => top > 1500 - DOCK_HEIGHT + 1 && top < 1499);
+                const moving = tops.filter((top) => top > 1500 - dockHeight(width) + 1 && top < 1499);
                 if (reducedMotion === "no-preference") expect(moving.length, JSON.stringify(tops)).toBeGreaterThan(0);
                 else expect(moving, JSON.stringify(tops)).toEqual([]);
                 await expect(toggle(page)).toHaveCount(1);
@@ -113,7 +115,7 @@ for (const theme of ["light", "dark"] as const) {
             await expect(page.getByTestId("mobile-drawer-left")).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
             await page.screenshot({ path: info.outputPath(`portrait-${theme}-${reducedMotion}-390.png`) });
             await page.getByRole("button", { name: "탐색 메뉴 닫기", exact: true }).click();
-            await page.setViewportSize({ width: 1080, height: 1500 });
+            await page.setViewportSize({ width, height: 1500 });
             await expectDockAtBottom(page);
 
             await page.reload();
@@ -147,17 +149,18 @@ const usage: AccountUsageReport = { accounts: [
 async function mockNavigation(page: Page, names: string[], report: AccountUsageReport) {
     await page.route("**/api/v1/projects?sort=*", (route) => route.fulfill({ json: names.map(project) }));
     await page.route("**/api/v1/usage/accounts", (route) => route.fulfill({ json: report }));
-    await page.route("**/api/v1/recent?*", (route) => route.fulfill({ json: { total: 4, next_offset: null, items: [
+    await page.route("**/api/v1/recent?*", (route) => route.fulfill({ json: { total: 5, next_offset: null, items: [
         recentItem("트레이 아이콘 교체", "ai usage tray", 1, 1, { status: "running" }),
         recentItem("weis-db 대역폭 증설", "ubuntu", 2, 3),
         recentItem("답변 표의 긴 파일명이 옆 열을 눌러 글자가 쪼개지는 문제", "grove", 3, 12),
         recentItem("Grove 웹 표기 개선", "grove", 4, 41, { completion_unread: true, completed_turn_id: "t-4" }),
+        recentItem("노트 검색 속도 개선", "hnote", 5, 52),
     ] } }));
 }
 
 const NAMES = ["ubuntu", "hnote", "grove", "weis_go", "weis_collector", "ai usage tray", "rou", "watcher"];
 
-for (const [width, height, columns] of [[1338, 2016, 3], [800, 1280, 2]] as const) {
+for (const [width, height, columns] of [[1338, 2016, 3], [1200, 1920, 3], [1080, 1920, 2], [800, 1280, 2]] as const) {
     test(`${width}px 하단 패널은 프로젝트·최근·사용 한도를 세 열로 두고 넘치는 목록은 안에서 스크롤한다`, async ({ page }, info) => {
         await page.setViewportSize({ width, height });
         await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
@@ -176,6 +179,22 @@ for (const [width, height, columns] of [[1338, 2016, 3], [800, 1280, 2]] as cons
         expect(new Set(boxes.map(({ x }) => x)).size).toBe(columns);
         expect(boxes[1]!.y).toBe(boxes[0]!.y);
         expect(boxes[columns]!.x).toBe(boxes[0]!.x);
+        if (width >= 1200) {
+            // 높이를 줄여도 프로젝트 여덟 개와 최근 다섯 개가 스크롤 없이 모두 보인다.
+            for (const item of [...await rows.all(), ...await dock(page).getByTestId("recent-item").all()]) await expect(item).toBeInViewport({ ratio: 1 });
+            for (const id of ["sidebar-scroll", "recent-scroll"]) expect(await dock(page).getByTestId(id).evaluate((node) => node.scrollHeight <= node.clientHeight), id).toBe(true);
+            // 제목은 목록 왼쪽에 있고 조작 버튼은 오른쪽 끝에 세로로 놓인다.
+            expect(headings[0]!.x + headings[0]!.width).toBeLessThanOrEqual(boxes[0]!.x);
+            expect(headings[1]!.x + headings[1]!.width).toBeLessThanOrEqual((await dock(page).getByTestId("recent-scroll").boundingBox())!.x);
+            const buttons = await Promise.all(["사용량", "설정", "하단 패널"].map((name) => dock(page).getByRole("button", { name, exact: true }).boundingBox()));
+            expect(new Set(buttons.map((box) => box!.x)).size).toBe(1);
+            expect(buttons[0]!.y).toBeLessThan(buttons[1]!.y);
+            expect(buttons[1]!.y).toBeLessThan(buttons[2]!.y);
+            expect(buttons[2]!.y + buttons[2]!.height).toBeLessThanOrEqual(height);
+        }
+        // 시안을 그린 실제 창 폭에서는 프로젝트 이름과 최근 제목이 잘리지 않는다.
+        if (width === 1338) expect(await dock(page).evaluate((node) => [...node.querySelectorAll<HTMLElement>('[data-project-drag] .astryx-text, [data-testid="recent-item"] button[title] .astryx-text')]
+            .filter((text) => text.scrollWidth > text.clientWidth + 1).map((text) => text.textContent))).toEqual([]);
         // 세 열 모두 패널 안에 들어오고 사용 한도 글자가 12px보다 작지 않다.
         const usageBox = (await dock(page).getByTestId("sidebar-usage").boundingBox())!;
         expect(usageBox.y + usageBox.height).toBeLessThanOrEqual(height);
@@ -218,6 +237,47 @@ for (const [width, height, columns] of [[1338, 2016, 3], [800, 1280, 2]] as cons
         await page.screenshot({ path: info.outputPath(`dock-overflow-${width}.png`) });
     });
 }
+
+test("1338px dark 하단 패널은 조회 중·인증 필요·갱신 실패에서도 사용 한도가 128px 안에 들어온다", async ({ page }, info) => {
+    await page.setViewportSize({ width: 1338, height: 1500 });
+    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+    await usePortrait(page, { theme: "dark" });
+    await page.clock.install();
+    await mockNavigation(page, NAMES, usage);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    let respond: (route: Route) => Promise<void> = async (route) => { await held; await route.fulfill({ json: usage }); };
+    await page.route("**/api/v1/usage/accounts", (route) => respond(route));
+    await login(page);
+    const summary = dock(page).getByTestId("sidebar-usage");
+    const expectInside = async (name: string) => {
+        await expectDockAtBottom(page);
+        const box = (await dock(page).boundingBox())!;
+        // 내용이 넘쳐도 테두리 상자는 그대로이므로 안쪽 요소의 위치까지 확인한다.
+        const parts = await summary.evaluate((node) => [node, ...node.querySelectorAll("*")].map((part) => part.getBoundingClientRect())
+            .filter(({ width, height }) => width > 1 && height > 1).map(({ top, bottom }) => ({ top, bottom })));
+        expect(Math.min(...parts.map(({ top }) => top)), name).toBeGreaterThanOrEqual(box.y);
+        expect(Math.max(...parts.map(({ bottom }) => bottom)), name).toBeLessThanOrEqual(box.y + box.height);
+        const { unnamed, contrast, small } = await audit(page);
+        expect({ unnamed, contrast, small }, name).toEqual({ unnamed: [], contrast: [], small: [] });
+        await page.screenshot({ path: info.outputPath(`dock-dark-${name}.png`) });
+    };
+    await expect(summary).toHaveAttribute("aria-busy", "true");
+    await expectInside("loading");
+    release();
+    await expect(dock(page).getByRole("progressbar")).toHaveCount(5);
+    await expectInside("ready");
+    respond = (route) => route.fulfill({ status: 500, json: { error: { code: "internal", message: "조회 실패" } } });
+    await page.clock.fastForward(65_000);
+    await expect(summary).toContainText("갱신 실패 · 이전 값");
+    await expectInside("stale");
+    respond = (route) => route.fulfill({ json: { accounts: usage.accounts.map((account) => ({ ...account, status: "authentication_required", limits: [] })) } });
+    await page.clock.fastForward(65_000);
+    await expect(summary.getByText("인증 필요", { exact: true })).toHaveCount(2);
+    const middle = async (text: string) => { const box = (await summary.getByText(text, { exact: true }).first().boundingBox())!; return box.y + box.height / 2; };
+    expect(Math.abs(await middle("Claude") - await middle("인증 필요"))).toBeLessThanOrEqual(1);
+    await expectInside("auth");
+});
 
 const create = (prefix: string) => apiCall<{ id: string; name: string }>("POST", "/projects", {
     root_path: mkdtempSync(join(dirname(state().projA), `dock-${prefix}`)),
@@ -270,7 +330,46 @@ test("격자에서는 좌우 위치와 Alt+Shift+←/→로 순서를 바꾸고 
         });
     })).toBe(true);
     await page.screenshot({ path: info.outputPath("dock-folder.png") });
+    // 끄는 동안 왼쪽 제목이 폴더 밖으로 빼는 자리가 되고 글자가 잘리지 않는다.
+    await button(a).scrollIntoViewIfNeeded();
+    await button(a).hover();
+    await page.mouse.down();
+    const start = (await button(a).boundingBox())!;
+    await page.mouse.move(start.x + start.width / 2 + 8, start.y + start.height / 2, { steps: 3 });
+    const outside = page.getByTestId("project-list-heading");
+    await expect(outside).toContainText("폴더 밖으로 이동");
+    const zone = (await outside.boundingBox())!;
+    // 새 대상에 들어간 첫 이동은 dragenter만 보내므로 그 안에서 한 번 더 움직인다.
+    for (const offset of [0, 2]) await page.mouse.move(zone.x + zone.width / 2 + offset, zone.y + zone.height / 2);
+    await expect(outside).toHaveAttribute("data-folder-drop", "true");
+    expect(await outside.evaluate((node) => [node, ...node.querySelectorAll("*")].every((part) => part.scrollWidth <= part.clientWidth + 1))).toBe(true);
+    await page.screenshot({ path: info.outputPath("dock-folder-out.png") });
+    await page.mouse.up();
+    await expect(section.getByTestId("project-row")).toHaveCount(0);
     await apiCall("DELETE", `/project-folders/${folder.id}?expected_revision=${(await apiCall<{ id: string; revision: number }[]>("GET", "/project-folders")).find((item) => item.id === folder.id)!.revision}`);
+});
+
+for (const width of [1338, 1080]) test(`${width}px 하단 패널의 호스트 전환 버튼은 프로젝트 제목 옆에 있고 접으면 상단 바로 옮긴다`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 1500 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.addInitScript(() => localStorage.setItem("grove.hosts.v1", JSON.stringify({
+        schema: 1, hosts: [{ origin: "http://127.0.0.1:1", alias: "회사 서버", lastOpenedAt: null }],
+    })));
+    await usePortrait(page);
+    await mockNavigation(page, NAMES, usage);
+    await login(page);
+    const trigger = page.getByRole("button", { name: /^호스트 전환:/ });
+    await expect(trigger).toHaveCount(1);
+    await expect(dock(page).getByTestId("sidebar-scroll").getByRole("button", { name: /^호스트 전환:/ })).toBeInViewport({ ratio: 1 });
+    await expectDockAtBottom(page);
+    await page.screenshot({ path: info.outputPath("dock-host.png") });
+    await trigger.click();
+    await expect(page.getByRole("menuitem", { name: "회사 서버" })).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Escape");
+    await toggle(page).click();
+    await expect(dock(page)).toBeHidden();
+    await expect(trigger).toHaveCount(1);
+    await expect(page.getByTestId("dock-controls").getByRole("button", { name: /^호스트 전환:/ })).toBeVisible();
 });
 
 test("끌어서 목록 가장자리에 대면 화면 밖 프로젝트까지 스크롤해 놓는다", async ({ page }) => {

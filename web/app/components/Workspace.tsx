@@ -8,6 +8,7 @@ import { ScrollableArea } from "@astryxdesign/core/ScrollableArea";
 import { Popover } from "@astryxdesign/core/Popover";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Center } from "@astryxdesign/core/Center";
+import { dockStyles } from "./sidebar/dock.stylex";
 import { workspaceStyles } from "./workspace.stylex";
 import { Text as GroveText } from "@astryxdesign/core/Text";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -469,7 +470,7 @@ export function Workspace() {
     );
     const authenticateUsage = (protocol: string) => open({ kind: "settings", resource_id: `agent-auth:${protocol}`, title: "설정" });
     // 하단 패널을 접으면 같은 조작을 상단 바로 옮겨 본문 높이를 모두 돌려준다.
-    const dockControls = <><HostSwitcher compact />{usageControl}{settingsControl}{sidebarControl}</>;
+    const dockControls = <>{usageControl}{settingsControl}{sidebarControl}</>;
     // 빈 영역의 버튼은 그 영역이 속한 프로젝트 배치에 연다. 단축키는 현재 프로젝트에 연다.
     const newTerminal = async (id = key) => {
         const projectId = projectAt(id) ?? (id === key ? selectedProjectId : undefined);
@@ -537,10 +538,10 @@ export function Workspace() {
     const orderKeys = portrait ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
     const renderProject = (p: Project) => (
         <SidebarProject key={p.id} project={p} open={open} narrow={narrow}>
-            <Stack direction="horizontal" align="center" gap={0} minHeight={32} data-testid="project-row" data-project={p.name} data-project-order-id={p.id}
+            <Stack direction="horizontal" align="center" gap={0} minHeight={portrait ? undefined : 32} data-testid="project-row" data-project={p.name} data-project-order-id={p.id}
                 data-order-drop={projectDrop?.id === p.id ? projectDrop.after ? "after" : "before" : undefined}
                 data-order-dragging={touchOrder?.id === p.id ? "true" : undefined}
-                xstyle={[portrait ? workspaceStyles.projectCell : workspaceStyles.projectRow, touchOrderStyles.handle, touchOrder?.id === p.id && touchOrderStyles.lift(touchOrder.dx, touchOrder.dy)]}
+                xstyle={[portrait ? dockStyles.projectCell : workspaceStyles.projectRow, touchOrderStyles.handle, touchOrder?.id === p.id && touchOrderStyles.lift(touchOrder.dx, touchOrder.dy)]}
                 onContextMenu={(event) => {
                     if (event.defaultPrevented || !event.currentTarget.contains(event.target as Node)) return;
                     event.preventDefault();
@@ -573,7 +574,7 @@ export function Workspace() {
                     setDraggingProject(null);
                     setDesktopDrop(null);
                 }}>
-                <Button appearance="navigation" aria-current={selectedProjectId === p.id ? "page" : undefined}
+                <Button appearance="navigation" aria-current={selectedProjectId === p.id ? "page" : undefined} xstyle={portrait && dockStyles.projectControl}
                     onPointerDown={() => warmProject(p.id)} onFocus={() => warmProject(p.id)}
                     data-project-drag={p.id}
                     draggable={!narrow} onDragStart={(event) => {
@@ -600,7 +601,7 @@ export function Workspace() {
                         placement="below" alignment="end" width={240} padding={2} isModal={false} hasCloseButton={false}
                         content={menuFor === p.id ? <ProjectMenu project={p} onClose={() => setMenuFor(null)} onHistory={() => setHistoryProject(p)}
                             onEdit={(field) => setEditingProject({ project: p, field })} /> : null}>
-                        <Button type="button" variant="secondary" appearance="icon" width={32}
+                        <Button type="button" variant="secondary" appearance="icon" width={portrait ? "auto" : 32} xstyle={portrait && dockStyles.projectMenu}
                             data-project-menu-trigger="" aria-label="프로젝트 메뉴" title={`${p.name} 메뉴`} onClick={(event) => { projectMenuTrigger.current = event.currentTarget; }}>⋯</Button>
                     </Popover>
                 </StackItem>
@@ -612,7 +613,7 @@ export function Workspace() {
     const projectPanel = (
         <ScrollableArea axis="block" label="프로젝트 목록" height="100%" data-testid="sidebar-scroll">
         <Stack gap={1} paddingInline={2}>
-            <Stack as="section" gap={portrait ? 1 : 0} data-testid="projects"
+            <Stack as="section" gap={portrait ? 1 : 0} data-testid="projects" xstyle={portrait && dockStyles.projectSection}
                 onDragOver={(event) => {
                     if (event.defaultPrevented || !draggingProject || !event.dataTransfer.types.includes(DRAG_PROJECT)) return;
                     const folderId = projectFolderDropAt(event.target);
@@ -636,10 +637,10 @@ export function Workspace() {
                     setDesktopDrop(null);
                     applySidebarDrop(draggingProject, { kind: "folder", folderId });
                 }}>
-                <Stack direction="horizontal" align="center" justify="between" gap={0} minHeight={portrait ? 32 : 28} paddingInlineStart={2} xstyle={portrait && workspaceStyles.projectDockHeading}>
+                <Stack direction="horizontal" align="center" justify="between" gap={0} minHeight={portrait ? undefined : 28} paddingInlineStart={portrait ? undefined : 2} xstyle={portrait && dockStyles.projectHeading}>
                     <StackItem size="fill" data-testid="project-list-heading" data-project-folder-drop={showUnfiledDrop ? "" : undefined}
-                        data-folder-drop={dropFolderId === null || undefined} xstyle={[workspaceStyles.projectListHeading, dropFolderId === null && workspaceStyles.folderDrop]}>
-                        <Heading level={2} type="navigation" color={portrait ? undefined : "secondary"}>{showUnfiledDrop ? "폴더 밖으로 이동" : "프로젝트"}</Heading>
+                        data-folder-drop={dropFolderId === null || undefined} xstyle={[workspaceStyles.projectListHeading, portrait && dockStyles.projectTitle, dropFolderId === null && workspaceStyles.folderDrop]}>
+                        <Heading level={2} type="navigation" color={portrait ? undefined : "secondary"} xstyle={portrait && dockStyles.title}>{showUnfiledDrop ? "폴더 밖으로 이동" : "프로젝트"}</Heading>
                     </StackItem>
                     {!narrow && create()}
                     <ActionMenu label="프로젝트 목록 옵션">
@@ -657,7 +658,9 @@ export function Workspace() {
                     <Button type="button" variant="secondary" density="compact" aria-expanded={showArchived} onClick={() => setShowArchived((v) => !v)}>보관됨</Button>
                         </Stack>
                     </ActionMenu>
+                    {portrait && wideSidebar && <HostSwitcher compact />}
                 </Stack>
+                <Stack gap={portrait ? 1 : 0} xstyle={portrait && dockStyles.projectBody}>
                 {showArchived && <ArchivedProjects />}
                 {Boolean(folders.error) && <GroveText type="supporting" color="error" role="alert">폴더를 불러오지 못했어요. <Button type="button" appearance="link" onClick={folders.reload}>다시 확인</Button></GroveText>}
                 {folderMoveBusy && <GroveText type="supporting" role="status">프로젝트 이동 중…</GroveText>}
@@ -667,6 +670,7 @@ export function Workspace() {
                 <VisuallyHidden role="status">{touchOrder ? `${shown.find((p) => p.id === touchOrder.id)?.name ?? ""} 이동 중` : ""}</VisuallyHidden>
                 {!projects.data && projects.loading && <SidebarLoading label="프로젝트 불러오는 중" />}
                 <ProjectFolderTree projects={shown} folders={folders.data ?? []} dropFolderId={dropFolderId} grid={portrait} renderProject={renderProject} />
+                </Stack>
             </Stack>
         </Stack>
         </ScrollableArea>
@@ -724,7 +728,7 @@ export function Workspace() {
                 <NavigationContext layout={layout} projects={projects.data ?? NO_PROJECTS}
                     splitProject={geometry.panes.length > 1 ? selectedProject : undefined}
                     open={open} onBrowseProjects={() => setSidebar(true)} sidebarOpen={sidebar} />
-                {portrait && !wideSidebar && <Stack direction="horizontal" align="center" gap={0} role="group" aria-label="빠른 탐색" data-testid="dock-controls">{dockControls}</Stack>}
+                {portrait && !wideSidebar && <Stack direction="horizontal" align="center" gap={0} role="group" aria-label="빠른 탐색" data-testid="dock-controls"><HostSwitcher compact />{dockControls}</Stack>}
                 <ConnStatus status={status} retryAt={retryAt} onRetry={() => stream.current?.retryNow()} />
                 {narrow && <Button variant="secondary" appearance="icon" aria-label="새 대화" title="새 대화"
                     disabled={!selectedProject || !selectedProject.available} onClick={() => {

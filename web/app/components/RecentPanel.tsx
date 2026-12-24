@@ -24,6 +24,7 @@ import { Heading } from "@astryxdesign/core/Text";
 import { ProjectIcon } from "./ProjectIcon";
 import { Icon } from "./icons";
 import { Button } from "../design/Button";
+import { dockStyles } from "./sidebar/dock.stylex";
 import { workspaceStyles } from "./workspace.stylex";
 
 /// 항목 id로 정해지는 실행 줄의 주기(1.5–2.1초)와 시작 위치. 다시 그려도 같은 행은 같은 값을 받는다.
@@ -56,6 +57,7 @@ export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS,
     hides: RecentHides; open: Opener; warmProject?: (id: string) => void; splitGroups?: readonly RecentSplitGroup[]; presentation?: "sidebar" | "dock" | "home"; shown?: boolean;
 }) {
     const compact = presentation !== "home";
+    const dock = presentation === "dock";
     const [limits, setLimits] = useState<Partial<Record<RecentWindow, number>>>({});
     const [accessError, setAccessError] = useState<string | null>(null);
     const accessAttempt = useRef(0);
@@ -126,12 +128,13 @@ export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS,
 
     return (
         <Stack as="section" gap={compact ? 0 : 2} paddingBlock={compact ? 0 : 2}
-            xstyle={compact && (presentation === "dock" ? workspaceStyles.recentDockPanel : workspaceStyles.recentPanel)} aria-label={presentation === "home" ? "홈 최근" : "최근"}>
-            <Stack direction="horizontal" align="center" justify="between" gap={2} paddingInline={2} minHeight={32}>
-                <Heading level={presentation === "home" ? 1 : 2} type={presentation === "home" ? undefined : "navigation"}>최근</Heading>
-                <Stack direction="horizontal" gap={0} role="group" aria-label="시간 범위">
+            xstyle={compact && (dock ? dockStyles.recent : workspaceStyles.recentPanel)} aria-label={presentation === "home" ? "홈 최근" : "최근"}>
+            <Stack direction="horizontal" align="center" justify="between" gap={dock ? 0 : 2} paddingInline={dock ? undefined : 2} minHeight={dock ? undefined : 32}
+                xstyle={dock && dockStyles.recentHeading}>
+                <Heading level={presentation === "home" ? 1 : 2} type={presentation === "home" ? undefined : "navigation"} xstyle={dock && dockStyles.title}>최근</Heading>
+                <Stack direction="horizontal" gap={0} role="group" aria-label="시간 범위" xstyle={dock && dockStyles.recentRanges}>
                     {prefs.recentWindows.map((option) => (
-                        <Button key={option} appearance="choice" aria-pressed={range === option}
+                        <Button key={option} appearance="choice" xstyle={dock && dockStyles.recentRange} aria-pressed={range === option}
                             aria-label={`최근 ${recentWindowLabel(option)} 범위`} onClick={() => {
                                 if (option === range) return;
                                 extension.current = null;
@@ -142,7 +145,7 @@ export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS,
                     ))}
                 </Stack>
             </Stack>
-            <Stack gap={0} xstyle={compact && (presentation === "dock" ? workspaceStyles.recentDockItems : workspaceStyles.recentItems)}
+            <Stack gap={0} xstyle={compact && (dock ? dockStyles.recentItems : workspaceStyles.recentItems)}
                 role={compact ? "region" : undefined} aria-label={compact ? "최근 목록" : undefined}
                 tabIndex={compact ? 0 : undefined} data-testid="recent-scroll">
             {hides.entries.filter(op => op.error && (!op.tabId || op.noticeDismissed)).map(op => <Stack key={op.key} direction="horizontal" align="center" gap={1}>

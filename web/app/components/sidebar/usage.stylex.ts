@@ -9,14 +9,11 @@ export const usageStyles = stylex.create({
         minHeight: 88,
         justifyContent: "space-evenly",
         paddingBlock: 3,
+        paddingInline: 8,
         borderTopWidth: 1,
         borderTopStyle: "solid",
         borderTopColor: "var(--line)",
     },
-    // 하단 패널은 세로 여유가 있어 다른 열과 같은 글자 크기를 쓰고, 제목 줄이 있으므로 위 테두리를 두지 않는다.
-    dock: { minHeight: 0, justifyContent: "flex-start", paddingBlock: 0, borderTopWidth: 0, borderRadius: 8, fontSize: 12, lineHeight: "16px" },
-    dockAccount: { paddingBlockStart: 4, paddingBlockEnd: 6 },
-    dockReset: { fontSize: 12, lineHeight: "16px", opacity: 1 },
     opens: { cursor: "pointer", backgroundColor: { default: null, ":hover": "var(--hover)" } },
     // 계정 사이의 옅은 구분선.
     divided: {

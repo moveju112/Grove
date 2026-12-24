@@ -32,18 +32,8 @@ export const workspaceStyles = stylex.create({
         ':is([data-order-drop="before"])::after': { top: 0, backgroundColor: "var(--accent)" },
         ':is([data-order-drop="after"])::after': { bottom: 0, backgroundColor: "var(--accent)" },
     },
-    // 여러 열 격자에서는 놓을 자리를 프로젝트의 왼쪽·오른쪽 선으로 표시한다.
-    projectCell: {
-        position: "relative",
-        borderRadius: 8,
-        backgroundColor: { default: null, ':has([aria-current="page"])': "var(--sel)" },
-        "::after": { content: '""', position: "absolute", pointerEvents: "none", zIndex: 21, top: 2, bottom: 2, width: 2, backgroundColor: "transparent" },
-        ':is([data-order-drop="before"])::after': { left: -3, backgroundColor: "var(--accent)" },
-        ':is([data-order-drop="after"])::after': { right: -3, backgroundColor: "var(--accent)" },
-    },
     // 대화 목록을 펼치는 프로젝트는 격자 한 줄을 모두 쓴다.
     projectTree: { gridColumn: "1 / -1" },
-    projectDockHeading: { position: "sticky", top: 0, zIndex: 22, backgroundColor: "var(--bg)" },
     projectListHeading: { alignSelf: "stretch", display: "flex", alignItems: "center" },
     folderDrop: {
         position: "relative",
@@ -57,8 +47,6 @@ export const workspaceStyles = stylex.create({
     mobileDraftDock: { flexShrink: 0, maxHeight: "40%", paddingBlockEnd: "calc(var(--spacing-2) + env(safe-area-inset-bottom, 0px))" },
     recentDock: { flexShrink: 0, minHeight: 0 },
     recentPanel: { flexShrink: 1, minHeight: 0 },
-    recentDockPanel: { flexGrow: 1, flexBasis: 0, minHeight: 0 },
-    recentDockItems: { marginBlockStart: 4, flexGrow: 1, flexBasis: 0, minHeight: 0, overflowY: "auto", overflowX: "hidden", overscrollBehaviorY: "contain" },
     recentItems: { height: RECENT_ROW_HEIGHT * RECENT_VISIBLE_ROWS, minHeight: 0, overflowY: "auto", overflowX: "hidden", overscrollBehaviorY: "contain" },
     recentList: { rowGap: 0 },
     recentRow: { minHeight: RECENT_ROW_HEIGHT, paddingBlock: 0 },

@@ -16,6 +16,7 @@ import { CreationDialog } from "./create/CreationDialog";
 import { CreationRequest } from "./create/creation";
 import { ServerActionButton } from "./pwa/ServerActionButton";
 import { requireServerAction } from "./pwa/lifecycle";
+import { dockStyles } from "./sidebar/dock.stylex";
 import { workspaceStyles } from "./workspace.stylex";
 
 const requirements = { requires: ["project_folders_v1"] };
@@ -105,7 +106,7 @@ function FolderSection({ folder, dropActive, children }: { folder: ProjectFolder
 export function ProjectFolderTree({ projects, folders, dropFolderId, grid = false, renderProject }: {
     projects: Project[]; folders: ProjectFolder[]; dropFolderId?: string | null; grid?: boolean; renderProject: (project: Project) => ReactNode;
 }) {
-    const rows = (items: Project[]) => grid ? <Grid columns={{ minWidth: 140 }} gap={1}>{items.map(renderProject)}</Grid> : items.map(renderProject);
+    const rows = (items: Project[]) => grid ? <Grid columns={{ minWidth: 140 }} gap={1} xstyle={dockStyles.projectGrid}>{items.map(renderProject)}</Grid> : items.map(renderProject);
     return <>{groupProjects(projects, folders).map((group) => group.folder
         ? <FolderSection key={group.folder.id} folder={group.folder} dropActive={dropFolderId === group.folder.id}>{rows(group.projects)}</FolderSection>
         : <Stack key="unfiled" gap={0}>{rows(group.projects)}</Stack>)}</>;
