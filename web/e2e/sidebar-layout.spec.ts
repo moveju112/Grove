@@ -29,6 +29,7 @@ for (const width of [390, 1280]) {
                 const recentHead = await side.getByRole("heading", { name: "최근", exact: true }).boundingBox();
                 const ranges = await side.getByRole("group", { name: "시간 범위" }).boundingBox();
                 expect(projectHead!.x).toBe(recentHead!.x);
+                expect((await side.getByText("최근 항목 없음", { exact: true }).boundingBox())!.x).toBe(recentHead!.x);
                 expect(Math.abs(recentHead!.y + recentHead!.height / 2 - ranges!.y - ranges!.height / 2)).toBeLessThan(2);
                 const navigation = width < 760 ? page.getByTestId("mobile-drawer-left") : side;
                 const add = navigation.getByRole("button", { name: "프로젝트·폴더 추가", exact: true });

@@ -54,7 +54,7 @@ export function DetailDialog({ title, label, trigger, children, inline = false, 
 }
 
 // 위치·바깥 클릭·Escape·중첩 레이어와 초점 복귀는 Astryx Popover가 소유한다.
-export function ActionMenu({ label, trigger = "⋯", children, xstyle, ...props }: {
+export function ActionMenu({ label, trigger, children, xstyle, ...props }: {
     label: string; trigger?: ReactNode; children: ReactNode; xstyle?: StackProps["xstyle"];
 } & Omit<HTMLAttributes<HTMLDivElement>, "children">) {
     const [open, setOpen] = useState(false);
@@ -70,7 +70,7 @@ export function ActionMenu({ label, trigger = "⋯", children, xstyle, ...props 
             }}>
             {children}
         </Stack>}>
-        <Button type="button" variant="secondary" appearance="menu" aria-label={label} title={label}>{trigger}</Button>
+        <Button type="button" variant="secondary" appearance="menu" width={trigger ? "auto" : undefined} aria-label={label} title={label}>{trigger ?? "⋯"}</Button>
     </Popover>
     </Stack>;
 }

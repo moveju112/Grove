@@ -15,6 +15,7 @@ import type { Project } from "../../api/generated";
 import { subscribeQuery, useQuery } from "../../state/store";
 import type { Opener } from "../Workspace";
 import { useWorkspaces } from "../../state/workspaces";
+import { workspaceStyles } from "../workspace.stylex";
 import { groupByWorkspace, markSessionRead, useSessionPin, projectStatus, STATUS, type SidebarPage, type SidebarSession } from "./state";
 
 export function StatusIcon({ status }: { status: string }) {
@@ -111,7 +112,7 @@ function ProjectWorkspaceTree({ project, children, open, narrow }: {
     const status = data ? projectStatus(data.statuses) : null;
     const spaces = useWorkspaces(project.id, true);
     const groups = groupByWorkspace((data?.items ?? []).filter(item => !unreadOnly || item.session.unread), spaces);
-    return <GroveStack as="section" gap={0} aria-label={`${project.name} 탐색`} data-testid="sidebar-project" data-project-id={project.id}>
+    return <GroveStack as="section" gap={0} xstyle={workspaceStyles.projectTree} aria-label={`${project.name} 탐색`} data-testid="sidebar-project" data-project-id={project.id}>
         <GroveStack direction="horizontal" align="center" gap={0}>
         <StackItem size="fill">{children}</StackItem>
         {/* 프로젝트 행 오른쪽의 작은 도구. 이름은 접근성 이름으로 두고 화면에는 기호만 보인다. */}

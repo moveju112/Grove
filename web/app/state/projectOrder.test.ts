@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadProjectOrder, moveProject, orderProjects, parseProjectDrag } from "./projectOrder";
+import { loadProjectOrder, moveProject, orderProjects, parseProjectDrag, projectDropFraction } from "./projectOrder";
 
 const projects = ["a", "b", "c", "d"].map((id) => ({ id }));
 
@@ -14,6 +14,11 @@ describe("프로젝트 순서 드래그", () => {
         const order = moveProject(projects, ["a", "archived", "b", "c", "d"], "d", "b", false);
         expect(order).toEqual(["a", "archived", "d", "b", "c"]);
         expect(orderProjects([...projects, { id: "new" }], order).map((p) => p.id)).toEqual(["a", "d", "b", "c", "new"]);
+    });
+    it("놓는 위치는 목록에서 세로, 여러 열 격자에서 가로로 앞뒤를 가른다", () => {
+        const box = { left: 100, top: 20, width: 200, height: 40 };
+        expect(projectDropFraction(box, 290, 24, false)).toBeCloseTo(0.1);
+        expect(projectDropFraction(box, 290, 24, true)).toBeCloseTo(0.95);
     });
     it("자기 자신·없는 프로젝트·다른 폴더로의 드롭은 소속과 순서를 바꾸지 않는다", () => {
         const all = [...projects, { id: "folder", folder_id: "f" }];

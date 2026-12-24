@@ -53,43 +53,48 @@ function usedText(used: number): string {
         : `${used.toLocaleString(undefined, { maximumFractionDigits: 1 })}%`;
 }
 
-function UsageSummaryPlaceholder() {
-    return <Stack as="section" gap={0.5} paddingInline={2} xstyle={usageStyles.summary}
+/** 요약에 표시할 연결 계정. 공용 5시간·주간 한도가 하나도 없는 계정은 빈 줄로 남기지 않는다. */
+export function connectedAccounts(report: AccountUsageReport) {
+    return accounts.flatMap(({ protocol, name }) => {
+        const account = report.accounts.find((account) => account.protocol === protocol);
+        return account && (account.status !== "available" || periods.some((period) => account.limits.some((limit) =>
+            limit.label === period && limit.remaining_percent !== null))) ? [{ ...account, name }] : [];
+    });
+}
+
+function UsageSummaryPlaceholder({ dock = false }: { dock?: boolean }) {
+    const line = dock ? 16 : 13;
+    return <Stack as="section" gap={0.5} paddingInline={2} xstyle={[usageStyles.summary, dock && usageStyles.dock]}
         aria-label="사용 한도" aria-busy="true" data-testid="sidebar-usage">
         <VisuallyHidden role="status">사용량 불러오는 중</VisuallyHidden>
         {accounts.map(({ protocol }, index) => <Grid key={protocol} columns={2} gap={2} aria-hidden="true"
-            xstyle={[usageStyles.limits, index > 0 && usageStyles.divided]}>
+            xstyle={[usageStyles.limits, dock ? usageStyles.dockAccount : index > 0 && usageStyles.divided]}>
             {periods.map((period) => <Stack key={period} gap={0.5}>
-                <Stack direction="horizontal" justify="between" align="center" height={13}>
+                <Stack direction="horizontal" justify="between" align="center" height={line}>
                     <Skeleton width="42%" height={9} radius={1} />
                     <Skeleton width="24%" height={9} radius={1} />
                 </Stack>
                 <Skeleton height={6} radius="rounded" />
-                <Stack height={13} justify="center"><Skeleton width="60%" height={8} radius={1} /></Stack>
+                <Stack height={line} justify="center"><Skeleton width="60%" height={8} radius={1} /></Stack>
             </Stack>)}
         </Grid>)}
     </Stack>;
 }
 
 /** 연결된 Claude·Codex의 공용 5시간·주간 사용률을 계정마다 한 줄로 표시하고, 모델 전용 주간 한도는 주간 막대 아래 얇은 막대로만 덧붙인다. */
-export function UsageSummary({ report, failed = false, now = Date.now(), onAuthenticate, onOpen }: {
-    report: AccountUsageReport; failed?: boolean; now?: number; onAuthenticate?: (protocol: string) => void; onOpen?: () => void;
+export function UsageSummary({ report, failed = false, now = Date.now(), dock = false, onAuthenticate, onOpen }: {
+    report: AccountUsageReport; failed?: boolean; now?: number; dock?: boolean; onAuthenticate?: (protocol: string) => void; onOpen?: () => void;
 }) {
     const prefs = usePrefs();
-    const connected = accounts.flatMap(({ protocol, name }) => {
-        const account = report.accounts.find((account) => account.protocol === protocol);
-        // 공용 5시간·주간 한도가 하나도 없는 계정은 빈 줄로 남기지 않는다.
-        return account && (account.status !== "available" || periods.some((period) => account.limits.some((limit) =>
-            limit.label === period && limit.remaining_percent !== null))) ? [{ ...account, name }] : [];
-    });
+    const connected = connectedAccounts(report);
     if (connected.length === 0) return null;
     return <Stack as="section" gap={0.5} paddingInline={2}
-        aria-label="사용 한도" data-testid="sidebar-usage" xstyle={[usageStyles.summary, onOpen && usageStyles.opens]}
+        aria-label="사용 한도" data-testid="sidebar-usage" xstyle={[usageStyles.summary, dock && usageStyles.dock, onOpen && usageStyles.opens]}
         // 요약을 누르면 서버 전체 사용량 창을 연다. 키보드는 상단 사용량 버튼을 쓰고, 안쪽 버튼은 자기 동작만 한다.
         onClick={onOpen && ((event) => { if (!(event.target as Element).closest("button, a")) onOpen(); })}>
         {failed && <GroveText type="inherit" color="warning">갱신 실패 · 이전 값</GroveText>}
         {connected.map((account, index) => <Stack key={account.protocol} gap={0} data-testid="account-usage"
-            xstyle={index > 0 && usageStyles.divided}>
+            xstyle={dock ? usageStyles.dockAccount : index > 0 && usageStyles.divided}>
             {account.status !== "available" ? <Stack direction="horizontal" justify="between" gap={2}>
                 <GroveText type="inherit" color="secondary"><ProviderMark protocol={account.protocol} />{account.name}</GroveText>
                 {account.status === "authentication_required" && onAuthenticate ? <Button type="button" appearance="link" density="compact"
@@ -139,7 +144,7 @@ export function UsageSummary({ report, failed = false, now = Date.now(), onAuthe
                         </Stack>}
                         {models.map((item) => <ProgressBar key={item.label} data-testid="account-usage-model" label={`${account.name} ${item.label} 사용`}
                             isLabelHidden value={item.used} max={100} variant="accent" xstyle={usageStyles.model} />)}
-                        {left !== null && left > 0 && <GroveText type="inherit" color="secondary" hasTabularNumbers xstyle={usageStyles.reset}>
+                        {left !== null && left > 0 && <GroveText type="inherit" color="secondary" hasTabularNumbers xstyle={[usageStyles.reset, dock && usageStyles.dockReset]}>
                             {remainingTime(left)} 남음
                         </GroveText>}
                     </Stack>;
@@ -250,11 +255,11 @@ export function useMobileUsagePrefetch(enabled: boolean) {
     }, [enabled, visible]);
 }
 
-export function useAccountUsage() {
-    return useQuery(accountUsageKey, readAccountUsage);
+export function useAccountUsage(enabled = true) {
+    return useQuery(enabled ? accountUsageKey : null, readAccountUsage);
 }
 
-export function SidebarUsage({ onAuthenticate, onOpen, showEmpty = false, presentation = "summary" }: { onAuthenticate: (protocol: string) => void; onOpen?: () => void; showEmpty?: boolean; presentation?: "summary" | "cards" }) {
+export function SidebarUsage({ onAuthenticate, onOpen, showEmpty = false, presentation = "summary" }: { onAuthenticate: (protocol: string) => void; onOpen?: () => void; showEmpty?: boolean; presentation?: "summary" | "dock" | "cards" }) {
     const paneVisible = usePaneVisible();
     const pageVisible = usePageVisible();
     const active = paneVisible && pageVisible;
@@ -271,8 +276,8 @@ export function SidebarUsage({ onAuthenticate, onOpen, showEmpty = false, presen
     if (usage.data && presentation === "cards") return <UsageQuotaCards report={usage.data} failed={failed} now={now} onAuthenticate={onAuthenticate} />;
     if (usage.data) return showEmpty && !usage.data.accounts.some((account) => accounts.some(({ protocol }) => account.protocol === protocol))
         ? <GroveText type="supporting" color="secondary">연결된 CLI 계정이 없어요.</GroveText>
-        : <UsageSummary report={usage.data} failed={failed} now={now} onAuthenticate={onAuthenticate} onOpen={onOpen} />;
-    if (!failed) return presentation === "cards" ? <UsageQuotaPlaceholder /> : <UsageSummaryPlaceholder />;
+        : <UsageSummary report={usage.data} failed={failed} now={now} dock={presentation === "dock"} onAuthenticate={onAuthenticate} onOpen={onOpen} />;
+    if (!failed) return presentation === "cards" ? <UsageQuotaPlaceholder /> : <UsageSummaryPlaceholder dock={presentation === "dock"} />;
     return <Stack as="section" padding={2} aria-label="사용 한도" data-testid="sidebar-usage">
         <GroveText type="supporting" color="warning">사용량 조회 실패</GroveText>
     </Stack>;

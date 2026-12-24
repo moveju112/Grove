@@ -68,6 +68,12 @@ export const progressVisibilityOptions = [
     { value: "hidden", label: "안 보기" },
 ] as const;
 
+// 넓은 화면에서 탐색 영역을 두는 자리. 가로 모드는 왼쪽 사이드바, 세로 모드는 하단 패널이다.
+export const navigationLayoutOptions = [
+    { value: "landscape", label: "가로 모드" },
+    { value: "portrait", label: "세로 모드" },
+] as const;
+
 export function isActivityAnimated(display: Prefs["activityDisplay"]): boolean {
     return display === "animatedAll";
 }
@@ -86,6 +92,7 @@ export type Prefs = {
     initialSetupComplete?: true;
     theme: (typeof themeOptions)[number]["value"];
     fontSize: number;
+    navigationLayout: (typeof navigationLayoutOptions)[number]["value"];
     enterToSend: boolean;
     confirmTerminalPaste: boolean;
     keyboardShortcuts: KeyboardShortcuts;
@@ -141,7 +148,7 @@ export const themeAppearance = {
     charcoal: { name: "grove-comfort", mode: "dark", background: "#242830" },
 } as const satisfies Record<Prefs["theme"], { name: string; mode: "system" | "light" | "dark"; background?: string }>;
 export const defaultPrefs: Prefs = {
-    theme: "system", fontSize: 14, enterToSend: false, confirmTerminalPaste: true, clock: "system", timeStyle: "absolute",
+    theme: "system", fontSize: 14, navigationLayout: "landscape", enterToSend: false, confirmTerminalPaste: true, clock: "system", timeStyle: "absolute",
     notifyDone: true, notifyApproval: true, notifyServer: true, notifySound: true, notifyVibrate: true, notifyPush: true,
     noticeErrorSeconds: 20, noticeQuestionSeconds: 20, noticeDoneSeconds: 20,
     recentWindows: [...DEFAULT_RECENT_WINDOWS], recentWindow: DEFAULT_RECENT_WINDOW,
@@ -164,6 +171,7 @@ export function loadPrefs(): Prefs {
         const { reasoning: _legacyReasoning, sessionVines, ...saved } = JSON.parse(localStorage.getItem(PREF_KEY) ?? "{}") as Partial<Prefs> & { reasoning?: unknown; sessionVines?: unknown };
         const prefs = { ...defaultPrefs, ...saved };
         if (!themeOptions.some(({ value }) => value === prefs.theme)) prefs.theme = defaultPrefs.theme;
+        if (!navigationLayoutOptions.some(({ value }) => value === prefs.navigationLayout)) prefs.navigationLayout = defaultPrefs.navigationLayout;
         // 다른 버전이 남긴 알 수 없는 시간 형식은 기본값으로 읽는다(저장값은 사용자가 바꿀 때까지 그대로 둔다).
         if (!CLOCKS.includes(prefs.clock)) prefs.clock = defaultPrefs.clock;
         if (!TIME_STYLES.includes(prefs.timeStyle)) prefs.timeStyle = defaultPrefs.timeStyle;

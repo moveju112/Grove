@@ -33,6 +33,19 @@ describe("탐색 영역 사용량 표시의 기기 설정", () => {
     });
 });
 
+describe("화면 배치의 기기 설정", () => {
+    it("기존 기기와 알 수 없는 저장값은 가로 모드로 읽고 고른 세로 모드만 보존한다", () => {
+        saved({ theme: "dark" });
+        expect(loadPrefs()).toMatchObject({ navigationLayout: "landscape", theme: "dark" });
+        saved({ navigationLayout: "portrait" });
+        expect(loadPrefs().navigationLayout).toBe("portrait");
+        for (const navigationLayout of [null, true, "bottom", {}]) {
+            saved({ navigationLayout });
+            expect(loadPrefs().navigationLayout).toBe("landscape");
+        }
+    });
+});
+
 describe("최근 시간 범위의 기기 설정", () => {
     it("기존 전체 선택은 기본 시간 범위로 읽고 다른 설정은 보존한다", () => {
         saved({ recentWindow: "all", recentWindows: ["30m", "12h"], theme: "dark" });

@@ -10,7 +10,7 @@ import { HelpTip } from "./HelpTip";
 import { ApiError, PROTOCOL, api, logout } from "../api/client";
 import { ServerActionButton } from "./pwa/ServerActionButton";
 import type { Definition, DefinitionDetail, ModelProfile, SecretInfo } from "../api/generated";
-import { activityDisplayOptions, isActivityAnimated, vineSizeOptions, vineStyleOptions, NOTICE_SECONDS, type NoticeSeconds, type Prefs, loadPrefs, progressVisibilityOptions, savePrefs, themeOptions, topNoticeKinds, usePrefs, VINE_GROUPS } from "../state/device";
+import { activityDisplayOptions, isActivityAnimated, vineSizeOptions, vineStyleOptions, NOTICE_SECONDS, type NoticeSeconds, type Prefs, loadPrefs, navigationLayoutOptions, progressVisibilityOptions, savePrefs, themeOptions, topNoticeKinds, usePrefs, VINE_GROUPS } from "../state/device";
 import { PushNotifications, PushStatusContext } from "./PushNotifications";
 import { AppNotificationPermission } from "./AppNotificationPermission";
 import { NotificationTests } from "./NotificationTests";
@@ -92,6 +92,7 @@ export const ITEMS: Item[] = [
     { id: "source-settings", menu: "execution", label: "원본 Claude/Codex 설정", keywords: "원본 출처 읽기 전용 claude codex source settings 스킬 skill hook", scope: "전역·프로젝트" },
     { id: "exec-settings", menu: "execution", label: "명령 실행", keywords: "exec shell bash sh 셸 대화", scope: "전역·프로젝트" },
     { id: "theme", menu: "display", label: "테마", keywords: `dark light 다크 라이트 색 ${themeOptions.map(({ label }) => label).join(" ")}`, scope: "이 기기" },
+    { id: "navigation-layout", menu: "display", label: "화면 배치", keywords: "layout landscape portrait monitor 가로 세로 모드 모니터 사이드바 하단 패널 탐색", scope: "이 기기" },
     { id: "font", menu: "display", label: "글자 크기", keywords: "font size 글꼴", scope: "이 기기" },
     { id: "enter", menu: "display", label: "Enter로 보내기", keywords: "enter send 입력 단축키", scope: "이 기기" },
     { id: "terminal-paste", menu: "display", label: "터미널 여러 줄 붙여넣기 확인", keywords: "terminal clipboard paste 터미널 붙여넣기 복사 여러줄 다시 묻지 않기", scope: "이 기기" },
@@ -307,6 +308,17 @@ function DisplayPrefs({ show }: {
                     <Select label="테마" hideLabel value={p.theme}
                         onChange={(value) => set({ ...p, theme: value as Prefs["theme"] })}
                         options={[...themeOptions]} />
+                </Section>
+            )}
+            {show("navigation-layout") && (
+                <Section item="navigation-layout">
+                    <Select label="화면 배치" hideLabel value={p.navigationLayout}
+                        onChange={(value) => set({ ...p, navigationLayout: value as Prefs["navigationLayout"] })}
+                        options={[...navigationLayoutOptions]} />
+                    <HelpTip label="화면 배치 도움말">
+                        가로 모드는 프로젝트·최근·사용 한도를 왼쪽 사이드바에, 세로 모드는 하단 패널에 둬요.
+                        폭이 좁은 화면에서는 어느 쪽이든 서랍으로 열어요.
+                    </HelpTip>
                 </Section>
             )}
             {show("font") && (

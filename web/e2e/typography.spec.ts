@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { frames } from "./fixture";
-import { apiCall, ensureProfile, ensureProjects, login, openDetails, openSettings, script, sessionView } from "./helpers";
+import { apiCall, ensureProfile, ensureProjects, login, openDetails, openSettings, resetToolPermission, script, sessionView } from "./helpers";
 
 for (const width of [390, 1400]) {
     for (const theme of ["light", "dark", "soft"] as const) {
@@ -23,6 +23,7 @@ for (const width of [390, 1400]) {
                 expect(await page.evaluate(() => [...document.fonts].some((font) => font.family === "Pretendard" && font.status === "loaded"))).toBe(true);
 
                 const { a } = await ensureProjects();
+                await resetToolPermission(a.id);
                 const profile = await ensureProfile();
                 const title = `font-${randomUUID()}`;
                 const session = await apiCall<{ id: string }>("POST", `/projects/${a.id}/sessions`, { title });

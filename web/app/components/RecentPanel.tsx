@@ -53,8 +53,9 @@ const NO_SPLITS: readonly RecentSplitGroup[] = [];
 const RECENT_REFRESH_COALESCE_MS = 750;
 
 export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS, presentation = "sidebar", shown = true }: {
-    hides: RecentHides; open: Opener; warmProject?: (id: string) => void; splitGroups?: readonly RecentSplitGroup[]; presentation?: "sidebar" | "home"; shown?: boolean;
+    hides: RecentHides; open: Opener; warmProject?: (id: string) => void; splitGroups?: readonly RecentSplitGroup[]; presentation?: "sidebar" | "dock" | "home"; shown?: boolean;
 }) {
+    const compact = presentation !== "home";
     const [limits, setLimits] = useState<Partial<Record<RecentWindow, number>>>({});
     const [accessError, setAccessError] = useState<string | null>(null);
     const accessAttempt = useRef(0);
@@ -124,8 +125,8 @@ export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS,
     };
 
     return (
-        <Stack as="section" gap={presentation === "sidebar" ? 0 : 2} paddingBlock={presentation === "sidebar" ? 0 : 2}
-            xstyle={presentation === "sidebar" && workspaceStyles.recentPanel} aria-label={presentation === "home" ? "홈 최근" : "최근"}>
+        <Stack as="section" gap={compact ? 0 : 2} paddingBlock={compact ? 0 : 2}
+            xstyle={compact && (presentation === "dock" ? workspaceStyles.recentDockPanel : workspaceStyles.recentPanel)} aria-label={presentation === "home" ? "홈 최근" : "최근"}>
             <Stack direction="horizontal" align="center" justify="between" gap={2} paddingInline={2} minHeight={32}>
                 <Heading level={presentation === "home" ? 1 : 2} type={presentation === "home" ? undefined : "navigation"}>최근</Heading>
                 <Stack direction="horizontal" gap={0} role="group" aria-label="시간 범위">
@@ -141,9 +142,9 @@ export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS,
                     ))}
                 </Stack>
             </Stack>
-            <Stack gap={0} xstyle={presentation === "sidebar" && workspaceStyles.recentItems}
-                role={presentation === "sidebar" ? "region" : undefined} aria-label={presentation === "sidebar" ? "최근 목록" : undefined}
-                tabIndex={presentation === "sidebar" ? 0 : undefined} data-testid="recent-scroll">
+            <Stack gap={0} xstyle={compact && (presentation === "dock" ? workspaceStyles.recentDockItems : workspaceStyles.recentItems)}
+                role={compact ? "region" : undefined} aria-label={compact ? "최근 목록" : undefined}
+                tabIndex={compact ? 0 : undefined} data-testid="recent-scroll">
             {hides.entries.filter(op => op.error && (!op.tabId || op.noticeDismissed)).map(op => <Stack key={op.key} direction="horizontal" align="center" gap={1}>
                 <GroveText as="p" type="supporting" color="error" role="alert">{op.error}</GroveText>
                 {op.uncertain ? <ServerActionButton appearance="link" onClick={() => hides.retry(op)}>같은 요청 결과 확인</ServerActionButton>
@@ -157,11 +158,11 @@ export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS,
                 {recent.error instanceof ApiError ? recent.error.message : "최근 목록을 불러오지 못했습니다."}
             </GroveText>}
             {!recent.data && recent.loading && <SidebarLoading label="최근 목록 불러오는 중" compact />}
-            <GroveList density="compact" edge="flush" xstyle={presentation === "sidebar" && workspaceStyles.recentList} data-testid="recent-list" aria-busy={recent.loading}>
+            <GroveList density="compact" edge="flush" xstyle={compact && workspaceStyles.recentList} data-testid="recent-list" aria-busy={recent.loading}>
                 {groupBySplit(items ?? [], splitGroups).map(({ item, linked: members }) => members.length === 0 ? row(item) : (
-                    <GroveListItem key={item.id} xstyle={presentation === "sidebar" && workspaceStyles.recentRow} data-testid="recent-split-group" aria-label="분할로 함께 연 대화" label={
+                    <GroveListItem key={item.id} xstyle={compact && workspaceStyles.recentRow} data-testid="recent-split-group" aria-label="분할로 함께 연 대화" label={
                         <Card variant="muted" padding={0} xstyle={workspaceStyles.recentGroup} data-testid="recent-split-surface">
-                        <GroveList density="compact" edge="flush" xstyle={presentation === "sidebar" && workspaceStyles.recentList}>
+                        <GroveList density="compact" edge="flush" xstyle={compact && workspaceStyles.recentList}>
                             {row(item, members.map((m) => m.title).join(", "))}
                             {members.map((m) => row(m, [item, ...members].filter((other) => other !== m).map((other) => other.title).join(", ")))}
                         </GroveList>
@@ -169,7 +170,7 @@ export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS,
                     } />
                 ))}
             </GroveList>
-            {!recent.loading && items?.length === 0 && <GroveText as="p" display="block" type="supporting" color="secondary">최근 항목 없음</GroveText>}
+            {!recent.loading && items?.length === 0 && <Stack paddingInline={2}><GroveText as="p" display="block" type="supporting" color="secondary">최근 항목 없음</GroveText></Stack>}
             {recent.data?.next_offset != null && (
                 <Button variant="secondary" disabled={recent.loading || recent.isPreviousData} onClick={() => {
                     const next = recent.data!.next_offset! + RECENT_PAGE_SIZE;
@@ -189,14 +190,14 @@ export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS,
         const completed = it.completion_unread;
         const question = it.status === "awaiting_input";
         return (
-                    <GroveListItem key={it.id} xstyle={[presentation === "sidebar" && workspaceStyles.recentRow, workspaceStyles.recentState,
+                    <GroveListItem key={it.id} xstyle={[compact && workspaceStyles.recentRow, workspaceStyles.recentState,
                         running && workspaceStyles.recentRunning, running && runningMotion && workspaceStyles.recentRunningMotion,
                         running && runningMotion && workspaceStyles.recentRunningPhase(...runningPhase(it.id))]}
                         data-testid={presentation === "home" ? "home-recent-item" : "recent-item"}
                         data-recent-state={running ? "running" : question ? "question" : completed ? "completed" : undefined}
                         data-session={it.resource_id} label={
                         <Button type="button" appearance="navigation" density={presentation === "home" ? "touch" : undefined}
-                            xstyle={presentation === "sidebar" && [workspaceStyles.recentRowControl, workspaceStyles.recentTitle]}
+                            xstyle={compact && [workspaceStyles.recentRowControl, workspaceStyles.recentTitle]}
                             aria-description={running ? "실행 중" : completed ? "완료 · 확인 안 함" : undefined}
                             onPointerDown={() => warmProject?.(it.project_id)} onFocus={() => warmProject?.(it.project_id)}
                             onClick={() => openItem(it)} title={`${it.project_name} · ${it.title}${linkedTo ? ` · 분할로 함께 열림: ${linkedTo}` : ""}`}
@@ -225,7 +226,7 @@ export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS,
                                 <When at={it.last_activity_at} relative compact />
                             </GroveText>
                             <ServerActionButton appearance="icon" density="compact" width="var(--spacing-8)"
-                                xstyle={[workspaceStyles.recentClose, presentation === "sidebar" && workspaceStyles.recentRowControl]}
+                                xstyle={[workspaceStyles.recentClose, compact && workspaceStyles.recentRowControl]}
                                 aria-label="최근에서 숨기기" title="최근에서 숨기기"
                                 onClick={() => {
                                     const request = prepareRecentPatch(it, { hidden: true });

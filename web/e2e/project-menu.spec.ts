@@ -21,7 +21,7 @@ for (const width of [390, 1280]) {
                 const menu = page.getByRole("dialog", { name: `${a.name} 메뉴`, exact: true });
                 await expect(menu).toBeVisible();
                 await expect(menu.getByRole("button", { name: /오른쪽에 열기|아래에 열기|왼쪽에 열기|맨 위에 고정|고정 해제/ })).toHaveCount(0);
-                await expect(menu.getByRole("button")).toHaveText(["이름 변경", "기록", "보관", "닫기"]);
+                await expect(menu.getByRole("button")).toHaveText(["이름 변경", "아이콘 변경", "기록", "보관", "닫기"]);
                 await expect.poll(async () => (await row.boundingBox())!.height).toBe(before.height);
                 expect((await row.boundingBox())!.width).toBe(before.width);
                 expect((await next.boundingBox())!.y).toBe(nextBefore.y);

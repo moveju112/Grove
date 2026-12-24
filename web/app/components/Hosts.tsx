@@ -1,6 +1,7 @@
 import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
 import { Code } from "@astryxdesign/core/Code";
-import { Stack as GroveStack } from "@astryxdesign/core/Stack";
+import { DropdownMenu, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
+import { Stack as GroveStack, StackItem } from "@astryxdesign/core/Stack";
 import { Text as GroveText } from "@astryxdesign/core/Text";
 import { Heading as GroveHeading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
@@ -11,6 +12,7 @@ import { When } from "./When";
 import { createPortal } from "react-dom";
 import { HOSTS_KEY, insecureRemote, loadHosts, markHostOpened, recentHosts, removeHost, saveHost, type Host } from "../state/hosts";
 import { currentServer, parseConnectionLink, renameServer, savedServerFor, savedServers, type SavedServer } from "../api/transport";
+import { hasUnsentInput } from "../state/composerMemory";
 import { forgetServer, switchServer } from "../state/serverStorage";
 
 import { Icon } from "./icons";
@@ -19,6 +21,42 @@ import { TextInput } from "../design/Fields";
 
 function pagesServer(): SavedServer | null {
     try { return currentServer(); } catch { return null; }
+}
+
+function registeredServers(current: SavedServer): SavedServer[] {
+    try { return savedServers(); } catch { return [current]; }
+}
+
+/// 전환은 화면을 다시 로드하므로 메모리에만 있는 미전송 입력이 사라지기 전에 묻는다.
+function openServer(id: string) {
+    if (hasUnsentInput() && !confirm("보내지 않은 메시지나 첨부가 사라져요. 데몬을 전환할까요?")) return;
+    switchServer(id);
+}
+
+/// 사이드바에서 등록한 다른 서버로 바로 옮긴다. 옮길 곳이 없으면 표시하지 않는다.
+/// 목록은 그릴 때마다 읽는다. 설정에서 바꾼 목록은 설정 창을 닫을 때 반영된다.
+export function HostSwitcher({ compact = false }: { compact?: boolean }) {
+    const server = pagesServer();
+    const hosts = server ? [] : loadHosts(localStorage);
+    const items = server
+        ? registeredServers(server).filter((other) => other.id !== server.id).map((other) =>
+            <DropdownMenuItem key={other.id} label={other.name} onClick={() => openServer(other.id)} />)
+        : recentHosts(hosts).filter((host) => host.origin !== location.origin).map((host) =>
+            <DropdownMenuItem key={host.origin} label={host.alias} description={host.origin} href={host.origin + "/"} target="_blank"
+                onClick={() => { try { markHostOpened(localStorage, host.origin); } catch { /* 최근 열기 기록만 빠지고 이동은 계속한다. */ } }} />);
+    if (items.length === 0) return null;
+    const label = server ? "데몬 전환" : "호스트 전환";
+    const name = server?.name ?? hosts.find((host) => host.origin === location.origin)?.alias ?? location.host;
+    return <DropdownMenu placement="below" alignment="start" renderTrigger={(props) =>
+        <GroveButton {...props} type="button" appearance={compact ? "icon" : "navigation"} aria-label={`${label}: ${name}`} title={`${label} · 현재 ${name}`}>
+            {compact ? <Icon name="server" /> : <>
+                <Icon name="server" size={16} />
+                <StackItem as="span" size="fill"><GroveText type="inherit" color="inherit" maxLines={1} hasTruncateTooltip={false}>{name}</GroveText></StackItem>
+                <Icon name="chevronDown" size={16} />
+            </>}
+        </GroveButton>}>
+        {items}
+    </DropdownMenu>;
 }
 
 /// 호스트별 페이지를 별도 탭으로 열어 요청·stream·메모리 상태를 섞지 않는다.
@@ -138,7 +176,7 @@ function HostsDialog({ onClose }: { onClose: () => void }) {
 }
 
 function DaemonsDialog({ current, onClose }: { current: SavedServer; onClose: () => void }) {
-    const [servers, setServers] = useState(() => { try { return savedServers(); } catch { return [current]; } });
+    const [servers, setServers] = useState(() => registeredServers(current));
     const [editing, setEditing] = useState<string | null>(null);
     const [name, setName] = useState("");
     const [link, setLink] = useState("");
@@ -169,7 +207,7 @@ function DaemonsDialog({ current, onClose }: { current: SavedServer; onClose: ()
                     return <GroveListItem key={server.id} data-testid="daemon-row"
                         label={<><strong>{server.name}</strong>{here && <GroveText type="supporting" color="secondary"> · 현재 데몬</GroveText>}</>}
                         endContent={<GroveStack direction="horizontal" align="center" gap={2}>
-                            {!here && <GroveButton type="button" density="compact" disabled={busy} onClick={() => switchServer(server.id)} aria-label={`${server.name} 열기`}>열기</GroveButton>}
+                            {!here && <GroveButton type="button" density="compact" disabled={busy} onClick={() => openServer(server.id)} aria-label={`${server.name} 열기`}>열기</GroveButton>}
                             <GroveButton type="button" variant="secondary" density="compact" onClick={() => { setEditing(server.id); setName(server.name); setError(null); }} aria-label={`${server.name} 이름 수정`}>수정</GroveButton>
                             {!here && <GroveButton type="button" variant="secondary" density="compact" disabled={busy} onClick={() => void remove(server)} aria-label={`${server.name} 삭제`}>삭제</GroveButton>}
                         </GroveStack>} />;

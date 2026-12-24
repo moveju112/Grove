@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ComposerMemory } from "./composerMemory";
+import { ComposerMemory, hasUnsentInput, trackComposerMemory } from "./composerMemory";
 
 describe("열린 탭의 입력 메모리", () => {
     it("재배치 후 같은 탭의 입력과 첨부를 같은 상태로 구독한다", () => {
@@ -41,5 +41,23 @@ describe("열린 탭의 입력 메모리", () => {
         expect(reopened.read()).toBe("");
         reopened.set("새 입력");
         expect(reopened.read()).toBe("새 입력");
+    });
+
+    it("화면이 쓰는 입력에 미전송 글이나 첨부가 있을 때만 다시 로드로 잃을 입력으로 본다", () => {
+        const memory = new ComposerMemory();
+        const text = memory.cell("session:a", "tab-a", "text", () => "");
+        const files = memory.cell("session:a", "tab-b", "attachments", () => [] as string[]);
+        memory.cell("session:a", "tab-a", "message", () => "안내 문구");
+        const release = trackComposerMemory(memory);
+        expect(hasUnsentInput()).toBe(false);
+        text.set("  \n");
+        expect(hasUnsentInput()).toBe(false);
+        text.set("쓰던 글");
+        expect(hasUnsentInput()).toBe(true);
+        text.set("");
+        files.set(["attachment-a"]);
+        expect(hasUnsentInput()).toBe(true);
+        release();
+        expect(hasUnsentInput()).toBe(false);
     });
 });

@@ -147,6 +147,8 @@ for (const width of [390, 1280]) for (const theme of ["light", "dark"] as const)
             for (const account of current.accounts) { account.status = "authentication_required"; account.limits = []; }
             await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
             await page.route("**/api/v1/usage/accounts", (route) => route.fulfill({ json: current }));
+            // 로그인 버튼 상태가 시험을 돌리는 서버의 실제 CLI 로그인에 따라 달라지지 않게 한다.
+            await page.route("**/api/v1/agent-backends/*/auth", (route) => route.fulfill({ json: { authenticated: false, attempt: null } }));
             const mutations: string[] = [];
             page.on("request", (request) => {
                 if (request.method() === "POST" && /\/agent-backends\/[^/]+\/(?:login|logout)(?:\/|$)/.test(request.url())) mutations.push(request.url());

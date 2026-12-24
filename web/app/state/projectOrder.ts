@@ -19,6 +19,11 @@ export function projectFolderDropAt(target: EventTarget | null): string | null |
     return id === "" ? null : id;
 }
 
+/// 행 안에서 놓은 위치의 비율. 목록은 위아래, 여러 열 격자는 좌우로 앞뒤를 가른다.
+export function projectDropFraction(box: Pick<DOMRect, "left" | "top" | "width" | "height">, x: number, y: number, grid: boolean) {
+    return grid ? (x - box.left) / box.width : (y - box.top) / box.height;
+}
+
 export function parseProjectDrag(raw: string) {
     const target = parseOpenTarget(raw);
     return target?.kind === "project" && target.resource_id === target.project_id ? target : null;

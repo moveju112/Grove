@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { ComposerMemory } from "./composerMemory";
+import { ComposerMemory, trackComposerMemory } from "./composerMemory";
 
 const Context = createContext<ComposerMemory | null>(null);
 
@@ -7,6 +7,7 @@ const Context = createContext<ComposerMemory | null>(null);
 export function ComposerMemoryProvider({ copies, children }: { copies: string[]; children: ReactNode }) {
     const [memory] = useState(() => new ComposerMemory());
     useEffect(() => memory.retain(new Set(copies)), [memory, copies]);
+    useEffect(() => trackComposerMemory(memory), [memory]);
     return <Context.Provider value={memory}>{children}</Context.Provider>;
 }
 

@@ -24,7 +24,7 @@ test("단일 모드는 워크스페이스를 만들지 않고, 프로젝트 모�
     expect(p.workspace_mode).toBe("single");
     await login(page);
     await page.getByTestId("sidebar").getByTestId("projects").getByRole("button", { name: new RegExp(p.name) }).first().click();
-    const view = page.getByTestId("project-view").filter({ has: page.getByRole("heading", { name: p.name, exact: true }) });
+    const view = page.getByTestId("project-view").filter({ visible: true });
     const panel = view.getByTestId("worktrees-panel");
     await openDetails(panel, "워크스페이스");
 

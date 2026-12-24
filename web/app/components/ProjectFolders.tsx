@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type ReactNode } from "react";
+import { Grid } from "@astryxdesign/core/Grid";
 import { Stack, StackItem } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -101,10 +102,11 @@ function FolderSection({ folder, dropActive, children }: { folder: ProjectFolder
     </Stack>;
 }
 
-export function ProjectFolderTree({ projects, folders, dropFolderId, renderProject }: {
-    projects: Project[]; folders: ProjectFolder[]; dropFolderId?: string | null; renderProject: (project: Project) => ReactNode;
+export function ProjectFolderTree({ projects, folders, dropFolderId, grid = false, renderProject }: {
+    projects: Project[]; folders: ProjectFolder[]; dropFolderId?: string | null; grid?: boolean; renderProject: (project: Project) => ReactNode;
 }) {
+    const rows = (items: Project[]) => grid ? <Grid columns={{ minWidth: 140 }} gap={1}>{items.map(renderProject)}</Grid> : items.map(renderProject);
     return <>{groupProjects(projects, folders).map((group) => group.folder
-        ? <FolderSection key={group.folder.id} folder={group.folder} dropActive={dropFolderId === group.folder.id}>{group.projects.map(renderProject)}</FolderSection>
-        : <Stack key="unfiled" gap={0}>{group.projects.map(renderProject)}</Stack>)}</>;
+        ? <FolderSection key={group.folder.id} folder={group.folder} dropActive={dropFolderId === group.folder.id}>{rows(group.projects)}</FolderSection>
+        : <Stack key="unfiled" gap={0}>{rows(group.projects)}</Stack>)}</>;
 }

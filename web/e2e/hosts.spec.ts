@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { finishSetup, apiCall, ensureProjects, issueTestPairing, login, openSettings, registerBrowser } from "./helpers";
+import { finishSetup, apiCall, ensureProjects, issueTestPairing, login, openSettings, registerBrowser, startProjectConversation } from "./helpers";
 import { configurePairing } from "./global-setup";
 
 type Remote = { origin: string; token: string; projectId: string };
@@ -92,6 +92,8 @@ test("두 실제 서버의 인증·지연 응답·이벤트·초안이 섞이지
     await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: title }).click();
     const view = page.getByTestId("session-view");
     await view.getByLabel("메시지 입력").fill("로컬 호스트에서만 보이는 초안");
+    // 옮길 서버가 없으면 전환 버튼을 두지 않는다.
+    await expect(page.getByRole("button", { name: /^호스트 전환:/ })).toHaveCount(0);
     const dialog = await openHosts(page);
     await dialog.getByLabel("별명", { exact: true }).fill("다른 서버");
     await dialog.getByLabel("서버 주소", { exact: true }).fill(remote.origin);
@@ -133,6 +135,17 @@ test("두 실제 서버의 인증·지연 응답·이벤트·초안이 섞이지
         await expect(dialog.getByTestId("host-row")).toContainText("최근 열기:");
         await dialog.getByRole("button", { name: "닫기", exact: true }).click();
         await page.getByRole("button", { name: "설정 닫기", exact: true }).click();
+        // 직접 접속은 CSP 때문에 같은 문서에서 다른 서버로 연결하지 않고 등록한 주소를 새 탭으로 연다.
+        await page.getByRole("button", { name: "호스트 전환: 127.0.0.1:17741", exact: true }).click();
+        const host = page.getByRole("menuitem", { name: "다른 서버" });
+        await expect(host).toHaveAttribute("href", remote.origin + "/");
+        await expect(host).toHaveAttribute("rel", /noopener/);
+        const reopened = context.waitForEvent("page");
+        await host.click();
+        const again = await reopened;
+        await again.waitForURL(remote.origin + "/**");
+        expect(await again.evaluate(() => window.opener === null)).toBe(true);
+        await again.close();
         await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: title }).click();
 
         // 같은 hostname·다른 port에서도 양쪽 refresh 쿠키가 유지된다.
@@ -160,6 +173,28 @@ test("두 실제 서버의 인증·지연 응답·이벤트·초안이 섞이지
         release();
         await page.unrouteAll({ behavior: "wait" });
     }
+});
+
+test.describe("모바일 서버 전환", () => {
+    test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    test("서랍의 전환 버튼을 손가락으로 눌러 등록한 호스트를 새 탭에서 연다", async ({ page, context, remote }) => {
+        await page.addInitScript((origin) => localStorage.setItem("grove.hosts.v1", JSON.stringify({
+            schema: 1, hosts: [{ origin, alias: "회사 서버", lastOpenedAt: null }],
+        })), remote.origin);
+        await login(page);
+        const trigger = page.getByRole("button", { name: /^호스트 전환:/ });
+        // 상단 바에는 두지 않고 서랍을 열었을 때만 보인다.
+        await expect(trigger).toHaveCount(0);
+        await page.getByRole("button", { name: "사이드바", exact: true }).tap();
+        await expect(page.getByTestId("mobile-drawer-left")).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
+        await trigger.tap();
+        const host = page.getByRole("menuitem", { name: "회사 서버" });
+        await expect(host).toBeInViewport({ ratio: 1 });
+        await expect(host).toContainText(remote.origin);
+        const opened = context.waitForEvent("page");
+        await host.tap();
+        await (await opened).waitForURL(remote.origin + "/**");
+    });
 });
 
 async function remoteCall<T>(remote: Remote, method: string, path: string, body?: unknown): Promise<T> {
@@ -193,9 +228,9 @@ test.describe("공개 웹 여러 데몬", () => {
     // 공개 웹(Pages)에는 CSP가 없어 여러 데몬의 암호화 주소에 연결한다. 데몬이 직접 내려주는 문서는 connect-src 'self'라서
     // 이 시험에서는 공개 웹처럼 CSP를 적용하지 않는다.
     test.use({ bypassCSP: true });
-test("공개 웹 한 브라우저에 두 데몬을 등록하고 다시 페어링 없이 전환하며 탭마다 연 데몬을 유지한다", async ({ page, context, remote }) => {
-    // 두 데몬의 페어링·승인·초기 설정과 세 번의 문서 재로드를 한 흐름으로 확인한다.
-    test.setTimeout(60_000);
+test("공개 웹 한 브라우저에 두 데몬을 등록하고 다시 페어링 없이 전환하며 탭마다 연 데몬을 유지한다", async ({ page, context, remote }, info) => {
+    // 두 데몬의 페어링·승인·초기 설정과 여러 번의 문서 재로드를 한 흐름으로 확인한다.
+    test.setTimeout(90_000);
     const { a } = await ensureProjects();
     const password = "multi daemon test-only password";
     const localKey = (await apiCall<{ key: string }>("GET", "/e2ee/identity")).key;
@@ -218,13 +253,24 @@ test("공개 웹 한 브라우저에 두 데몬을 등록하고 다시 페어링
     await expect(projects.filter({ hasText: "원격 전용 프로젝트" })).toBeVisible();
     await expect(projects.filter({ hasText: a.name })).toHaveCount(0);
 
-    // 연결 상태 카드에서 바로 전환한다. 두 데몬 모두 다시 등록하지 않는다.
+    // 사이드바의 전환 버튼으로 바로 옮긴다. 두 데몬 모두 다시 등록하지 않는다.
+    const choose = async (target: Page, name: string) => {
+        await target.getByRole("button", { name: /^데몬 전환:/ }).click();
+        await target.getByRole("menuitem", { name, exact: true }).click();
+    };
     const open = async (target: Page, name: string) => {
-        await target.getByRole("button", { name: "업데이트 확인", exact: true }).click();
-        await target.getByRole("button", { name: `${name} 열기`, exact: true }).click();
+        await choose(target, name);
+        await expect(target.getByRole("button", { name: `데몬 전환: ${name}`, exact: true })).toBeVisible({ timeout: 15_000 });
         await expect(target.getByTestId("conn")).toHaveText("연결됨", { timeout: 15_000 });
     };
     await open(page, "데몬 1");
+    // 상단 연결 카드는 연결한 데몬만 알리고 전환 버튼을 반복하지 않는다.
+    await page.getByRole("button", { name: "업데이트 확인", exact: true }).click();
+    const card = page.getByRole("dialog", { name: "업데이트 확인", exact: true });
+    await expect(card).toContainText("데몬 1 연결됨");
+    await expect(card.getByRole("button", { name: "데몬 2 열기", exact: true })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(card).toBeHidden();
     await expect(projects.filter({ hasText: a.name }).first()).toBeVisible();
     await expect(projects.filter({ hasText: "원격 전용 프로젝트" })).toHaveCount(0);
 
@@ -240,5 +286,55 @@ test("공개 웹 한 브라우저에 두 데몬을 등록하고 다시 페어링
     await expect(projects.filter({ hasText: a.name }).first()).toBeVisible();
     await expect(page.getByTestId("pairing-code")).toHaveCount(0);
     await other.close();
+
+    // 전환은 화면을 다시 로드하므로 보내지 않은 글이 있으면 먼저 묻고, 취소하면 그대로 둔다.
+    await projects.filter({ hasText: a.name }).first().getByRole("button", { name: a.name, exact: true }).click();
+    const view = page.getByTestId("project-view").filter({ visible: true });
+    await startProjectConversation(view);
+    const input = view.getByLabel("메시지 입력");
+    await input.fill("전환 전에 쓰던 글");
+    page.once("dialog", (question) => void question.dismiss());
+    await choose(page, "데몬 2");
+    await expect(input).toHaveValue("전환 전에 쓰던 글");
+    await expect(page.getByRole("button", { name: "데몬 전환: 데몬 1", exact: true })).toBeVisible();
+    page.once("dialog", (question) => void question.accept());
+    await open(page, "데몬 2");
+    await expect(projects.filter({ hasText: "원격 전용 프로젝트" })).toBeVisible();
+
+    // 접은 사이드바와 모바일 서랍에서도 같은 버튼을 쓰고, 긴 이름은 한 줄로 줄인다.
+    await page.getByRole("button", { name: "사이드바", exact: true }).click();
+    await expect(page.getByTestId("sidebar-rail").getByRole("button", { name: /^데몬 전환:/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^데몬 전환:/ })).toHaveCount(1);
+    await page.screenshot({ path: info.outputPath("switcher-rail.png"), animations: "disabled" });
+    await page.getByRole("button", { name: "사이드바", exact: true }).click();
+    const long = "회사 사무실 개발 서버 ".repeat(6).trim();
+    await page.evaluate((name) => {
+        const key = "grove.e2ee.servers.v1";
+        const saved = JSON.parse(localStorage.getItem(key)!) as { servers: { name: string }[] };
+        saved.servers.forEach((server, index) => { server.name = `${index + 1} ${name}`; });
+        localStorage.setItem(key, JSON.stringify(saved));
+    }, long);
+    for (const width of [1280, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.reload();
+        await expect(page.getByTestId("conn")).toHaveText("연결됨", { timeout: 15_000 });
+        const toggle = page.getByRole("button", { name: "사이드바", exact: true });
+        if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
+        const side = page.getByTestId("sidebar");
+        const trigger = side.getByRole("button", { name: `데몬 전환: 2 ${long}`, exact: true });
+        await expect(trigger).toBeVisible();
+        expect((await trigger.boundingBox())!.height).toBe(32);
+        expect(await side.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await trigger.click();
+        await expect(page.getByRole("menuitem", { name: `1 ${long}`, exact: true })).toBeInViewport({ ratio: 1 });
+        await page.screenshot({ path: info.outputPath(`switcher-${width}.png`), animations: "disabled" });
+        await page.keyboard.press("Escape");
+        await expect(trigger).toBeFocused();
+    }
+    // 모바일 서랍이 열려 있어도 입력이 없으면 묻지 않고 바로 옮긴다.
+    await choose(page, `1 ${long}`);
+    await expect(page.getByTestId("conn")).toHaveText("연결됨", { timeout: 15_000 });
+    await page.getByRole("button", { name: "사이드바", exact: true }).click();
+    await expect(projects.filter({ hasText: a.name }).first()).toBeVisible();
 });
 });
