@@ -90,7 +90,8 @@ test("두 실제 서버의 인증·지연 응답·이벤트·초안이 섞이지
     await apiCall("POST", "/recent/touch", { kind: "session", project_id: a.id, resource_id: session.id });
     await login(page);
     await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: title }).click();
-    const view = page.getByTestId("session-view");
+    // 새 기기는 다른 기기가 열어 둔 대화를 이어받으므로 뒤에 숨은 대화 화면이 함께 있을 수 있다.
+    const view = page.getByTestId("session-view").filter({ visible: true });
     await view.getByLabel("메시지 입력").fill("로컬 호스트에서만 보이는 초안");
     // 옮길 서버가 없으면 전환 버튼을 두지 않는다.
     await expect(page.getByRole("button", { name: /^호스트 전환:/ })).toHaveCount(0);

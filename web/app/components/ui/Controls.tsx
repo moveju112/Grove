@@ -70,7 +70,7 @@ export function ActionMenu({ label, trigger, children, xstyle, ...props }: {
             }}>
             {children}
         </Stack>}>
-        <Button type="button" variant="secondary" appearance="menu" width={trigger ? "auto" : undefined} aria-label={label} title={label}>{trigger ?? "⋯"}</Button>
+        <Button type="button" variant="secondary" appearance={trigger ? "menu" : "icon"} width={trigger ? "auto" : undefined} aria-label={label} title={label}>{trigger ?? "⋯"}</Button>
     </Popover>
     </Stack>;
 }

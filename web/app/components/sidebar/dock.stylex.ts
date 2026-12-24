@@ -4,7 +4,7 @@ import * as stylex from "@stylexjs/stylex";
 const wide = "@media (min-width: 1200px)";
 const HEIGHT = {
     default: "calc(176px + env(safe-area-inset-bottom, 0px))",
-    [wide]: "calc(128px + env(safe-area-inset-bottom, 0px))",
+    [wide]: "calc(116px + env(safe-area-inset-bottom, 0px))",
 } as const;
 
 export const dockStyles = stylex.create({
@@ -36,14 +36,14 @@ export const dockStyles = stylex.create({
     closed: { transform: "translateY(100%)", visibility: "hidden", transitionProperty: "transform, visibility" },
     column: {
         minWidth: 0, minHeight: 0,
-        paddingBlockStart: { default: 8, [wide]: 4 },
-        paddingBlockEnd: { default: 8, [wide]: 3 },
+        paddingBlockStart: { default: 8, [wide]: 3 },
+        paddingBlockEnd: { default: 8, [wide]: 2 },
         paddingInline: { default: 16, [wide]: 8 },
     },
     // 목록이 스스로 좌우 여백을 가진다.
     projects: { paddingInline: { default: 4, [wide]: 0 } },
     divided: { borderInlineStartWidth: 1, borderInlineStartStyle: "solid", borderInlineStartColor: "var(--line)" },
-    title: { paddingInlineStart: 8, lineHeight: { default: "18px", [wide]: "24px" } },
+    title: { paddingInlineStart: 8, lineHeight: { default: "18px", [wide]: "22px" } },
 
     projectSection: { flexDirection: { default: "column", [wide]: "row" } },
     projectHeading: {
@@ -57,11 +57,12 @@ export const dockStyles = stylex.create({
     },
     projectTitle: { flexBasis: { default: 0, [wide]: "100%" } },
     projectBody: { minWidth: 0, flexGrow: { default: 0, [wide]: 1 }, flexBasis: { default: "auto", [wide]: 0 } },
-    projectGrid: { rowGap: { default: 4, [wide]: 6 } },
+    // 간격 토큰은 본문 글자 크기를 따라 커지므로, 세 줄이 꼭 맞는 넓은 배치에서는 고정한다.
+    projectGrid: { rowGap: { default: null, [wide]: 4 } },
     // 여러 열 격자에서는 놓을 자리를 프로젝트의 왼쪽·오른쪽 선으로 표시한다.
     projectCell: {
         position: "relative",
-        minHeight: { default: 32, [wide]: 36 },
+        height: { default: 32, [wide]: 34 },
         borderRadius: 8,
         backgroundColor: { default: null, ':has([aria-current="page"])': "var(--sel)" },
         "::after": { content: '""', position: "absolute", pointerEvents: "none", zIndex: 21, top: 2, bottom: 2, width: 2, backgroundColor: "transparent" },
@@ -69,7 +70,7 @@ export const dockStyles = stylex.create({
         ':is([data-order-drop="after"])::after': { right: -3, backgroundColor: "var(--accent)" },
     },
     // 오른쪽 메뉴 버튼이 이미 빈 자리를 두므로 이름이 그 앞까지 쓴다.
-    projectControl: { height: { default: 32, [wide]: 36 }, paddingInlineEnd: 0 },
+    projectControl: { height: { default: 32, [wide]: 34 }, paddingInlineEnd: 0 },
     projectMenu: { minWidth: { default: 32, [wide]: 28 } },
 
     recent: { flexDirection: { default: "column", [wide]: "row" }, columnGap: 8, flexGrow: 1, flexBasis: 0, minHeight: 0 },
@@ -94,6 +95,10 @@ export const dockStyles = stylex.create({
         marginBlockStart: { default: 4, [wide]: 0 },
         flexGrow: 1, flexBasis: 0, minWidth: 0, minHeight: 0, overflowY: "auto", overflowX: "hidden", overscrollBehaviorY: "contain",
     },
+    // 넓은 배치의 높이는 이 줄 다섯 개가 정한다.
+    recentRow: { minHeight: { default: 24, [wide]: 22 } },
+    // 블록으로 두지 않으면 사용자가 키운 본문 글자의 줄 높이가 행을 밀어 올린다.
+    recentRowControl: { display: "flex", height: { default: 24, [wide]: 22 }, minHeight: { default: 24, [wide]: 22 } },
 
     usage: {
         display: "grid",

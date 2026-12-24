@@ -6,7 +6,7 @@ import { audit } from "./a11y-audit";
 import { apiCall, ensureProjects, login, openSettings, selectChoice, startProjectConversation, state, useWorkspaces } from "./helpers";
 
 // 넓은 배치는 제목을 왼쪽에 두어 낮고, 좁은 배치는 제목을 위에 둔다.
-const dockHeight = (width: number) => width >= 1200 ? 128 : 176;
+const dockHeight = (width: number) => width >= 1200 ? 116 : 176;
 const toggle = (page: Page) => page.getByRole("button", { name: "하단 패널", exact: true });
 const dock = (page: Page) => page.getByTestId("sidebar");
 
@@ -154,7 +154,7 @@ async function mockNavigation(page: Page, names: string[], report: AccountUsageR
         recentItem("weis-db 대역폭 증설", "ubuntu", 2, 3),
         recentItem("답변 표의 긴 파일명이 옆 열을 눌러 글자가 쪼개지는 문제", "grove", 3, 12),
         recentItem("Grove 웹 표기 개선", "grove", 4, 41, { completion_unread: true, completed_turn_id: "t-4" }),
-        recentItem("노트 검색 속도 개선", "hnote", 5, 52),
+        recentItem("노트 검색 속도 개선", "hnote", 5, 52, { status: "awaiting_input" }),
     ] } }));
 }
 
@@ -164,7 +164,8 @@ for (const [width, height, columns] of [[1338, 2016, 3], [1200, 1920, 3], [1080,
     test(`${width}px 하단 패널은 프로젝트·최근·사용 한도를 세 열로 두고 넘치는 목록은 안에서 스크롤한다`, async ({ page }, info) => {
         await page.setViewportSize({ width, height });
         await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
-        await usePortrait(page, { fontSize: 15 });
+        // 본문 글자를 키워도 패널의 줄 높이는 그대로다.
+        await usePortrait(page, { fontSize: width === 1200 ? 18 : 15 });
         await mockNavigation(page, NAMES, usage);
         await login(page);
         await expectDockAtBottom(page);
@@ -179,6 +180,7 @@ for (const [width, height, columns] of [[1338, 2016, 3], [1200, 1920, 3], [1080,
         expect(new Set(boxes.map(({ x }) => x)).size).toBe(columns);
         expect(boxes[1]!.y).toBe(boxes[0]!.y);
         expect(boxes[columns]!.x).toBe(boxes[0]!.x);
+        expect(new Set(await dock(page).getByTestId("recent-item").evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height)))).toEqual(new Set([width >= 1200 ? 22 : 24]));
         if (width >= 1200) {
             // 높이를 줄여도 프로젝트 여덟 개와 최근 다섯 개가 스크롤 없이 모두 보인다.
             for (const item of [...await rows.all(), ...await dock(page).getByTestId("recent-item").all()]) await expect(item).toBeInViewport({ ratio: 1 });
@@ -192,6 +194,9 @@ for (const [width, height, columns] of [[1338, 2016, 3], [1200, 1920, 3], [1080,
             expect(buttons[1]!.y).toBeLessThan(buttons[2]!.y);
             expect(buttons[2]!.y + buttons[2]!.height).toBeLessThanOrEqual(height);
         }
+        // 본문 글자를 키워도 ⋯가 버튼 안쪽 여백에 잘리지 않는다.
+        expect(await dock(page).getByRole("button", { name: "프로젝트 목록 옵션", exact: true }).evaluate((node) => [...node.querySelectorAll("*")]
+            .filter((part) => part.getBoundingClientRect().width > 1).every((part) => part.scrollWidth <= part.clientWidth))).toBe(true);
         // 시안을 그린 실제 창 폭에서는 프로젝트 이름과 최근 제목이 잘리지 않는다.
         if (width === 1338) expect(await dock(page).evaluate((node) => [...node.querySelectorAll<HTMLElement>('[data-project-drag] .astryx-text, [data-testid="recent-item"] button[title] .astryx-text')]
             .filter((text) => text.scrollWidth > text.clientWidth + 1).map((text) => text.textContent))).toEqual([]);
@@ -238,7 +243,7 @@ for (const [width, height, columns] of [[1338, 2016, 3], [1200, 1920, 3], [1080,
     });
 }
 
-test("1338px dark 하단 패널은 조회 중·인증 필요·갱신 실패에서도 사용 한도가 128px 안에 들어온다", async ({ page }, info) => {
+test("1338px dark 하단 패널은 조회 중·인증 필요·갱신 실패에서도 사용 한도가 패널 안에 들어온다", async ({ page }, info) => {
     await page.setViewportSize({ width: 1338, height: 1500 });
     await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
     await usePortrait(page, { theme: "dark" });
