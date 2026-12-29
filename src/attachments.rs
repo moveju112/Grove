@@ -421,7 +421,21 @@ pub(crate) fn media_name(path: &str) -> bool {
         .is_some_and(|ext| MEDIA_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
 }
 
-/// 결과 목록 경로는 프로젝트 실행 루트 아래의 일반 상대 경로만 받는다.
+/// 결과 목록의 경로들을 실행 루트 기준 상대 경로로 맞춘다. 루트 밖 절대 경로는 그대로 두어 이후 검사가 거절한다.
+pub(crate) fn result_paths(root: &FsPath, paths: &str) -> Vec<String> {
+    let canonical = crate::util::canonical(root).ok();
+    paths.lines().map(str::trim).filter(|line| !line.is_empty()).map(|line| {
+        let path = FsPath::new(line);
+        if !path.is_absolute() { return line.to_string(); }
+        let Some(relative) = path.strip_prefix(root).ok()
+            .or_else(|| path.strip_prefix(canonical.as_deref()?).ok())
+            .filter(|relative| !relative.as_os_str().is_empty()) else { return line.to_string() };
+        // Windows 구분자도 링크·검사가 쓰는 `/`로 통일한다. `..`는 남겨 두어 거절되게 한다.
+        relative.components().map(|part| part.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/")
+    }).collect()
+}
+
+/// 결과 목록 경로는 `result_paths`로 맞춘 뒤 프로젝트 실행 루트 아래의 일반 상대 경로만 받는다.
 pub(crate) fn result_path_valid(path: &str) -> bool {
     path.len() <= 1024 && !path.contains(['\\', ':']) && !path.chars().any(char::is_control)
         && FsPath::new(path).components().all(|part| matches!(part, std::path::Component::Normal(_)))
@@ -437,16 +451,15 @@ pub(crate) fn file_link(path: &str) -> Option<String> {
 
 /// 동일한 첨부 저장·참조 경로를 사용하되 지정한 프로젝트 실행 루트 안에서만 읽는다.
 /// 첨부하지 못한 경로를 돌려준다. 같은 내용의 중복은 이미 첨부된 것으로 본다.
-pub(crate) fn import_project_media<'a>(c: &Connection, data: &FsPath, now: &str, project: &str,
-    root: &FsPath, paths: &'a str, prepared: &mut Prepared) -> ApiResult<Vec<&'a str>> {
-    let paths = paths.lines().map(str::trim).filter(|line| !line.is_empty());
-    let Ok(fs) = crate::project_fs::ProjectFs::open(root) else { return Ok(paths.collect()); };
+pub(crate) fn import_project_media(c: &Connection, data: &FsPath, now: &str, project: &str,
+    root: &FsPath, paths: Vec<String>, prepared: &mut Prepared) -> ApiResult<Vec<String>> {
+    let Ok(fs) = crate::project_fs::ProjectFs::open(root) else { return Ok(paths); };
     let mut total: u64 = prepared.items.iter().filter_map(|item| item["size"].as_u64()).sum();
     let mut skipped = vec![];
-    for (i, path) in paths.enumerate() {
-        let relative = FsPath::new(path);
+    for (i, path) in paths.into_iter().enumerate() {
+        let relative = FsPath::new(&path);
         let name = relative.file_name().and_then(|name| name.to_str()).filter(|name| name_valid(name));
-        if i >= MAX_ATTACHMENTS || prepared.items.len() >= MAX_ATTACHMENTS || !result_path_valid(path) {
+        if i >= MAX_ATTACHMENTS || prepared.items.len() >= MAX_ATTACHMENTS || !result_path_valid(&path) {
             skipped.push(path);
             continue;
         }

@@ -89,14 +89,17 @@ async fn final_media_is_snapshotted_and_never_reads_outside_the_project_or_past_
         std::fs::write(&outside, &png).unwrap();
         std::os::unix::fs::symlink(&outside, root.join("outside-link.png")).unwrap();
     }
-    let manifest = "시안이 준비됐어요.\n\n```grove-media\n시안 이미지.png\nmotion.gif\nclip.mp4\nunsafe.html\n../outside.png\noutside-link.png\n```";
+    // 하위 저장소에서 작업한 모델도 기준 폴더를 헷갈리지 않게 절대 경로를 받는다. 루트 밖 절대 경로는 거절한다.
+    let manifest = format!("시안이 준비됐어요.\n\n```grove-media\n시안 이미지.png\n{}\n{}\n{}\n../outside.png\noutside-link.png\n{}\n{}\n```",
+        root.join("motion.gif").display(), root.join("clip.mp4").display(), root.join("unsafe.html").display(),
+        root.parent().unwrap().join("outside.png").display(), root.join("../outside.png").display());
     for blocked in [false, true] {
         if blocked {
             let (status, _) = s.send(Method::PUT, &format!("/api/v1/settings/session/{sid}/tools.deny"),
                 json!({"expected_revision":0,"value":"read"})).await;
             assert_eq!(status, StatusCode::OK);
         }
-        f.push(fixture::text(manifest));
+        f.push(fixture::text(&manifest));
         let (status, body) = s.post(&format!("/api/v1/sessions/{sid}/turns"),
             json!({"profile_id":profile,"text":"결과를 파일로 보여줘"})).await;
         assert_eq!(status, StatusCode::ACCEPTED, "{body}");
@@ -108,7 +111,7 @@ async fn final_media_is_snapshotted_and_never_reads_outside_the_project_or_past_
         let text = content["text"].as_str().unwrap();
         assert!(!text.contains("grove-media"));
         // 미디어가 아닌 파일은 실패로 세지 않고 링크로 남긴다. 상위 경로·루트 밖 링크는 미디어 실패로 센다.
-        assert!(text.contains(if blocked { "파일 5개를 첨부하지 못했어요" } else { "파일 2개를 첨부하지 못했어요" }), "{text}");
+        assert!(text.contains(if blocked { "파일 7개를 첨부하지 못했어요" } else { "파일 4개를 첨부하지 못했어요" }), "{text}");
         assert!(text.contains("- [unsafe.html](<unsafe.html>)"), "{text}");
         if blocked {
             assert!(content.get("attachments").is_none());
