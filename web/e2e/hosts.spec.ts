@@ -47,6 +47,9 @@ async function openHosts(page: Page) {
     if (await page.getByRole("banner").count()) {
         await openSettings(page, "local");
         await page.getByRole("button", { name: "기기·연결", exact: true }).click();
+        // 설정은 창을 열지 않고 카드에 목록과 추가 입력을 바로 보여 준다.
+        await expect(page.getByRole("button", { name: /^(호스트|데몬) 선택:/ })).toHaveCount(0);
+        return page.getByTestId("setting-hosts");
     }
     await page.getByRole("button", { name: /^호스트 선택:/ }).click();
     return page.getByRole("dialog", { name: "호스트 관리" });
@@ -134,7 +137,6 @@ test("두 실제 서버의 인증·지연 응답·이벤트·초안이 섞이지
         expect(remoteCopies).not.toContain("로컬 호스트에서만 보이는 초안");
         expect(remoteCopies).not.toContain("다른 서버");
         await expect(dialog.getByTestId("host-row")).toContainText("최근 열기:");
-        await dialog.getByRole("button", { name: "닫기", exact: true }).click();
         await page.getByRole("button", { name: "설정 닫기", exact: true }).click();
         // 직접 접속은 CSP 때문에 같은 문서에서 다른 서버로 연결하지 않고 등록한 주소를 새 탭으로 연다.
         await page.getByRole("button", { name: "호스트 전환: 127.0.0.1:17741", exact: true }).click();
@@ -158,7 +160,6 @@ test("두 실제 서버의 인증·지연 응답·이벤트·초안이 섞이지
         await expect(other.getByTestId("project-row")).toContainText("원격 전용 프로젝트");
         const remoteDialog = await openHosts(other);
         await expect(remoteDialog.getByText("등록한 호스트가 없습니다.")).toBeVisible();
-        await remoteDialog.getByRole("button", { name: "닫기", exact: true }).click();
 
         // 한 호스트의 API 연결 실패·복구는 다른 호스트의 인증·stream을 건드리지 않는다.
         await other.route("**/api/v1/auth/refresh", (route) => route.abort("connectionrefused"));
@@ -242,14 +243,12 @@ test("공개 웹 한 브라우저에 두 데몬을 등록하고 다시 페어링
     const projects = page.getByTestId("project-row");
     await expect(projects.filter({ hasText: a.name }).first()).toBeVisible();
 
-    // 설정의 데몬 관리에서 두 번째 데몬의 연결 링크를 더한다.
+    // 설정의 데몬 연결 카드에서 두 번째 데몬의 연결 링크를 바로 더한다.
     const remotePairing = await issueTestPairing("multi-remote", password, remote.origin, remote.token);
-    await openSettings(page, "local");
-    await page.getByRole("button", { name: "기기·연결", exact: true }).click();
-    await page.getByRole("button", { name: "데몬 선택: 데몬 1" }).click();
-    const dialog = page.getByRole("dialog", { name: "데몬 관리" });
-    await dialog.getByLabel("연결 링크", { exact: true }).fill("https://grove.choondoggy.com/#" + new URLSearchParams({ connect: "ws://127.0.0.1:17743/api/e2ee", key: remoteKey, pairing: remotePairing.code }));
-    await dialog.getByRole("button", { name: "데몬 추가", exact: true }).click();
+    const daemons = await openHosts(page);
+    await expect(daemons.getByTestId("daemon-row")).toContainText("데몬 1");
+    await daemons.getByLabel("연결 링크", { exact: true }).fill("https://grove.choondoggy.com/#" + new URLSearchParams({ connect: "ws://127.0.0.1:17743/api/e2ee", key: remoteKey, pairing: remotePairing.code }));
+    await daemons.getByRole("button", { name: "데몬 추가", exact: true }).click();
     await pairEncrypted(page, (method, path, body) => remoteCall(remote, method, path, body), remotePairing.id, password, true);
     await expect(projects.filter({ hasText: "원격 전용 프로젝트" })).toBeVisible();
     await expect(projects.filter({ hasText: a.name })).toHaveCount(0);
@@ -332,6 +331,20 @@ test("공개 웹 한 브라우저에 두 데몬을 등록하고 다시 페어링
         await page.keyboard.press("Escape");
         await expect(trigger).toBeFocused();
     }
+    // 긴 이름과 행 버튼이 함께 있어도 카드가 가로로 넘치지 않는다.
+    for (const width of [1280, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.reload();
+        await expect(page.getByTestId("conn")).toHaveText("연결됨", { timeout: 15_000 });
+        const card = await openHosts(page);
+        await expect(card.getByTestId("daemon-row")).toHaveCount(2);
+        await expect(card.getByRole("button", { name: "데몬 추가", exact: true })).toBeVisible();
+        expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await page.screenshot({ path: info.outputPath(`daemon-settings-${width}.png`), animations: "disabled" });
+        await page.getByRole("button", { name: "설정 닫기", exact: true }).click();
+    }
+    const drawer = page.getByRole("button", { name: "사이드바", exact: true });
+    if (await drawer.getAttribute("aria-expanded") === "false") await drawer.click();
     // 모바일 서랍이 열려 있어도 입력이 없으면 묻지 않고 바로 옮긴다.
     await choose(page, `1 ${long}`);
     await expect(page.getByTestId("conn")).toHaveText("연결됨", { timeout: 15_000 });

@@ -82,7 +82,23 @@ export function Hosts() {
     );
 }
 
+/// 설정 카드에는 목록과 추가 입력을 바로 펼친다. 자리가 좁은 로그인 화면만 버튼으로 창을 연다.
+export function HostSettings() {
+    const [server] = useState(pagesServer);
+    return server ? <DaemonsPanel current={server} /> : <HostsPanel />;
+}
+
 function HostsDialog({ onClose }: { onClose: () => void }) {
+    return (
+        <CreationDialog label="호스트 관리" onClose={onClose}>
+            <GroveHeading level={2} color="inherit">호스트</GroveHeading>
+            <HostsPanel />
+            <GroveButton type="button" variant="secondary" onClick={onClose}>닫기</GroveButton>
+        </CreationDialog>
+    );
+}
+
+function HostsPanel() {
     const [hosts, setHosts] = useState(() => loadHosts(localStorage));
     const [editing, setEditing] = useState<string | undefined>();
     const [alias, setAlias] = useState("");
@@ -120,7 +136,6 @@ function HostsDialog({ onClose }: { onClose: () => void }) {
             return false;
         }
     };
-    const close = onClose;
     const commitEdit = () => {
         if (!editing || (alias === original.alias && address === original.address)) return true;
         if (!change(() => saveHost(localStorage, address, alias, editing))) return false;
@@ -130,8 +145,7 @@ function HostsDialog({ onClose }: { onClose: () => void }) {
         return true;
     };
     return (
-        <CreationDialog label="호스트 관리" onClose={close}>
-            <GroveHeading level={2} color="inherit">호스트</GroveHeading>
+        <GroveStack gap={2}>
             <GroveText as="p" display="block" type="supporting" color="inherit">현재 호스트: <Code>{location.origin}</Code></GroveText>
             <GroveList density="compact" edge="flush" hasDividers aria-label="등록한 호스트">
                 {recentHosts(hosts).map((host) => (
@@ -156,7 +170,7 @@ function HostsDialog({ onClose }: { onClose: () => void }) {
                 ))}
             </GroveList>
             {hosts.length === 0 && <GroveText as="p" display="block" type="inherit" color="secondary">등록한 호스트가 없습니다.</GroveText>}
-            <form aria-label={editing ? "호스트 수정" : "호스트 추가"} onSubmit={(e) => {
+            <GroveStack as="form" gap={2} aria-label={editing ? "호스트 수정" : "호스트 추가"} onSubmit={(e) => {
                 e.preventDefault();
                 if (editing) commitEdit();
                 else if (change(() => saveHost(localStorage, address, alias))) reset();
@@ -168,14 +182,23 @@ function HostsDialog({ onClose }: { onClose: () => void }) {
                     {!editing && <GroveButton type="submit">호스트 추가</GroveButton>}
                     {editing && <GroveButton type="button" variant="secondary" onClick={() => { if (commitEdit()) reset(); }}>수정 마치기</GroveButton>}
                 </GroveStack>
-            </form>
+            </GroveStack>
             {error && <GroveText as="p" display="block" type="inherit" color="error" role="alert">{error}</GroveText>}
-            <GroveButton type="button" variant="secondary" onClick={close}>닫기</GroveButton>
-        </CreationDialog>
+        </GroveStack>
     );
 }
 
 function DaemonsDialog({ current, onClose }: { current: SavedServer; onClose: () => void }) {
+    return (
+        <CreationDialog label="데몬 관리" onClose={onClose}>
+            <GroveHeading level={2} color="inherit">데몬</GroveHeading>
+            <DaemonsPanel current={current} onAdd={onClose} />
+            <GroveButton type="button" variant="secondary" onClick={onClose}>닫기</GroveButton>
+        </CreationDialog>
+    );
+}
+
+function DaemonsPanel({ current, onAdd }: { current: SavedServer; onAdd?: () => void }) {
     const [servers, setServers] = useState(() => registeredServers(current));
     const [editing, setEditing] = useState<string | null>(null);
     const [name, setName] = useState("");
@@ -199,8 +222,7 @@ function DaemonsDialog({ current, onClose }: { current: SavedServer; onClose: ()
         finally { setBusy(false); }
     };
     return (
-        <CreationDialog label="데몬 관리" onClose={onClose} busy={busy}>
-            <GroveHeading level={2} color="inherit">데몬</GroveHeading>
+        <GroveStack gap={2} aria-busy={busy}>
             <GroveList density="compact" edge="flush" hasDividers aria-label="등록한 데몬">
                 {servers.map((server) => {
                     const here = server.id === current.id;
@@ -213,24 +235,23 @@ function DaemonsDialog({ current, onClose }: { current: SavedServer; onClose: ()
                         </GroveStack>} />;
                 })}
             </GroveList>
-            {editingServer ? <form aria-label="데몬 이름 수정" onSubmit={(e) => { e.preventDefault(); if (commitName()) setEditing(null); }}>
+            {editingServer ? <GroveStack as="form" gap={2} aria-label="데몬 이름 수정" onSubmit={(e) => { e.preventDefault(); if (commitName()) setEditing(null); }}>
                 <TextInput label="이름" value={name} maxLength={80} isRequired onChange={setName} onBlur={commitName} autoComplete="off" />
-                <GroveButton type="submit" variant="secondary">수정 마치기</GroveButton>
-            </form> : <form aria-label="데몬 추가" onSubmit={(e) => {
+                <GroveStack direction="horizontal"><GroveButton type="submit" variant="secondary">수정 마치기</GroveButton></GroveStack>
+            </GroveStack> : <GroveStack as="form" gap={2} aria-label="데몬 추가" onSubmit={(e) => {
                 e.preventDefault();
                 try {
                     const parsed = parseConnectionLink(link.trim());
                     if (savedServerFor(parsed.connection)) throw new Error("이미 등록한 데몬이에요.");
                     // 공개키 확인 화면을 거쳐 등록한다. 페어링 코드가 있으면 새 데몬에서 이어서 등록한다.
-                    onClose();
+                    onAdd?.();
                     location.hash = new URL(link.trim()).hash;
                 } catch (cause) { setError(cause instanceof Error ? cause.message : "연결 링크를 확인하세요."); }
             }}>
                 <TextInput label="연결 링크" value={link} isRequired onChange={(value) => { setLink(value); setError(null); }} autoComplete="off" hasSpellCheck={false} />
-                <GroveButton type="submit">데몬 추가</GroveButton>
-            </form>}
+                <GroveStack direction="horizontal"><GroveButton type="submit">데몬 추가</GroveButton></GroveStack>
+            </GroveStack>}
             {error && <GroveText as="p" display="block" type="inherit" color="error" role="alert">{error}</GroveText>}
-            <GroveButton type="button" variant="secondary" onClick={onClose}>닫기</GroveButton>
-        </CreationDialog>
+        </GroveStack>
     );
 }

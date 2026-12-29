@@ -21,7 +21,7 @@ import { type SettingDef, type SettingsTarget, ScopedSettings, isRoleProfile, us
 import { RoleModelChoice } from "./settings/RoleModelChoice";
 import { isWorkflowSetting, WorkflowSettings } from "./settings/WorkflowSettings";
 import { DeviceConnections } from "./Pairing";
-import { Hosts } from "./Hosts";
+import { HostSettings } from "./Hosts";
 import { ProfileRow } from "./settings/ProfileRow";
 import { LocalModelConnection } from "./local-models/LocalModelConnection";
 import { useCapability } from "../state/capabilities";
@@ -218,7 +218,7 @@ export function Settings({ projectId, projectName, sessionId, initialMenu }: {
                 {(["theme", "font", "enter", "terminal-paste", "shortcuts", "running-send", "recent", "sidebar-usage", "notify", "time", "transcript", "leaves"] as const).some(visible)
                     && <DisplayPrefs show={visible} />}
                 {visible("devices") && <Section item="devices"><DeviceConnections /></Section>}
-                {visible("hosts") && <Section item="hosts"><Hosts /></Section>}
+                {visible("hosts") && <Section item="hosts"><HostSettings /></Section>}
                 {visible("device-name") && <Section item="device-name"><CurrentDeviceName onSaved={() => invalidate("devices")} /></Section>}
                 {visible("browser-capabilities") && <Section item="browser-capabilities"><BrowserCapabilitiesSettings /></Section>}
                 {visible("logout") && <Section item="logout"><ServerActionButton onClick={() => void logout()}>이 브라우저에서 로그아웃</ServerActionButton></Section>}
