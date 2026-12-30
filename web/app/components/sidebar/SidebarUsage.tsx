@@ -5,7 +5,7 @@ import { Stack } from "@astryxdesign/core/Stack";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Text as GroveText } from "@astryxdesign/core/Text";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api, isTransportError } from "../../api/client";
 import type { AccountUsageReport } from "../../api/generated";
 import { HintText } from "../../design/HintText";
@@ -16,6 +16,7 @@ import { revalidateQuery, subscribeQuery, useQuery } from "../../state/store";
 import { usePageVisible, usePaneVisible } from "../../state/paneVisibility";
 import { dockStyles } from "./dock.stylex";
 import { usageStyles } from "./usage.stylex";
+import { railStyles } from "./rail.stylex";
 import { dashboardStyles } from "../usage/dashboard.stylex";
 import { providerName } from "../usage/dashboardModel";
 import { ProviderMark } from "../usage/ProviderMark";
@@ -48,10 +49,21 @@ export function remainingTime(ms: number): string {
     return small > 0 ? `${big}${unit} ${small}${smallUnit}` : `${big}${unit}`;
 }
 
-/** 사용률을 줄여 표시한다. 다 쓰지 않은 한도를 100%로, 쓰기 시작한 한도를 0%로 반올림하지 않는다. */
-function usedText(used: number): string {
+/** 사용률을 줄여 표시한다. 다 쓰지 않은 한도를 100%로, 쓰기 시작한 한도를 0%로 반올림하지 않는다. 접은 사이드바의 좁은 칸(compact)은 같은 규칙으로 정수까지만 쓴다. */
+function usedText(used: number, compact = false): string {
+    if (compact) return used > 0 && used < 1 ? "<1%" : used > 99 && used < 100 ? ">99%" : `${Math.round(used)}%`;
     return used > 0 && used < 0.1 ? "<0.1%" : used > 99.9 && used < 100 ? ">99.9%"
         : `${used.toLocaleString(undefined, { maximumFractionDigits: 1 })}%`;
+}
+
+type ConnectedAccount = ReturnType<typeof connectedAccounts>[number];
+
+/** 한 기간의 공용 한도. 요금제에 없는 기간은 null이고, 초기화 시각이 지난 값은 expired로 알린다. */
+function periodUse(account: ConnectedAccount, period: (typeof periods)[number], now: number) {
+    const limit = account.limits.find((limit) => limit.label === period);
+    const remaining = limit?.remaining_percent ?? null;
+    if (!limit || remaining === null) return null;
+    return { limit, used: Math.max(0, Math.min(100, 100 - remaining)), expired: limit.resets_at != null && Date.parse(limit.resets_at) <= now };
 }
 
 /** 요약에 표시할 연결 계정. 공용 5시간·주간 한도가 하나도 없는 계정은 빈 줄로 남기지 않는다. */
@@ -107,16 +119,14 @@ export function UsageSummary({ report, failed = false, now = Date.now(), dock = 
                 </GroveText>}
             </Stack> : <Grid columns={2} gap={2} xstyle={usageStyles.limits}>
                 {periods.map((period) => {
-                    const limit = account.limits.find((limit) => limit.label === period);
-                    const remaining = limit?.remaining_percent ?? null;
-                    const used = remaining === null ? null : Math.max(0, Math.min(100, 100 - remaining));
-                    const expired = limit?.resets_at != null && Date.parse(limit.resets_at) <= now;
+                    const use = periodUse(account, period, now);
                     // 다 쓰지 않은 한도를 100%로, 쓰기 시작한 한도를 0%로 반올림하지 않는다.
                     // 요금제에 없는 기간은 자리만 비워 다른 기간의 열을 유지한다.
-                    if (used === null) return <Stack key={period} aria-hidden="true" />;
+                    if (!use) return <Stack key={period} aria-hidden="true" />;
+                    const { limit, used, expired } = use;
                     const value = expired ? "갱신 대기" : usedText(used);
                     const label = `${account.name} ${period}`;
-                    const reset = limit?.resets_at ? ` · 초기화 ${absoluteTime(limit.resets_at, prefs)}` : "";
+                    const reset = limit.resets_at ? ` · 초기화 ${absoluteTime(limit.resets_at, prefs)}` : "";
                     // 모델 전용 주간 한도(예: Fable)는 이름·숫자 없이 주간 막대 아래 같은 폭의 얇은 막대로만 표시하고, 값은 툴팁에 둔다.
                     const models = period === "주간" && !expired ? account.limits.flatMap((item) => {
                         const ended = item.resets_at != null && Date.parse(item.resets_at) <= now;
@@ -124,7 +134,7 @@ export function UsageSummary({ report, failed = false, now = Date.now(), dock = 
                             : [{ label: item.label, used: Math.max(0, Math.min(100, 100 - item.remaining_percent)) }];
                     }) : [];
                     const detail = models.map((item) => ` · ${item.label} ${usedText(item.used)}`).join("");
-                    const left = limit?.resets_at && !expired ? Date.parse(limit.resets_at) - now : null;
+                    const left = limit.resets_at && !expired ? Date.parse(limit.resets_at) - now : null;
                     const span = windows[period];
                     // 서버 값이 기간보다 먼 초기화를 알리면 경과 위치를 꾸며내지 않는다.
                     const elapsed = left !== null && left <= span ? (1 - left / span) * 100 : null;
@@ -153,6 +163,41 @@ export function UsageSummary({ report, failed = false, now = Date.now(), dock = 
             </Grid>}
         </Stack>)}
     </Stack>;
+}
+
+/** 접은 사이드바의 사용량 버튼 내용. 계정 기호 아래에 5시간·주간 사용률을 숫자로만 쌓고, 기간 이름과 숫자가 아닌 상태는 툴팁과 보조 기술용 설명에 둔다. */
+export function UsageRail({ report, failed = false, now = Date.now(), expanded, onOpen }: {
+    report: AccountUsageReport; failed?: boolean; now?: number; expanded: boolean; onOpen: () => void;
+}) {
+    const connected = connectedAccounts(report);
+    if (connected.length === 0) return null;
+    const rows = connected.map((account) => {
+        if (account.status !== "available") {
+            const text = statuses[account.status] ?? "조회 실패";
+            return { account, detail: `${account.name} ${text}`, cells: [{ key: "status", text: account.status === "unsupported" ? "–" : "!", attention: account.status !== "unsupported" }] };
+        }
+        const cells = periods.map((period) => {
+            const use = periodUse(account, period, now);
+            // 요금제에 없는 기간은 자리만 비워 5시간이 위, 주간이 아래라는 순서를 지킨다.
+            return { key: period, text: !use ? "\u00a0" : use.expired ? "–" : usedText(use.used, true), attention: false,
+                detail: use ? `${period} ${use.expired ? "갱신 대기" : usedText(use.used)}` : null };
+        });
+        return { account, detail: `${account.name} ${cells.flatMap((cell) => cell.detail ?? []).join(" · ")}`, cells };
+    });
+    const detail = [...rows.map((row) => row.detail), ...(failed ? ["갱신 실패 · 이전 값"] : [])];
+    return <Button type="button" appearance="navigation" width={40} xstyle={railStyles.usage} data-testid="rail-usage"
+        aria-label="사용량" aria-description={detail.join(", ")} title={["사용량", ...detail].join("\n")}
+        aria-haspopup="dialog" aria-expanded={expanded} onClick={onOpen}>
+        <Stack as="span" align="center" xstyle={railStyles.usageAccounts}>
+            {rows.map(({ account, cells }) => <Stack as="span" key={account.protocol} align="center" xstyle={railStyles.usageAccount} data-testid="rail-usage-account">
+                <ProviderMark protocol={account.protocol} size={12} spaced={false} />
+                <Stack as="span" align="center" xstyle={railStyles.usageValues}>
+                    {cells.map((cell) => <GroveText key={cell.key} type="inherit" hasTabularNumbers xstyle={railStyles.usageValue}
+                        color={cell.attention ? "warning" : failed || cell.text === "–" ? "secondary" : "inherit"}>{cell.text}</GroveText>)}
+                </Stack>
+            </Stack>)}
+        </Stack>
+    </Button>;
 }
 
 /** 사용량 화면만 원본의 OAuth 카드로 표시하고, 탐색 영역은 기존 두 줄 요약을 유지한다. */
@@ -260,7 +305,8 @@ export function useAccountUsage(enabled = true) {
     return useQuery(enabled ? accountUsageKey : null, readAccountUsage);
 }
 
-export function SidebarUsage({ onAuthenticate, onOpen, showEmpty = false, presentation = "summary" }: { onAuthenticate: (protocol: string) => void; onOpen?: () => void; showEmpty?: boolean; presentation?: "summary" | "dock" | "cards" }) {
+/** 보이는 동안 60초마다 사용량을 다시 읽고, 초기화 시각 판정에 쓰는 현재 시각을 함께 갱신한다. */
+function useVisibleUsage() {
     const paneVisible = usePaneVisible();
     const pageVisible = usePageVisible();
     const active = paneVisible && pageVisible;
@@ -273,7 +319,18 @@ export function SidebarUsage({ onAuthenticate, onOpen, showEmpty = false, presen
         const timer = setInterval(refresh, refreshInterval);
         return () => clearInterval(timer);
     }, [active]);
-    const failed = usage.error != null && !isTransportError(usage.error);
+    return { usage, now, failed: usage.error != null && !isTransportError(usage.error) };
+}
+
+/** 접은 사이드바의 사용량. 보여 줄 한도가 아직 없거나 연결된 계정이 없으면 숫자 대신 fallback(아이콘 버튼)을 둔다. */
+export function RailUsage({ expanded, onOpen, fallback }: { expanded: boolean; onOpen: () => void; fallback: ReactNode }) {
+    const { usage, now, failed } = useVisibleUsage();
+    return usage.data && connectedAccounts(usage.data).length > 0
+        ? <UsageRail report={usage.data} failed={failed} now={now} expanded={expanded} onOpen={onOpen} /> : fallback;
+}
+
+export function SidebarUsage({ onAuthenticate, onOpen, showEmpty = false, presentation = "summary" }: { onAuthenticate: (protocol: string) => void; onOpen?: () => void; showEmpty?: boolean; presentation?: "summary" | "dock" | "cards" }) {
+    const { usage, now, failed } = useVisibleUsage();
     if (usage.data && presentation === "cards") return <UsageQuotaCards report={usage.data} failed={failed} now={now} onAuthenticate={onAuthenticate} />;
     if (usage.data) return showEmpty && !usage.data.accounts.some((account) => accounts.some(({ protocol }) => account.protocol === protocol))
         ? <GroveText type="supporting" color="secondary">연결된 CLI 계정이 없어요.</GroveText>

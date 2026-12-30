@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { AccountUsageReport } from "../../api/generated";
-import { remainingTime, UsageSummary } from "./SidebarUsage";
+import { remainingTime, UsageRail, UsageSummary } from "./SidebarUsage";
 
 const report: AccountUsageReport = { accounts: [
     { protocol: "codex_cli", name: "Codex", status: "available", checked_at: "2026-01-01T00:00:00Z", limits: [
@@ -157,6 +157,45 @@ describe("탐색 하단 사용 한도", () => {
         expect(remainingTime(2 * hour + 14 * minute + 30_000)).toBe("2시간 14분");
         expect(remainingTime(5 * day + 7 * hour + 59 * minute)).toBe("5일 7시간");
         expect(remainingTime(3 * day)).toBe("3일");
+    });
+
+    it("접은 사이드바는 계정마다 5시간·주간 사용률을 숫자로만 쌓고 이름과 기간은 설명에 둔다", () => {
+        const rail = (props: Partial<Parameters<typeof UsageRail>[0]> = {}) => renderToStaticMarkup(createElement(UsageRail, { report, expanded: false, onOpen: () => {}, ...props }));
+        const html = rail();
+        expect(html).toContain('aria-label="사용량"');
+        expect(html).toContain('aria-haspopup="dialog"');
+        expect(html).toContain('aria-expanded="false"');
+        expect(html).toContain('aria-description="Claude 5시간 4.5% · 주간 92%, Codex 5시간 18% · 주간 100%"');
+        // 좁은 칸의 숫자는 정수로 줄이고, 모델 전용 한도·크레딧은 두지 않는다.
+        expect(html.match(/>(\d+%)</g)).toEqual([">5%<", ">92%<", ">18%<", ">100%<"]);
+        expect(html).not.toContain('role="progressbar"');
+        for (const text of ["Spark", "Opus", "크레딧", "12.5"]) expect(html).not.toContain(text);
+        expect(rail({ expanded: true })).toContain('aria-expanded="true"');
+        expect(rail({ failed: true })).toContain("갱신 실패 · 이전 값");
+        expect(rail({ report: { accounts: [] } })).toBe("");
+    });
+
+    it("접은 사이드바도 조금 쓴 한도를 0%로, 조금 남은 한도를 100%로 반올림하지 않고 지난 값·숫자 없는 상태를 숫자처럼 꾸미지 않는다", () => {
+        const codex = report.accounts[0]!, claude = report.accounts[1]!;
+        const html = renderToStaticMarkup(createElement(UsageRail, { expanded: false, onOpen: () => {}, now: Date.parse("2026-01-02T00:00:00Z"), report: { accounts: [
+            { ...codex, limits: [
+                { label: "5시간", remaining_percent: 99.6, remaining: null, resets_at: null },
+                { label: "주간", remaining_percent: 0.4, remaining: null, resets_at: null },
+            ] },
+            { ...claude, status: "authentication_required", limits: [] },
+        ] } }));
+        expect(html).toContain("&lt;1%");
+        expect(html).toContain("&gt;99%");
+        expect(html).toContain('aria-description="Claude 인증 필요, Codex 5시간 0.4% · 주간 99.6%"');
+        expect(html).toContain(">!<");
+        const expired = renderToStaticMarkup(createElement(UsageRail, { expanded: false, onOpen: () => {}, now: Date.parse("2026-01-02T00:00:00Z"), report: { accounts: [
+            { ...codex, limits: [{ label: "주간", remaining_percent: 15, remaining: null, resets_at: "2026-01-01T00:00:00Z" }] },
+            { ...claude, status: "unsupported", limits: [] },
+        ] } }));
+        expect(expired).toContain("Codex 주간 갱신 대기");
+        expect(expired).toContain("Claude 한도 조회 미지원");
+        // 버튼 배치용 인라인 폭(100%) 밖에는 숫자처럼 보이는 값을 두지 않는다.
+        expect(expired.replace(/ style="[^"]*"/g, "")).not.toContain("%");
     });
 
     it("쓰기 시작한 한도를 0%로 반올림하지 않는다", () => {

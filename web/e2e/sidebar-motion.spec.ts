@@ -56,7 +56,8 @@ for (const theme of ["light", "dark"] as const) {
                 await expect(rail).toHaveCount(open ? 0 : 1);
                 if (!open) {
                     await expect(rail).toHaveCSS("width", "48px");
-                    await expect(rail.getByRole("button")).toHaveCount(3);
+                    // 레일은 사이드바의 프로젝트를 아이콘으로 그대로 옮겨 온다.
+                    await expect(rail.getByRole("group", { name: "프로젝트", exact: true }).getByRole("button")).toHaveCount(await sidebar.getByTestId("project-row").count());
                     await expect(rail.getByRole("button", { name: "사이드바", exact: true })).toBeVisible();
                     await expect(rail.getByRole("button", { name: "프로젝트·폴더 추가", exact: true })).toHaveCount(0);
                     await expect(rail.getByRole("button", { name: "사용량", exact: true })).toBeVisible();
@@ -86,8 +87,9 @@ for (const theme of ["light", "dark"] as const) {
             await toggle.focus();
             await page.keyboard.press("Enter");
             await expect(sidebar).toHaveJSProperty("inert", true);
+            // 접기 버튼 다음 포커스는 닫힌 사이드바가 아니라 레일의 다음 조작으로 간다.
             await page.keyboard.press("Tab");
-            await expect(page.getByRole("navigation", { name: "빠른 탐색", exact: true }).getByRole("button", { name: "사용량", exact: true })).toBeFocused();
+            await expect(page.getByRole("navigation", { name: "빠른 탐색", exact: true }).getByRole("button").nth(1)).toBeFocused();
             expect(await sidebar.evaluate((node) => node.contains(document.activeElement))).toBe(false);
             await toggle.click();
             await expect(sidebar).toHaveCSS("width", "280px");

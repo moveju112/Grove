@@ -34,7 +34,7 @@ import { applyEvent, batchEventQueries, queuePartial, resetStreamPartials, resyn
 import { AddProjectDialog } from "./AddProject";
 import { ArchivedProjects } from "./ArchivedProjects";
 import { ProjectMenu } from "./ProjectMenu";
-import { RecentPanel } from "./RecentPanel";
+import { RecentPanel, RecentRail } from "./RecentPanel";
 import { SplitView, type RecentPaneReveal } from "./SplitView";
 import { ProjectSplitDividers } from "./ProjectSplitDividers";
 import { PANE_REVEAL_DURATION, splitStyles } from "./split-layout.stylex";
@@ -42,7 +42,8 @@ import { Icon } from "./icons";
 import { ActionMenu } from "./ui/Controls";
 import { SidebarProject } from "./sidebar";
 import { NavigationDock } from "./sidebar/NavigationDock";
-import { SidebarUsage, useMobileUsagePrefetch } from "./sidebar/SidebarUsage";
+import { NavigationRail } from "./sidebar/NavigationRail";
+import { RailUsage, SidebarUsage, useMobileUsagePrefetch } from "./sidebar/SidebarUsage";
 import { touchOrderStyles } from "./touchOrder.stylex";
 import { useTouchProjectOrder } from "./sidebar/useTouchProjectOrder";
 import { ServerActionButton } from "./pwa/ServerActionButton";
@@ -686,13 +687,12 @@ export function Workspace() {
     return (
         <Stack direction={portrait ? "vertical" : "horizontal"} gap={0} height="100%" data-testid="workspace" data-viewport-mode={narrow ? "narrow" : "wide"}
             xstyle={portrait && workspaceStyles.portraitRoot}>
-            {!narrow && !portrait && !wideSidebar && <LayoutPanel width={48} padding={0} isScrollable={false}
-                role="navigation" label="빠른 탐색" data-testid="sidebar-rail" xstyle={[workspaceStyles.navigation, workspaceStyles.rail]}>
-                <Stack align="center" gap={0} height="100%">
-                    <Stack align="center" justify="center" minHeight={40}>{sidebarControl}</Stack>
-                    {usageControl}{settingsControl}<HostSwitcher compact />
-                </Stack>
-            </LayoutPanel>}
+            {!narrow && !portrait && !wideSidebar && <NavigationRail toggle={sidebarControl}
+                projects={shown} folders={folders.data ?? []} selectedProjectId={selectedProjectId} warmProject={warmProject}
+                onOpenProject={(project) => openProjectAt(baseKey, projectTarget(project), "here", true)}
+                recent={<RecentRail warmProject={warmProject} hides={recentHides} open={openRecent} />}
+                usage={showSidebarUsage ? <RailUsage expanded={usageOpen} onOpen={showUsage} fallback={usageControl} /> : usageControl}
+                controls={<>{settingsControl}<HostSwitcher compact /></>} />}
             {!portrait && <MobileDrawer enabled={narrow} side="left" open={mobile.panel === "left"} drag={mobile.drag}
                 label="탐색 메뉴" headerActions={<>{create()}{usageControl}{settingsControl}</>} onClose={() => mobile.setPanel(null)}>
                 <LayoutPanel width={narrow ? "100%" : undefined} resizable={narrow ? undefined : navigation}

@@ -3,7 +3,9 @@ import { StatusBadge } from "../design/StatusBadge";
 import { Card } from "@astryxdesign/core/Card";
 import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
 import { Text as GroveText } from "@astryxdesign/core/Text";
+import * as stylex from "@stylexjs/stylex";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ApiError, api, isTransportError } from "../api/client";
 import type { RecentItem, RecentPage } from "../api/generated";
 import { isActivityAnimated, loadPrefs, savePrefs, usePrefs } from "../state/device";
@@ -25,7 +27,10 @@ import { ProjectIcon } from "./ProjectIcon";
 import { Icon } from "./icons";
 import { Button } from "../design/Button";
 import { dockStyles } from "./sidebar/dock.stylex";
-import { workspaceStyles } from "./workspace.stylex";
+import { RECENT_VISIBLE_ROWS, workspaceStyles } from "./workspace.stylex";
+import { railStyles } from "./sidebar/rail.stylex";
+import { splitStyles } from "./split-layout.stylex";
+import { ErrorNotice } from "../design/TimedNotice";
 
 /// 항목 id로 정해지는 실행 줄의 주기(1.5–2.1초)와 시작 위치. 다시 그려도 같은 행은 같은 값을 받는다.
 function runningPhase(id: string): [string, string] {
@@ -53,34 +58,18 @@ const NO_SPLITS: readonly RecentSplitGroup[] = [];
 // 앱 복귀·서랍 열기·첫 화면 선조회가 거의 동시에 일어나면 같은 요청을 쓴다.
 const RECENT_REFRESH_COALESCE_MS = 750;
 
-export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS, presentation = "sidebar", shown = true }: {
-    hides: RecentHides; open: Opener; warmProject?: (id: string) => void; splitGroups?: readonly RecentSplitGroup[]; presentation?: "sidebar" | "dock" | "home"; shown?: boolean;
-}) {
-    const compact = presentation !== "home";
-    const dock = presentation === "dock";
-    const [limits, setLimits] = useState<Partial<Record<RecentWindow, number>>>({});
-    const [accessError, setAccessError] = useState<string | null>(null);
-    const accessAttempt = useRef(0);
-    const serverBlocked = useServerBlockReason();
-    const prefs = usePrefs("recentWindows", "recentWindow", "activityDisplay");
-    const range = effectiveRecentWindow(prefs.recentWindow, prefs.recentWindows);
-    const limit = limits[range] ?? RECENT_PAGE_SIZE;
-    const key = recentRangeKey(range, limit);
-    const extension = useRef<{ key: string; page: RecentPage } | null>(null);
-    const recent = useQuery<RecentPage>(key, () => {
-        const previous = extension.current?.key === key ? extension.current.page : undefined;
-        extension.current = null;
-        return readRecentRange(range, limit, previous);
-    },
-        { keepPreviousData: true, scope: "recent:range" });
-    // 이전 데몬이 반환한 기록에서도 대화만 표시한다.
-    const items = recent.data?.items.filter((it) => it.kind === "session" && !hides.isHidden(it));
+/// 최근 대화의 상태 표시. 목록의 행과 접은 사이드바의 고리가 같은 규칙을 쓴다.
+export function recentState(it: RecentItem): "running" | "question" | "completed" | undefined {
+    return it.status === "running" ? "running" : it.status === "awaiting_input" ? "question" : it.completion_unread ? "completed" : undefined;
+}
+
+// 이전 데몬이 반환한 기록에서도 대화만 표시한다.
+const sessionItems = (page: RecentPage | undefined, hides: RecentHides) =>
+    page?.items.filter((it) => it.kind === "session" && !hides.isHidden(it));
+
+/// 보이는 최근 목록이 함께 하는 일: 열 가능성이 높은 대화의 본문을 미리 받고, 표시 시작·앱 복귀·60초마다 목록을 다시 읽는다.
+function useRecentWatch(key: string, items: readonly RecentItem[] | undefined, visible: boolean) {
     // 목록을 보는 동안 열 가능성이 높은 대화(실행 중·새 완료 우선, 상위 몇 개)의 본문을 미리 받아 둔다. 한 번 받고 구독은 바로 놓는다.
-    const paneVisible = usePaneVisible();
-    const pageVisible = usePageVisible();
-    const visible = shown && paneVisible && pageVisible;
-    // 실행 줄은 목록이 보이고 진행 표시 애니메이션을 고른 경우에만 움직인다. 그 밖에는 같은 줄을 정지 상태로 둔다.
-    const runningMotion = visible && isActivityAnimated(prefs.activityDisplay);
     const likely = visible ? likelySessions(items ?? []).join(" ") : "";
     useEffect(() => {
         for (const id of likely ? likely.split(" ") : []) prefetchConversation(id, ["messages", "turns", "session"])();
@@ -95,17 +84,13 @@ export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS,
         const timer = setInterval(refresh, 60_000);
         return () => { window.removeEventListener("pageshow", restore); clearInterval(timer); };
     }, [key, visible]);
+}
 
-    const windows = prefs.recentWindows;
-    const ready = recent.data !== undefined;
-    useEffect(() => {
-        if (!visible || !ready || serverBlocked) return;
-        for (const option of windows) {
-            if (option !== range) subscribeQuery(recentRangeKey(option, RECENT_PAGE_SIZE),
-                () => readRecentRange(option, RECENT_PAGE_SIZE), () => undefined)();
-        }
-    }, [visible, ready, range, windows, serverBlocked]);
-
+/// 최근 대화를 열고 접근 기록을 남긴다. 열기는 바로 끝나며, 기록 실패만 accessError로 돌려준다.
+function useRecentOpen(hides: RecentHides, open: Opener) {
+    const [accessError, setAccessError] = useState<string | null>(null);
+    const accessAttempt = useRef(0);
+    const serverBlocked = useServerBlockReason();
     const openItem = (it: RecentItem) => {
         const attempt = ++accessAttempt.current;
         setAccessError(null);
@@ -125,6 +110,45 @@ export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS,
                 else if (attempt === accessAttempt.current) setAccessError(e instanceof ApiError ? e.message : "최근 접근 기록을 갱신하지 못했습니다.");
             });
     };
+    return { openItem, accessError, clearAccessError: () => setAccessError(null) };
+}
+
+export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS, presentation = "sidebar", shown = true }: {
+    hides: RecentHides; open: Opener; warmProject?: (id: string) => void; splitGroups?: readonly RecentSplitGroup[]; presentation?: "sidebar" | "dock" | "home"; shown?: boolean;
+}) {
+    const compact = presentation !== "home";
+    const dock = presentation === "dock";
+    const [limits, setLimits] = useState<Partial<Record<RecentWindow, number>>>({});
+    const { openItem, accessError, clearAccessError } = useRecentOpen(hides, open);
+    const serverBlocked = useServerBlockReason();
+    const prefs = usePrefs("recentWindows", "recentWindow", "activityDisplay");
+    const range = effectiveRecentWindow(prefs.recentWindow, prefs.recentWindows);
+    const limit = limits[range] ?? RECENT_PAGE_SIZE;
+    const key = recentRangeKey(range, limit);
+    const extension = useRef<{ key: string; page: RecentPage } | null>(null);
+    const recent = useQuery<RecentPage>(key, () => {
+        const previous = extension.current?.key === key ? extension.current.page : undefined;
+        extension.current = null;
+        return readRecentRange(range, limit, previous);
+    },
+        { keepPreviousData: true, scope: "recent:range" });
+    const items = sessionItems(recent.data, hides);
+    const paneVisible = usePaneVisible();
+    const pageVisible = usePageVisible();
+    const visible = shown && paneVisible && pageVisible;
+    // 실행 줄은 목록이 보이고 진행 표시 애니메이션을 고른 경우에만 움직인다. 그 밖에는 같은 줄을 정지 상태로 둔다.
+    const runningMotion = visible && isActivityAnimated(prefs.activityDisplay);
+    useRecentWatch(key, items, visible);
+
+    const windows = prefs.recentWindows;
+    const ready = recent.data !== undefined;
+    useEffect(() => {
+        if (!visible || !ready || serverBlocked) return;
+        for (const option of windows) {
+            if (option !== range) subscribeQuery(recentRangeKey(option, RECENT_PAGE_SIZE),
+                () => readRecentRange(option, RECENT_PAGE_SIZE), () => undefined)();
+        }
+    }, [visible, ready, range, windows, serverBlocked]);
 
     return (
         <Stack as="section" gap={compact ? 0 : 2} paddingBlock={compact ? 0 : 2}
@@ -155,7 +179,7 @@ export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS,
             </Stack>)}
             {accessError && <Stack direction="horizontal" align="center" gap={1}>
                 <GroveText as="p" type="supporting" color="error" role="alert">{accessError}</GroveText>
-                <Button appearance="link" onClick={() => setAccessError(null)}>닫기</Button>
+                <Button appearance="link" onClick={clearAccessError}>닫기</Button>
             </Stack>}
             {Boolean(recent.error) && <GroveText as="p" display="block" type="inherit" color="error" role="alert">
                 {recent.error instanceof ApiError ? recent.error.message : "최근 목록을 불러오지 못했습니다."}
@@ -191,13 +215,12 @@ export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS,
     function row(it: RecentItem, linkedTo?: string) {
         const running = it.status === "running";
         const completed = it.completion_unread;
-        const question = it.status === "awaiting_input";
         return (
                     <GroveListItem key={it.id} xstyle={[compact && workspaceStyles.recentRow, dock && dockStyles.recentRow, workspaceStyles.recentState,
                         running && workspaceStyles.recentRunning, running && runningMotion && workspaceStyles.recentRunningMotion,
                         running && runningMotion && workspaceStyles.recentRunningPhase(...runningPhase(it.id))]}
                         data-testid={presentation === "home" ? "home-recent-item" : "recent-item"}
-                        data-recent-state={running ? "running" : question ? "question" : completed ? "completed" : undefined}
+                        data-recent-state={recentState(it)}
                         data-session={it.resource_id} label={
                         <Button type="button" appearance="navigation" density={presentation === "home" ? "touch" : undefined}
                             xstyle={compact && [workspaceStyles.recentRowControl, dock && dockStyles.recentRowControl, workspaceStyles.recentTitle]}
@@ -241,6 +264,68 @@ export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS,
                     } />
         );
     }
+}
+
+const RAIL_STATE = {
+    running: { ring: railStyles.ringRunning, label: "실행 중" },
+    question: { ring: railStyles.ringQuestion, label: "답변 대기" },
+    completed: { ring: railStyles.ringCompleted, label: "완료 · 확인 안 함" },
+} as const;
+
+/// 접은 사이드바에 둘 대화. 상태(실행 중·답변 대기·미확인 완료)가 있는 대화를 먼저 고르고 남는 자리를 최근 순서로 채운 뒤, 목록과 같은 순서로 돌려준다.
+/// 오래 도는 대화는 새 대화에 밀려 목록 아래로 내려가므로, 앞에서부터 자르면 진행 중인 대화가 빠진다.
+export function railSessions(items: readonly RecentItem[], limit = RECENT_VISIBLE_ROWS): RecentItem[] {
+    const picked = new Set([...new Set([...items.filter(recentState), ...items])].slice(0, limit));
+    return items.filter((it) => picked.has(it));
+}
+
+/// 접은 사이드바의 최근 대화. 고른 대화마다 고리 하나를 두고, 실행 중인 대화의 고리만 돈다.
+/// 정지 표시·숨김·모션 줄이기·보이지 않는 화면에서는 같은 고리를 끝까지 채운 채 세운다.
+export function RecentRail({ hides, open, warmProject }: { hides: RecentHides; open: Opener; warmProject?: (id: string) => void }) {
+    const prefs = usePrefs("recentWindows", "recentWindow", "activityDisplay");
+    const range = effectiveRecentWindow(prefs.recentWindow, prefs.recentWindows);
+    const key = recentRangeKey(range, RECENT_PAGE_SIZE);
+    const recent = useQuery<RecentPage>(key, () => readRecentRange(range, RECENT_PAGE_SIZE), { keepPreviousData: true, scope: "recent:range" });
+    const sessions = sessionItems(recent.data, hides);
+    const items = sessions && railSessions(sessions);
+    const paneVisible = usePaneVisible();
+    const pageVisible = usePageVisible();
+    const visible = paneVisible && pageVisible;
+    const spinning = visible && isActivityAnimated(prefs.activityDisplay);
+    useRecentWatch(key, items, visible);
+    const { openItem, accessError, clearAccessError } = useRecentOpen(hides, open);
+    const noticeHost = accessError ? document.getElementById("app-notices") : null;
+    return <>
+        {/* 48px 폭에는 문장을 둘 자리가 없어 접근 기록 실패는 떠 있는 알림으로 알린다. */}
+        {noticeHost && createPortal(<ErrorNotice key={accessError} title={accessError!} isDismissable
+            dismissLabel="최근 접근 기록 오류 알림 닫기" onDismiss={clearAccessError} />, noticeHost)}
+        {Boolean(items?.length) && <>
+            <Stack gap={0} align="center" role="group" aria-label="최근 대화" xstyle={railStyles.recent} data-testid="rail-recent">
+                {items!.map((it) => {
+                    const state = recentState(it);
+                    const label = state ? RAIL_STATE[state].label : STATUS[it.status];
+                    const spin = state === "running" && spinning;
+                    return <Button key={it.id} type="button" appearance="icon" xstyle={railStyles.control}
+                        data-testid="rail-recent-item" data-recent-state={state} data-session={it.resource_id}
+                        aria-label={`${it.project_name} · ${it.title}`} aria-description={label}
+                        title={`${it.project_name} · ${it.title}${label ? ` · ${label}` : ""}`}
+                        onPointerDown={() => warmProject?.(it.project_id)} onFocus={() => warmProject?.(it.project_id)}
+                        onClick={() => openItem(it)}>
+                        <Stack as="span" gap={0} align="center" justify="center" xstyle={railStyles.donut}>
+                            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"
+                                {...stylex.props(railStyles.ring, state ? RAIL_STATE[state].ring : railStyles.ringIdle, spin && splitStyles.tabRingSpin)}>
+                                <circle {...stylex.props(splitStyles.tabRing, state && railStyles.ringStrong, spin && splitStyles.tabRingTrack)} cx="12" cy="12" r="10" />
+                                {spin && <circle {...stylex.props(splitStyles.tabRing, railStyles.ringStrong, splitStyles.tabRingSweep)} cx="12" cy="12" r="10" pathLength="100" />}
+                            </svg>
+                            <ProjectIcon size={12} project={{ id: it.project_id, name: it.project_name, icon: it.project_icon ?? null,
+                                icon_color: it.icon_color, icon_photo_sha256: it.icon_photo_sha256 }} />
+                        </Stack>
+                    </Button>;
+                })}
+            </Stack>
+            <Stack as="span" gap={0} aria-hidden="true" xstyle={railStyles.separator} />
+        </>}
+    </>;
 }
 
 /// 사전 조회 대상: 실행 중·새 완료가 있는 대화를 먼저, 나머지는 최근 순서대로 최대 3개.

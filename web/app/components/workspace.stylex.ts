@@ -1,7 +1,8 @@
 import * as stylex from "@stylexjs/stylex";
 
 const RECENT_ROW_HEIGHT = 24;
-const RECENT_VISIBLE_ROWS = 6;
+// 스크롤 없이 보이는 최근 줄 수. 접은 사이드바의 고리도 이 수만큼 둔다.
+export const RECENT_VISIBLE_ROWS = 6;
 // 실행 줄의 조각은 transform만 바꿔 합성 단계에서 움직인다. 줄 안에서 자라고 오른쪽으로 빠지므로 잘라낼 영역이 필요 없다.
 const runningSweep = stylex.keyframes({
     "0%": { transform: "translateX(0) scaleX(0)" },
