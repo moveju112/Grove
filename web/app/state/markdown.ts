@@ -129,6 +129,15 @@ function fenceClose(line: string, fence: string): boolean {
     return !!m && m[1]![0] === fence[0] && m[1]!.length >= fence.length;
 }
 
+/// i번째 줄이 표의 머리글인가: `|`가 있고 다음 줄이 구분선이다. `|` 없는 구분선(`---`)은 머리글이 한 칸일 때만 표다:
+/// 칸이 여럿인 줄 아래의 `---`는 `|`가 든 글과 구분선이다.
+function tableStart(lines: string[], i: number): boolean {
+    const line = lines[i]!;
+    const rule = lines[i + 1];
+    return line.includes("|") && rule !== undefined && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(rule) &&
+        (rule.includes("|") || splitCells(line).length === 1);
+}
+
 export function parseMarkdown(src: string): Block[] {
     const lines = src.replace(/\r\n?/g, "\n").split("\n");
     const out: Block[] = [];
@@ -159,7 +168,7 @@ export function parseMarkdown(src: string): Block[] {
             i += 1;
             continue;
         }
-        if (line.includes("|") && i + 1 < lines.length && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(lines[i + 1]!)) {
+        if (tableStart(lines, i)) {
             const head = cells(line);
             const rows: Inline[][][] = [];
             i += 2;
@@ -205,7 +214,8 @@ export function parseMarkdown(src: string): Block[] {
             !/^#{1,6}\s/.test(lines[i]!) &&
             !/^\s*>/.test(lines[i]!) &&
             !ul.test(lines[i]!) &&
-            !ol.test(lines[i]!)
+            !ol.test(lines[i]!) &&
+            !tableStart(lines, i)
         )
             para.push(lines[i++]!);
         const c: Inline[] = [];

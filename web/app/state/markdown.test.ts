@@ -31,6 +31,21 @@ describe("markdown", () => {
         expect(b[1]).toEqual({ t: "code", lang: "", text: "끝나지 않은 코드" });
     });
 
+    it("starts a table right after a paragraph line without a blank line", () => {
+        const b = parseMarkdown("**최종 상태**\n| 항목 | 결과 |\n|---|---|\n| a | b |\n\n앞 문단\n\n| c |\n|---|\n| d |");
+        expect(b.map((x) => x.t)).toEqual(["p", "table", "p", "table"]);
+        expect(b[0]).toEqual({ t: "p", c: [{ t: "b", c: [{ t: "text", v: "최종 상태" }] }] });
+        expect(b[1]).toMatchObject({ head: [[{ t: "text", v: "항목" }], [{ t: "text", v: "결과" }]], rows: [[[{ t: "text", v: "a" }], [{ t: "text", v: "b" }]]] });
+        expect(html("**최종 상태**\n| 항목 | 결과 |\n|---|---|\n| a | b |")).toContain("<table");
+        // 머리글 칸 수가 구분선과 달라도(코드 안의 `|`) 표로 남는다.
+        expect(parseMarkdown("| `a|b` | 값 |\n|---|---|\n| 1 | 2 |").map((x) => x.t)).toEqual(["table"]);
+    });
+
+    it("leaves a line with pipes above a plain rule as text when the column counts differ", () => {
+        expect(parseMarkdown("설명\nA | B 중 하나\n---\n끝").map((x) => x.t)).toEqual(["p"]);
+        expect(parseMarkdown("A | B 중 하나\n---\n끝").map((x) => x.t)).toEqual(["p"]);
+    });
+
     it("keeps escaped pipes inside table cells and fits every row to the header columns", () => {
         const source = [
             "| 항목 | 사실 | 판단 |",
