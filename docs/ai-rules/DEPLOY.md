@@ -35,6 +35,9 @@
   - 인계는 배포 완료가 아니다. `python3 scripts/deploy_local.py --status`의 `deployment_jobs`와 해당 디렉터리의 `state.json`·`deployment.log`로 실제 서버 전환·공개 웹 자산 확인 결과를 보고한다.
   - Grove 턴에서 배포는 포그라운드나 Grove 셸(`background`+`follow_up`)로만 실행한다. Claude Code CLI 내장 백그라운드는 Grove가 `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`로 끈다. 턴이 끝나면 추적·보고되지 않기 때문이다.
   - ✅ `deployment_caller`·`handoff_state`·`queue_deployment`·`resume_deployment`, `scripts/test_deploy_cli.py`.
+- **MUST** 적용 성공 뒤에는 현재·이전 release와 그 압축본, 최근 적용 전 snapshot 3개만 남긴다. 실패한 DB(`failed-*`)는 자동으로 지우지 않는다.
+  - why: 적용마다 DB 전체 사본과 패키지가 남아 정리하지 않으면 디스크를 계속 채운다.
+  - ✅ `prune_history`와 `prune_keeps_current_previous_and_recent_snapshots` 시험. `evidence: src/update.rs`.
 - **MUST** 실패 복구에서 새 DB 쓰기를 과거 snapshot으로 덮어쓰지 않는다.
   - why: 이전 release 복구가 데이터 유실을 일으켜서는 안 된다.
   - ✅ `Recovery` 판정과 `recovery_never_overwrites_new_writes` 시험. `evidence: src/update.rs:884`, `evidence: src/update.rs:1170`.

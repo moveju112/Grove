@@ -6,14 +6,14 @@
 //!   releases/<id>/        풀어 둔 패키지(grove, web/, licenses/, manifest.json)
 //!   current, previous     실행할 release id를 담은 포인터 파일(symlink 대신: Windows 호환, 원자적 교체)
 //!   candidates/           다운로드·검증 중인 후보(완료 전에는 releases로 옮기지 않음)
-//!   backups/              적용 전 DB snapshot·실패한 DB 보관
+//!   backups/              적용 전 DB snapshot(최근 3개)·실패한 DB 보관
 //!   update-state.json     수동·자동 공통 상태 머신
 //!   update.lock           동시 업데이트 방지
 //!   logs/server.log       process 방식 서버 출력
 //!
 //! 적용 순서(apply): lock → 서명 확인 → 이미 적용 확인 → 다운로드·hash → 압축 해제·파일 hash·`version --json` 대조 →
 //! 호환성(schema 다운그레이드 거부) → 실행 중 작업 확인(있으면 보류) → snapshot → snapshot 복사본에서 migration 시험 →
-//! 정지 → 포인터 전환 → 시작 → readiness(health·버전·인증 조회·웹) → 실패 시 복구 → 결과 기록.
+//! 정지 → 포인터 전환 → 시작 → readiness(health·버전·인증 조회·웹) → 실패 시 복구 → 결과 기록 → 성공 시 오래된 파일 정리.
 
 use base64::Engine;
 use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
@@ -971,8 +971,10 @@ fn apply_inner(root: &Path, manifest_src: &str, o: &ApplyOpts, automatic: Option
     let trial = backups.join(format!("trial-{}.db", &id[..8]));
     std::fs::copy(&snap, &trial).map_err(|e| e.to_string())?;
     let mc = std::process::Command::new(inst.release_dir(&new_id).join(exe_name())).arg("migrate-check").arg(&trial).output().map_err(|e| e.to_string())?;
-    let _ = std::fs::remove_file(&trial);
+    remove_db(&trial);
     if !mc.status.success() {
+        // 데이터를 바꾸기 전이라 쓸 곳이 없다. 자동 재시도마다 쌓이지 않게 지운다.
+        remove_db(&snap);
         inst.set_state("failed", Some(&r.version), json!({ "error": "migration_check" }));
         let rc = receipt("failed", format!("새 버전의 migration 사전 시험 실패(서비스는 그대로): {}", String::from_utf8_lossy(&mc.stderr).trim()), json!({}));
         write_receipt(&inst, &rc);
@@ -985,7 +987,7 @@ fn apply_inner(root: &Path, manifest_src: &str, o: &ApplyOpts, automatic: Option
     if let Some(attempt) = automatic {
         if !attempt.accept_cutover(&inst, snap_seq)? {
             inst.set_state("deferred", Some(&r.version), json!({ "reason": "state_changed" }));
-            let _ = std::fs::remove_file(&snap);
+            remove_db(&snap);
             return Ok(receipt("deferred", "작업 또는 설정이 바뀌어 적용을 미뤘습니다".into(), json!({})));
         }
         if cfg.service.starts_with("systemd-user:") { stop_service(&inst)?; }
@@ -1004,6 +1006,7 @@ fn apply_inner(root: &Path, manifest_src: &str, o: &ApplyOpts, automatic: Option
             }
             let rc = receipt("applied", format!("{from} → {} 적용 완료", r.version), json!({ "release": new_id, "previous": cur, "snapshot": snap, "readiness": ready, "downtime_ms": t_cut.elapsed().as_millis() as u64 }));
             write_receipt(&inst, &rc);
+            prune_history(&inst, &snap);
             Ok(rc)
         }
         Err(why) => {
@@ -1022,6 +1025,48 @@ fn apply_inner(root: &Path, manifest_src: &str, o: &ApplyOpts, automatic: Option
             }
             Ok(rc)
         }
+    }
+}
+
+/// 적용 성공 뒤 남기는 DB snapshot 수(방금 만든 것 포함).
+const KEEP_SNAPSHOTS: usize = 3;
+
+/// 닫힌 DB 사본과 SQLite 보조 파일을 지운다.
+fn remove_db(db: &Path) {
+    for ext in ["", "-wal", "-shm"] {
+        let _ = std::fs::remove_file(format!("{}{ext}", db.display()));
+    }
+}
+
+/// 적용 성공 뒤 update.lock 아래에서 현재·이전 release와 그 압축본, 최근 snapshot만 남긴다.
+/// 이름 형식을 아는 파일만 지우고 실패한 DB(failed-*)는 보존한다. 정리 실패는 적용 결과를 바꾸지 않으며 다음 적용 때 다시 시도한다.
+fn prune_history(inst: &Install, snap: &Path) {
+    let (Some(current), Some(previous)) = (inst.pointer("current"), inst.pointer("previous")) else { return };
+    let keep = [current, previous];
+    let is_hash = |s: &str| s.len() == 12 && s.bytes().all(|b| b.is_ascii_hexdigit());
+    let list = |dir: &str| -> Vec<(String, std::fs::DirEntry)> {
+        std::fs::read_dir(inst.root.join(dir)).into_iter().flatten().flatten()
+            .filter_map(|e| Some((e.file_name().into_string().ok()?, e))).collect()
+    };
+    let remove = |entry: &std::fs::DirEntry| {
+        let path = entry.path();
+        let result = if entry.file_type().is_ok_and(|t| t.is_dir()) { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
+        if let Err(e) = result { eprintln!("이전 업데이트 파일 정리 실패: {}: {e}", path.display()); }
+    };
+    for (name, entry) in list("releases") {
+        if name.rsplit_once('-').is_some_and(|(_, hash)| is_hash(hash)) && !keep.contains(&name) { remove(&entry); }
+    }
+    for (name, entry) in list("candidates") {
+        if name.split_once('.').is_some_and(|(hash, _)| is_hash(hash) && !keep.iter().any(|id| id.ends_with(hash))) { remove(&entry); }
+    }
+    let backups = list("backups");
+    let mut snapshots: Vec<_> = backups.iter().filter(|(name, _)| name.starts_with("pre-") && name.ends_with(".db"))
+        .map(|(name, entry)| (entry.path() == snap, entry.metadata().and_then(|m| m.modified()).ok(), name.as_str())).collect();
+    snapshots.sort_unstable_by(|a, b| b.cmp(a));
+    snapshots.truncate(KEEP_SNAPSHOTS);
+    for (name, entry) in &backups {
+        let db = name.strip_suffix("-wal").or_else(|| name.strip_suffix("-shm")).unwrap_or(name);
+        if (db.starts_with("pre-") || db.starts_with("trial-")) && db.ends_with(".db") && !snapshots.iter().any(|s| s.2 == db) { remove(entry); }
     }
 }
 
@@ -1326,6 +1371,50 @@ mod tests {
         assert_eq!(recovery(13, 14, 100, 101), Recovery::NeedsAttention);
         // snapshot 이벤트 값을 읽지 못함(-1): 판단 불가 → 덮어쓰지 않음
         assert_eq!(recovery(13, 14, -1, -1), Recovery::NeedsAttention);
+    }
+
+    #[test]
+    fn prune_keeps_current_previous_and_recent_snapshots() {
+        let dir = tempfile::tempdir().unwrap();
+        let inst = Install { root: dir.path().to_path_buf() };
+        let names = |sub: &str| {
+            let mut v: Vec<_> = std::fs::read_dir(dir.path().join(sub)).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+            v.sort();
+            v
+        };
+        let ids: Vec<String> = (1..=4).map(|i| format!("0.1.{i}-{i:012x}")).collect();
+        for sub in ["candidates", "backups"] { std::fs::create_dir_all(dir.path().join(sub)).unwrap(); }
+        for (i, id) in ids.iter().enumerate() {
+            std::fs::create_dir_all(inst.release_dir(id).join("web")).unwrap();
+            std::fs::write(dir.path().join("candidates").join(format!("{}.tar.gz", &id[6..])), b"x").unwrap();
+            let db = dir.path().join("backups").join(format!("pre-0.1.{i}-0000000{i}.db"));
+            for ext in ["-wal", "-shm"] { std::fs::write(format!("{}{ext}", db.display()), b"").unwrap(); }
+            let f = std::fs::File::create(&db).unwrap();
+            f.set_modified(std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1000 - i as u64)).unwrap();
+        }
+        std::fs::create_dir_all(dir.path().join("releases/notes")).unwrap();
+        std::fs::create_dir_all(dir.path().join("backups/failed-1")).unwrap();
+        for name in ["trial-00000001.db-wal", "manual.db"] { std::fs::write(dir.path().join("backups").join(name), b"").unwrap(); }
+        // 방금 만든 snapshot은 시계가 뒤로 가 가장 오래돼 보여도 남긴다.
+        let snap = dir.path().join("backups/pre-0.1.3-00000003.db");
+
+        // 이전 버전을 알 수 없으면 아무것도 지우지 않는다.
+        inst.set_pointer("current", &ids[3]).unwrap();
+        prune_history(&inst, &snap);
+        assert_eq!((names("releases").len(), names("candidates").len(), names("backups").len()), (5, 4, 15));
+
+        // 이전 버전은 이름 순서가 아니라 포인터를 따른다.
+        inst.set_pointer("previous", &ids[0]).unwrap();
+        for _ in 0..2 {
+            prune_history(&inst, &snap);
+            assert_eq!(names("releases"), [ids[0].as_str(), &ids[3], "notes"]);
+            assert_eq!(names("candidates"), ["000000000001.tar.gz", "000000000004.tar.gz"]);
+            let backups = names("backups");
+            let dbs: Vec<_> = backups.iter().filter(|n| n.starts_with("pre-") && n.ends_with(".db")).collect();
+            assert_eq!(dbs, ["pre-0.1.0-00000000.db", "pre-0.1.1-00000001.db", "pre-0.1.3-00000003.db"]);
+            assert_eq!(backups.len(), 11, "{backups:?}");
+            assert!(backups.contains(&"failed-1".into()) && backups.contains(&"manual.db".into()));
+        }
     }
 
     #[test]

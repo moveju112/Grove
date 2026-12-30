@@ -329,6 +329,13 @@ try:
     term2 = api("POST", f"/projects/{pid}/terminals", {"name": "t2"})
     code, rc, err = upd("update", "apply", "--manifest", md, "--force")
     ok(code == 0 and rc["status"] == "applied", f"D 강제 적용: {rc and rc.get('status')}")
+    kept = {Path(INST, name).read_text().strip() for name in ("current", "previous")}
+    ok(set(os.listdir(os.path.join(INST, "releases"))) == kept and len(kept) == 2, "성공 뒤 현재·이전 release만 남김")
+    archives = {name.split(".")[0] for name in os.listdir(os.path.join(INST, "candidates"))}
+    ok(archives == {name.rsplit("-", 1)[1] for name in kept}, "성공 뒤 현재·이전 압축본만 남김")
+    backups = os.listdir(os.path.join(INST, "backups"))
+    ok(sum(n.startswith("pre-") and n.endswith(".db") for n in backups) == 3 and failed[0] in backups
+       and not any(n.startswith("trial-") for n in backups), "최근 snapshot 3개와 실패한 DB 보존·시험 사본 정리")
     ok("강제 적용" in err and "running_terminals" in err, f"중단 대상 출력: {err.strip()[:120]}")
     t2 = [t for t in api("GET", f"/projects/{pid}/terminals")["terminals"] if t["id"] == term2["id"]]
     # 정상 종료 경로이므로 서버가 터미널을 끝내고 exited로 기록한다(비정상 종료일 때만 lost).
