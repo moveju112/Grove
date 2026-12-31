@@ -33,6 +33,7 @@ for (const width of [390, 1280]) {
                 const meter = view.getByRole("button", { name: "context 사용량", exact: true });
                 const fill = meter.locator("circle[pathLength]");
                 await expect(fill).toHaveAttribute("stroke-dasharray", "25 75");
+                expect(await meter.locator("svg").boundingBox(), "링이 보내기 버튼 옆에서 눈에 띄는 크기를 유지한다").toMatchObject({ width: 22, height: 22 });
                 const details = await openContext(view);
                 await expect(details.getByText("컨텍스트", { exact: true })).toBeVisible();
                 await expect(details.getByText("25%", { exact: true })).toBeVisible();

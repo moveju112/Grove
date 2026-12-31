@@ -1,8 +1,8 @@
 import * as stylex from "@stylexjs/stylex";
 
 export const contextMeterStyles = stylex.create({
-    ring: { display: "block", width: "var(--spacing-4)", height: "var(--spacing-4)" },
-    track: { opacity: 0.3 },
+    ring: { display: "block", width: 22, height: 22, flexShrink: 0 },
+    track: { opacity: 0.5 },
     card: {
         width: "min(356px, 100vw - 80px)", maxWidth: "calc(100vw - 16px)",
         paddingInline: 0, paddingBlock: 0, borderRadius: 19,
