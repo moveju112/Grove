@@ -12,6 +12,7 @@ struct SnapshotStage(PathBuf);
 impl SnapshotStage {
     fn create(parent: &Path) -> Result<Self, String> {
         let dir = parent.join(format!(".grove-snapshot-{}", uuid::Uuid::new_v4()));
+        #[cfg_attr(not(unix), allow(unused_mut))]
         let mut builder = std::fs::DirBuilder::new();
         #[cfg(unix)]
         {

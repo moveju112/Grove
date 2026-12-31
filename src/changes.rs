@@ -239,6 +239,7 @@ fn put_blob(data_dir: &FsPath, sha: &str, bytes: &[u8]) -> std::io::Result<()> {
     }
     let p = blob_path(data_dir, sha);
     // 원문에는 .env 같은 비밀 파일의 이전 내용이 들어갈 수 있다. 폴더와 파일 모두 서버 계정만 읽는다.
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut builder = std::fs::DirBuilder::new();
     #[cfg(unix)]
     {

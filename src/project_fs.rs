@@ -87,6 +87,7 @@ impl ProjectFs {
     }
 
     pub fn create_dir(&self, path: &Path, private: bool) -> io::Result<()> {
+        #[cfg_attr(not(unix), allow(unused_mut))]
         let mut builder = cap_std::fs::DirBuilder::new();
         #[cfg(unix)]
         if private {

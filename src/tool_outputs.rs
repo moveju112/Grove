@@ -132,6 +132,7 @@ pub(crate) fn model_input(content: &Value) -> Option<Value> {
 /// capability 디렉터리 + 새 임시 파일/rename으로 symlink와 기존 파일을 따라 쓰지 않는다.
 fn copy(data: &Path, id: &str, text: &str) -> io::Result<()> {
     let root = Dir::open_ambient_dir(data, cap_std::ambient_authority())?;
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut builder = cap_std::fs::DirBuilder::new();
     #[cfg(unix)]
     {
