@@ -18,15 +18,18 @@ let registration: ServiceWorkerRegistration | null = null;
 let started = false;
 let updateRequested = false;
 let reloaded = false;
+let applyTimer: ReturnType<typeof setTimeout> | undefined;
+// 이전 worker가 처리 중인 요청이 끝나야 새 worker가 활성화된다. 그동안 버튼이 멈춘 채 남지 않게 기다리는 시간을 둔다.
+const APPLY_TIMEOUT_MS = 10_000;
 const UPDATE_CHECK_FAILURE = "새 화면 업데이트를 확인하지 못했어요.";
 type WebUpdateResult = "published" | "available" | "up_to_date" | "unavailable" | "failed";
 let manualCheck: Promise<WebUpdateResult> | null = null;
 // 수동 확인이 설치를 지켜본 worker. 수동 확인이 먼저 끝나도 같은 설치 알림으로는 자동 전환하지 않는다.
 let manualWorker: ServiceWorker | null = null;
-let snapshot: { worker: ServiceWorker | null; error: string | null } = { worker: null, error: null };
+let snapshot: { worker: ServiceWorker | null; error: string | null; applying: boolean } = { worker: null, error: null, applying: false };
 const subscribers = new Set<() => void>();
 function publish(worker: ServiceWorker | null, error: string | null = null) {
-    snapshot = { worker, error };
+    snapshot = { worker, error, applying: updateRequested };
     subscribers.forEach((notify) => notify());
 }
 function checkWaiting(worker: ServiceWorker | null, hold = false) {
@@ -142,12 +145,21 @@ export function applyUpdate() {
     if (!waiting || updateRequested || !navigator.onLine) return;
     updateRequested = true;
     // 다른 탭에서 이미 활성화한 버전으로 넘어갈 때도 이 탭의 사용자 동의를 기다린다.
-    if (waiting.state === "activated" || waiting.state === "redundant") {
+    // 활성화가 이미 시작됐으면 controllerchange가 다시 오지 않을 수 있어 바로 새 화면을 연다.
+    if (waiting.state !== "installed") {
         reloaded = true;
         location.reload();
         return;
     }
     waiting.postMessage({ type: "skip-waiting" });
+    publish(snapshot.worker);
+    // 시간이 지나면 동의를 거둔다. 뒤늦게 활성화돼도 그사이 쓴 입력을 지우지 않고 checkWaiting이 다시 판단한다.
+    clearTimeout(applyTimer);
+    applyTimer = setTimeout(() => {
+        if (reloaded) return;
+        updateRequested = false;
+        publish(snapshot.worker, snapshot.worker ? "업데이트가 늦어지고 있어요. 잠시 뒤 다시 눌러 주세요." : snapshot.error);
+    }, APPLY_TIMEOUT_MS);
 }
 
 export function ProtocolBanner() {
@@ -177,8 +189,8 @@ export function UpdateBanner() {
             {current.worker && <Banner status="info" role="status"
                 title={<SentenceText text="새 버전이 준비되었습니다. 업데이트하면 저장하지 않은 입력이 사라질 수 있습니다." />}
                 endContent={<GroveStack gap={2} direction="horizontal" align="center" wrap="wrap">
-                    <Button type="button" variant="secondary" density="compact" onClick={() => publish(null, current.error)}>나중에</Button>
-                    <Button type="button" density="compact" onClick={applyUpdate} disabled={!online} title={!online ? "연결 후 업데이트할 수 있습니다" : undefined}>업데이트</Button>
+                    <Button type="button" variant="secondary" density="compact" disabled={current.applying} onClick={() => publish(null, current.error)}>나중에</Button>
+                    <Button type="button" density="compact" onClick={applyUpdate} disabled={!online || current.applying} title={!online ? "연결 후 업데이트할 수 있습니다" : undefined}>{current.applying ? "업데이트 중…" : "업데이트"}</Button>
                 </GroveStack>} />}
         </GroveStack>
     );

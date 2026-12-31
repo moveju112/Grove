@@ -77,3 +77,48 @@ test("새 버전 발행 중에도 stream과 초안이 유지되고, 사용자가
         writeFileSync(sw, original);
     }
 });
+
+test("이전 worker의 요청이 끝나지 않아도 업데이트 버튼은 진행과 지연을 알리고 입력을 지킨다", async ({ page }, info) => {
+    const sw = join(dirname(state().projA), "web", "sw.js");
+    const original = readFileSync(sw, "utf8");
+    const send = (type: string) => page.evaluate(async (type) => {
+        (await navigator.serviceWorker.getRegistration())!.active!.postMessage({ type });
+    }, type);
+    try {
+        // 활성 worker가 이벤트를 처리하는 동안 브라우저는 새 worker를 활성화하지 않는다.
+        writeFileSync(sw, original.replace(/const VERSION = "([^"]+)"/, 'const VERSION = "$1-held"') + `
+            let release;
+            self.addEventListener("message", (event) => {
+                if (event.data?.type === "e2e-hold") event.waitUntil(new Promise((resolve) => { release = resolve; }));
+                if (event.data?.type === "e2e-release") release?.();
+            });`);
+        const { b } = await ensureProjects();
+        const s = await apiCall<{ id: string }>("POST", `/projects/${b.id}/sessions`, { title: "PWA 지연 대화" });
+        await apiCall("POST", "/recent/touch", { kind: "session", project_id: b.id, resource_id: s.id });
+        await login(page);
+        await page.waitForFunction(() => navigator.serviceWorker.controller !== null, undefined, { timeout: 15_000 });
+        await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: /PWA 지연 대화/ }).first().click();
+        const input = sessionView(page, s.id).getByLabel("메시지 입력");
+        await input.fill("지연 중 입력");
+        await send("e2e-hold");
+        writeFileSync(sw, original.replace(/const VERSION = "([^"]+)"/, 'const VERSION = "$1-late"'));
+        await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())!.update(); });
+        const banner = page.getByRole("status").filter({ hasText: "새 버전이 준비되었습니다" });
+        const update = banner.getByRole("button", { name: "업데이트", exact: true });
+        await update.click();
+        await expect(banner.getByRole("button", { name: "업데이트 중…", exact: true })).toBeDisabled();
+        await page.screenshot({ path: info.outputPath("update-applying.png") });
+        await expect(page.getByRole("alert").filter({ hasText: "업데이트가 늦어지고 있어요." })).toBeVisible({ timeout: 15_000 });
+        await expect(update).toBeEnabled();
+        await page.screenshot({ path: info.outputPath("update-delayed.png") });
+
+        // 뒤늦게 활성화돼도 작성 중인 입력은 남고, 다시 누르면 새 화면으로 바뀐다.
+        await send("e2e-release");
+        await page.waitForFunction(async () => !(await navigator.serviceWorker.getRegistration())!.waiting);
+        await expect(input).toHaveValue("지연 중 입력");
+        await update.click();
+        await expect(page.locator('meta[name="grove-shell-version"]')).toHaveAttribute("content", /-late$/);
+    } finally {
+        writeFileSync(sw, original);
+    }
+});

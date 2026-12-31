@@ -162,6 +162,23 @@ describe("입력 유무에 따른 worker 전환", () => {
         expect(reload).toHaveBeenCalledTimes(1);
     });
 
+    it("전환이 늦어지면 다시 누를 수 있고, 뒤늦은 활성화는 작성 중인 입력을 지우지 않는다", async () => {
+        pwa.registerServiceWorker();
+        await Promise.resolve();
+        pwa.applyUpdate();
+        await vi.advanceTimersByTimeAsync(10_000);
+        pwa.applyUpdate();
+        expect(registration.waiting!.postMessage).toHaveBeenCalledTimes(2);
+        await vi.advanceTimersByTimeAsync(10_000);
+        const next = registration.waiting!;
+        next.state = "activating";
+        service.controller = next;
+        service.dispatchEvent(new Event("controllerchange"));
+        expect(reload).not.toHaveBeenCalled();
+        pwa.applyUpdate();
+        expect(reload).toHaveBeenCalledTimes(1);
+    });
+
     it("첫 설치의 claim과 대기 worker 없는 업데이트 선택은 reload를 예약하지 않는다", async () => {
         registration.waiting = null;
         service.controller = null;
