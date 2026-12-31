@@ -63,7 +63,7 @@ for (const protocol of ["codex_cli", "claude_code"] as const) {
 for (const width of [390, 1400]) {
     test.describe(`${width}px native 합치기 전달`, () => {
         test.use({ viewport: { width, height: 900 }, isMobile: width < 760, hasTouch: width < 760 });
-        test("접수 확인 전에는 전달 중이고, 확인 뒤 실행 종료를 기다리지 않고 목록에서 사라진다", async ({ page }, info) => {
+        test("접수 확인 전에는 대화에 전달 중으로 보이고, 확인 뒤 실행 종료를 기다리지 않고 실제 메시지로 바뀐다", async ({ page }, info) => {
             const root = mkdtempSync(join(state().projA, "live-steer-ui-"));
             const project = await apiCall<{ id: string }>("POST", "/projects", { root_path: root });
             const profile = await apiCall<{ id: string }>("POST", "/agent-backends/codex_cli/connect");
@@ -91,14 +91,21 @@ for (const width of [390, 1400]) {
                 await expect(view.getByTestId("turn-status")).toBeVisible();
                 await view.getByLabel("메시지 입력").fill("실행 중에 바로 합칠 지시");
                 await view.getByRole("button", { name: "합치기", exact: true }).click();
-                const pending = view.getByTestId("followup");
-                await expect(pending).toContainText("전달 중");
-                await expect(pending.getByRole("button", { name: /대기 메시지 삭제/ })).toBeDisabled();
+                const pending = view.getByTestId("followup-sending");
+                await expect(pending).toContainText("실행 중에 바로 합칠 지시");
+                await expect(pending).toContainText("전달 중 · 삭제할 수 없어요");
+                await expect(view.getByTestId("followups")).toHaveCount(0);
+                // 상태 줄까지 입력창에 가리지 않아야 한다.
+                await expect.poll(async () => {
+                    const [row, composer] = await Promise.all([pending.boundingBox(), view.getByTestId("compose-surface").boundingBox()]);
+                    return !!row && !!composer && row.y >= 0 && row.y + row.height <= composer.y + 1;
+                }).toBe(true);
                 const list = await apiCall<{ items: { id: string; delivery_state: string }[] }>("GET", `/sessions/${session.id}/followups`);
                 expect(list.items[0]!.delivery_state).toBe("sending");
                 await expect(apiCall("DELETE", `/sessions/${session.id}/followups/${list.items[0]!.id}`)).rejects.toThrow("409");
                 await page.screenshot({ path: info.outputPath(`native-steer-${width}.png`), animations: "disabled" });
                 writeFileSync(ack, "");
+                await expect(pending).toHaveCount(0);
                 await expect(view.getByTestId("followups")).toHaveCount(0);
                 await expect(view.getByTestId("msg-user").filter({ hasText: "실행 중에 바로 합칠 지시" })).toHaveCount(1);
                 expect((await apiCall<{ status: string }>("GET", `/turns/${initial.turn.id}`)).status).toBe("running");
@@ -115,11 +122,12 @@ for (const width of [390, 1400]) {
     });
 }
 
-test("이미지 합치기를 전달 중 취소하면 결과 불명으로 보존하고 자동·수동 재실행을 막는다", async () => {
+test("이미지 합치기를 전달 중 취소하면 결과 불명으로 보존하고 자동·수동 재실행을 막는다", async ({ page }) => {
     const root = mkdtempSync(join(state().projA, "native-steer-cancel-"));
     const project = await apiCall<{ id: string }>("POST", "/projects", { root_path: root });
     const profile = await apiCall<{ id: string }>("POST", "/agent-backends/codex_cli/connect");
-    const session = await apiCall<{ id: string }>("POST", `/projects/${project.id}/sessions`, { title: "native steer cancel" });
+    const session = await apiCall<{ id: string }>("POST", `/projects/${project.id}/sessions`, { title: `native steer cancel ${randomUUID()}` });
+    await apiCall("POST", "/recent/touch", { kind: "session", project_id: project.id, resource_id: session.id });
     const image = await apiCall<{ id: string }>("POST", `/projects/${project.id}/attachments`, {
         name: "fixture.png", data_base64: readFileSync(new URL("../public/icon-192.png", import.meta.url)).toString("base64"),
     });
@@ -148,7 +156,15 @@ test("이미지 합치기를 전달 중 취소하면 결과 불명으로 보존�
         expect(pending.items[0]!.last_error.code).toBe("steer_delivery_unknown");
         await expect(apiCall("POST", `/sessions/${session.id}/followups/${item.followup.id}/start`)).rejects.toThrow("409");
         expect(await apiCall<unknown[]>("GET", `/sessions/${session.id}/turns`)).toHaveLength(1);
-        await apiCall("DELETE", `/sessions/${session.id}/followups/${item.followup.id}`);
+        // 결과 불명은 대화가 아니라 대기 목록으로 돌아와 이유를 보이고 지울 수 있다.
+        await login(page);
+        await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: /native steer cancel/ }).first().click();
+        const view = sessionView(page, session.id);
+        await expect(view.getByTestId("followups")).toContainText("합치기 전달 결과를 확인해 주세요");
+        await expect(view.getByTestId("followup-sending")).toHaveCount(0);
+        await view.getByRole("button", { name: "대기 메시지 삭제: 이미지 추가 지시" }).click();
+        await expect(view.getByTestId("followups")).toHaveCount(0);
+        await expect.poll(async () => (await apiCall<{ items: unknown[] }>("GET", `/sessions/${session.id}/followups`)).items).toEqual([]);
     } finally {
         writeFileSync(ack, "");
         writeFileSync(release, "");

@@ -48,7 +48,10 @@ c.close()
     await view.getByRole("button", { name: "보내기", exact: true }).click();
     await expect(view.getByTestId("msg-assistant").last()).toContainText("NEW_CONTEXT_ANSWER_FIXTURE");
     await expect(view.getByTestId("msg-compaction")).toHaveCount(1);
+    await openDetails(view.getByTestId("msg-compaction"));
     await expect(view.getByTestId("msg-compaction")).toContainText("자동 압축");
+    await page.keyboard.press("Escape");
+    await view.getByRole("button", { name: /원문 펼치기/ }).click();
     await expect(view.getByTestId("msg-context-clear")).toHaveCount(0);
     await expect(view.getByTestId("msg-assistant").first()).toContainText("OLD_ANSWER_CONTEXT_FIXTURE");
     const context = await openContext(view);
@@ -62,6 +65,7 @@ c.close()
     expect(readFileSync(file, "utf8")).toBe("user file fixture");
     await page.reload();
     await expect(sessionView(page, session.id).getByTestId("msg-compaction")).toHaveCount(1);
+    await sessionView(page, session.id).getByRole("button", { name: /원문 펼치기/ }).click();
     await expect(sessionView(page, session.id).getByTestId("msg-assistant").first()).toContainText("OLD_ANSWER_CONTEXT_FIXTURE");
     await apiCall("DELETE", `/model-profiles/${model.id}`);
 });

@@ -44,7 +44,7 @@ import { TurnTiming } from "./turn-timing/TurnTiming";
 import { EndScopeWarnings, EvidenceText, hasEvidenceText, TurnEndRecord, type EndErrorData } from "./TurnEndRecord";
 import { checkCompatibility, useServerBlockReason } from "./pwa/lifecycle";
 import { MessageCopyButton as CopyButton } from "./capabilities/MessageCopyButton";
-import { CompactionDetails, type CompactionRecord } from "./compaction/CompactionDetails";
+import { CompactionDetails, CompactionFold, type CompactionRecord } from "./compaction/CompactionDetails";
 import { PendingServerActionButton, ServerActionButton } from "./pwa/ServerActionButton";
 import { Stack } from "@astryxdesign/core/Stack";
 import { Spinner } from "@astryxdesign/core/Spinner";
@@ -273,7 +273,11 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
     const showProgress = prefs.progressVisibility !== "hidden";
     const showCliActivity = prefs.progressVisibility === "detailed";
     const transcript = assistantTranscript(previewing ? targetPage.items : messages, previewing ? undefined : liveResponse, showProgress, showCliActivity);
-    // 방금 보낸 글은 서버 응답 전에도 대화 끝에 보인다. 실행 중에 보낸 추가 메시지는 대기 목록에 보인다.
+    // 이미 에이전트에 넘긴 추가 메시지는 회수할 수 없으므로 대기 목록 대신 대화 끝에 보인다. 접수된 실제 메시지와 겹치지 않게 한다.
+    const followups = useQuery<{ items: Followup[] }>(`followups:${sessionId}`, () => api.get(`/sessions/${sessionId}/followups`));
+    const delivering = (followups.data?.items ?? []).filter((item) => item.delivery_state === "sending"
+        && !messages.some((m) => (m.content as { source?: { followup_id?: string } } | null)?.source?.followup_id === item.id));
+    // 방금 보낸 글은 서버 응답 전에도 대화 끝에 보인다. 실행 중에 보낸 추가 메시지는 전달을 시작할 때까지 대기 목록에 보인다.
     const outgoing = useOutgoing(`session:${sessionId}`);
     const sendingRows: Message[] = outgoing.filter((entry) => !entry.follow && !acceptedInMessages(entry, messages)).map((entry, index) => ({
         id: `outgoing:${entry.key}`, session_id: sessionId, seq: (messages.at(-1)?.seq ?? 0) + index + 1, role: "user",
@@ -347,6 +351,39 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
     const position = pendingPosition.current;
     const restorePosition = focusSeq == null && position && position.timelineRevision === latest.data?.timeline_revision
         ? { ...position, anchorSeq: groupedSeq(position.anchorSeq) } : null;
+    // 압축한 이전 대화는 요약으로 접는다. 경계가 아직 불러온 범위 밖이면 접지 않고 기록만 제자리에 보인다.
+    const compaction = previewing ? undefined : messages.filter((m) => {
+        const note = m.content as { type?: string; upto_seq?: number } | null;
+        return m.role === "note" && note?.type === "compaction" && typeof note.upto_seq === "number" && note.upto_seq < m.seq;
+    }).at(-1);
+    const foldedUpto = compaction ? (compaction.content as { upto_seq: number }).upto_seq : 0;
+    const folding = compaction && (!hasOlder || (messages[0]?.seq ?? 0) <= foldedUpto + 1) ? compaction : undefined;
+    const [openedFold, setOpenedFold] = useState<string | null>(null);
+    const [seenCompaction, setSeenCompaction] = useState(compaction?.id);
+    if (compaction && compaction.id !== seenCompaction) {
+        // 위쪽 원문을 읽는 중에 압축이 끝나면 읽던 내용을 접어 없애지 않는다.
+        if (seenLatest && !stick.current) setOpenedFold(compaction.id);
+        setSeenCompaction(compaction.id);
+    }
+    // 검색·원문 이동이나 읽던 위치 복원이 접힌 구간을 가리키면 펼친다.
+    const wanted = focusSeq ?? restorePosition?.anchorSeq;
+    if (compaction && wanted != null && wanted <= foldedUpto && openedFold !== compaction.id) setOpenedFold(compaction.id);
+    const folded = !!folding && openedFold !== folding.id;
+    const foldToggled = useRef(false);
+    const toggleFold = () => {
+        if (!folding) return;
+        foldToggled.current = true;
+        setOpenedFold(folded ? folding.id : null);
+    };
+    // 접을 때 위쪽 내용이 한꺼번에 빠져도 누른 줄이 화면에 남게 한다.
+    useLayoutEffect(() => {
+        if (!foldToggled.current) return;
+        foldToggled.current = false;
+        if (folded && !stick.current) msgsRef.current?.querySelector('[data-testid="compaction-fold"]')?.scrollIntoView({ block: "nearest" });
+    }, [folded]);
+    const foldRows = (rows: Message[]) => folding ? [
+        ...(folded ? [] : rows.filter((m) => m.seq <= foldedUpto)), folding, ...rows.filter((m) => m.seq > foldedUpto && m.id !== folding.id),
+    ] : rows;
     useLayoutEffect(() => {
         const position = pendingPosition.current;
         if (!visible || !position || !latest.data) return;
@@ -552,12 +589,12 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                     <GroveButton appearance="link" onClick={() => void (rangeError.seq == null ? loadOlder() : loadThrough(rangeError.seq))}>다시 불러오기</GroveButton>
                 </GroveText>}
                 {previewing && loadingOlder && <GroveText type="supporting" color="secondary" role="status">주변 대화를 불러오는 중…</GroveText>}
-                {hasOlder && !previewing && <GroveButton variant="secondary" disabled={loadingOlder} onClick={() => void loadOlder()}>이전 메시지</GroveButton>}
+                {hasOlder && !previewing && !folded && <GroveButton variant="secondary" disabled={loadingOlder} onClick={() => void loadOlder()}>이전 메시지</GroveButton>}
                 <FileRefContext.Provider
                     value={project.data ? (path, line) => open({ kind: "file", project_id: projectId, resource_id: path, filePath: path, fileLine: line, title: line ? `${path}:${line}` : path }, "right") : null}
                 >
                     <FileLinkContext.Provider value={project.data ? { projectId, rootPath: project.data.root_path } : null}>
-                    <VirtualMessages key={`${tabId}:${latest.data?.timeline_revision ?? 0}`} messages={[...transcript.rows.filter((m) =>
+                    <VirtualMessages key={`${tabId}:${latest.data?.timeline_revision ?? 0}`} messages={[...foldRows(transcript.rows).filter((m) =>
                         !(failedTurn && m.turn_id === failedTurn.id && m.role === "note" && (m.content as { type?: string }).type === "turn_ended")), ...sendingRows]}
                         targetSeq={groupedSeq(focusSeq ?? position?.anchorSeq ?? null)} presentationKey={JSON.stringify([prefs.progressVisibility, prefs.timeStyle, prefs.clock, prefs.fontSize, prefs.theme])}
                         onTargetReached={(seq) => {
@@ -596,6 +633,8 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                                 ? <AssistantTurn row={transcript.assistants.get(m.id)!}
                                     showProgress={showProgress} showCliActivity={showCliActivity} progressOpen={progressOpen(m.turn_id)} progressActive={isActiveTurn(m.turn_id)}
                                     onFork={archived ? undefined : () => void act(() => fork(transcript.assistants.get(m.id)!.latest.seq, true))} forkBusy={forking.busy} />
+                                : m.id === folding?.id
+                                ? <CompactionFold sessionId={sessionId} record={m.content as CompactionRecord} open={!folded} onToggle={toggleFold} />
                                 : isTurnEnded(m)
                                 ? <TurnEndLine m={m} turn={turns.data?.find((t) => t.id === m.turn_id)} latest={m.turn_id === lastTurn?.id} />
                                 : <MessageView m={m} />}
@@ -622,6 +661,14 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                             showProgress={showProgress} showCliActivity={showCliActivity} />
                     </ChatMessage>
                 )}
+                {delivering.map((item) => <Stack gap={0} key={item.id} data-testid="followup-sending">
+                    <MessageView m={{ id: item.id, session_id: sessionId, seq: 0, role: "user", turn_id: null, created_at: item.created_at,
+                        content: { text: item.text, attachments: item.attachments } }} />
+                    <Stack direction="horizontal" align="center" gap={1} xstyle={chatLayout.actions}>
+                        <GroveText type="supporting" color="secondary">전달 중 · 삭제할 수 없어요</GroveText>
+                        {!!item.text && <CopyButton text={item.text} />}
+                    </Stack>
+                </Stack>)}
                     </FileLinkContext.Provider>
                 </FileRefContext.Provider>
             </Stack>
@@ -949,9 +996,11 @@ const FOLLOW_KIND: Record<FollowKind, string> = { queue: "대기열", steer: "�
 /// 실행 중 보낸 추가 메시지(UI-021). 실행 중이면 순서대로 기다리고, 실패·취소로 멈추면 직접 시작하거나 지운다.
 function FollowupsPanel({ sessionId, running, onError }: { sessionId: string; running: boolean; onError: (m: string) => void }) {
     const q = useQuery<{ items: Followup[] }>(`followups:${sessionId}`, () => api.get(`/sessions/${sessionId}/followups`));
-    const items = q.data?.items ?? [];
+    const all = q.data?.items ?? [];
+    // 전달을 시작한 항목은 대화에 보인다. 거절·결과 불명이 되면 이 목록으로 돌아와 확인하고 지울 수 있다.
+    const items = all.filter((item) => item.delivery_state !== "sending");
     // 방금 보낸 추가 메시지는 서버 응답 전에도 목록 끝에 보인다.
-    const sending = useOutgoing(`session:${sessionId}`).filter((entry) => entry.follow && !acceptedInFollowups(entry, items));
+    const sending = useOutgoing(`session:${sessionId}`).filter((entry) => entry.follow && !acceptedInFollowups(entry, all));
     if (items.length === 0 && sending.length === 0) return null;
     const kinds = [...items.map((item) => item.kind), ...sending.map((entry) => entry.follow!)];
     const run = async (f: () => Promise<unknown>) => {
@@ -968,7 +1017,6 @@ function FollowupsPanel({ sessionId, running, onError }: { sessionId: string; ru
             <GroveText as="div" display="block" type="supporting" color="secondary">
                 {items.some((item) => item.delivery_state === "unknown" || item.delivery_state === "rejected") ? "합치기 전달 결과를 확인해 주세요"
                     : !running && items.length > 0 ? "이전 실행이 완료되지 않아 멈췄습니다. 직접 시작하거나 지우세요"
-                    : items.some((item) => item.delivery_state === "sending") ? "실행 중인 응답에 전달하고 있습니다"
                     : kinds.every((kind) => kind === "steer") ? "합치기 전달을 기다리고 있습니다"
                     : kinds.every((kind) => kind === "queue") ? "실행이 끝나면 순서대로 보냅니다"
                     : "선택한 방식으로 추가 메시지를 보냅니다"}
@@ -977,7 +1025,7 @@ function FollowupsPanel({ sessionId, running, onError }: { sessionId: string; ru
                 {items.map((f, i) => (
                     <GroveListItem key={f.id} data-testid="followup" label={<Stack gap={1}>
                         <Stack direction="horizontal" align="start" gap={1.5} xstyle={chatLayout.bar}>
-                            <StatusBadge>{f.delivery_state === "sending" ? "전달 중" : FOLLOW_KIND[f.kind]}</StatusBadge>
+                            <StatusBadge>{FOLLOW_KIND[f.kind]}</StatusBadge>
                             <GroveText type="inherit" color="inherit" xstyle={[contentStyles.plainText, chatLayout.sessionPreview]}>{f.text.length > 120 ? `${f.text.slice(0, 120)}…` : f.text}</GroveText>
                         </Stack>
                         {!!f.attachments?.length && <AttachmentList attachments={f.attachments} />}
@@ -988,7 +1036,7 @@ function FollowupsPanel({ sessionId, running, onError }: { sessionId: string; ru
                                 지금 시작
                             </ServerActionButton>
                         )}
-                        <ServerActionButton variant="secondary" density="compact" disabled={f.delivery_state === "sending"} aria-label={`대기 메시지 삭제: ${f.text.slice(0, 20)}`} onClick={() => {
+                        <ServerActionButton variant="secondary" density="compact" aria-label={`대기 메시지 삭제: ${f.text.slice(0, 20)}`} onClick={() => {
                             // 누른 즉시 목록에서 빼고, 서버가 거절하면 다시 읽어 되돌린다.
                             patchData<{ items: Followup[] }>(`followups:${sessionId}`, (page) => ({ ...page, items: page.items.filter((item) => item.id !== f.id) }));
                             void run(() => api.del(`/sessions/${sessionId}/followups/${f.id}`));

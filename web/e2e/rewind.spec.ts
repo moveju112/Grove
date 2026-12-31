@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { frames } from "./fixture";
-import { apiCall, ensureProfile, ensureProjects, login, openDetails, script } from "./helpers";
+import { apiCall, ensureProfile, ensureProjects, login, openDetails, script, sessionView } from "./helpers";
 
 type Session = { id: string; revision: number; last_message_seq: number };
 type Message = { id: string; seq: number };
@@ -16,7 +16,7 @@ test("메시지 ID로 되감으면 화면·서버 기록이 갱신되고 새로�
     await apiCall("POST", "/recent/touch", { kind: "session", project_id: a.id, resource_id: s.id });
     await login(page);
     await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(title) }).first().click();
-    const view = page.getByTestId("session-view");
+    const view = sessionView(page, s.id);
     expect((await apiCall<{ total: number }>("GET", `/sessions/search?q=${needle}&body=true`)).total).toBe(1);
     const row = view.locator("[data-seq]").filter({ has: page.getByTestId("msg-user").filter({ hasText: needle }) });
     page.once("dialog", (d) => d.dismiss());
@@ -48,7 +48,7 @@ test("다른 기기에서 되감은 뒤 늦게 도착한 이전 페이지가 메
     await apiCall("POST", "/recent/touch", { kind: "session", project_id: a.id, resource_id: s.id });
     await login(page);
     await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(title) }).first().click();
-    const view = page.getByTestId("session-view");
+    const view = sessionView(page, s.id);
     await expect(view.getByText("원문 124", { exact: true })).toBeVisible();
     let release!: () => void;
     let fetched!: () => void;
@@ -92,9 +92,10 @@ test("압축된 구간은 되감기를 막고 복구 가능한 범위와 파일 
     await apiCall("POST", "/recent/touch", { kind: "session", project_id: a.id, resource_id: s.id });
     await login(page);
     await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(title) }).first().click();
-    const view = page.getByTestId("session-view");
+    const view = sessionView(page, s.id);
     await expect(view.getByTestId("rewind-limit")).toContainText("seq 2까지");
     await expect(view.getByTestId("rewind-limit")).toContainText("파일·Git 변경은 별도");
+    await view.getByRole("button", { name: /원문 펼치기/ }).click();
     const rows = view.locator("[data-seq]").filter({ has: page.getByTestId("msg-user") });
     await rows.nth(0).getByRole("button", { name: "메시지 작업", exact: true }).click();
     await expect(rows.nth(0).getByRole("button", { name: "이 메시지 이전으로 되감기" })).toBeDisabled();

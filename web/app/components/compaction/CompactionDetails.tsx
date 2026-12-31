@@ -11,10 +11,14 @@ import { DetailDialog } from "../ui/Controls";
 import { ApiError, api } from "../../api/client";
 import type { MessagePage } from "../../api/generated";
 import { requestFocus } from "../../state/focus";
+import { Markdown } from "../Markdown";
+import { compactionStyles } from "./compaction.stylex";
 
 export type CompactionRecord = {
     summary: string;
     auto: boolean;
+    /** 이 seq까지의 원문을 요약이 대신한다. */
+    upto_seq?: number;
     estimated_before?: number;
     estimated_after?: number;
     profile_id?: string;
@@ -36,7 +40,33 @@ export async function focusCompactionSource(sessionId: string, source: NonNullab
     return true;
 }
 
-export function CompactionDetails({ sessionId, record: r }: { sessionId: string; record: CompactionRecord }) {
+/** 요약이 대신하는 이전 대화를 접은 줄과 그 요약. 원문은 지우지 않고 이 줄 위에 펼친다. */
+export function CompactionFold({ sessionId, record: r, open, onToggle }: { sessionId: string; record: CompactionRecord; open: boolean; onToggle: () => void }) {
+    // 이어서 다시 압축한 기록의 개수는 직전 압축 뒤의 메시지만 센 값이므로 전체 개수처럼 보이지 않는다.
+    const count = r.source?.from_seq === 0 ? ` ${r.source.messages.toLocaleString("ko-KR")}개` : "";
+    return <GroveStack gap={3} xstyle={compactionStyles.fold} data-testid="compaction-fold">
+        <GroveButton type="button" variant="secondary" appearance="settings" xstyle={compactionStyles.bar}
+            aria-expanded={open} onClick={onToggle}>
+            <Icon name="compress" size={16} />
+            <span {...stylex.props(compactionStyles.text)}>
+                <span>이전 대화{count}를 요약했어요</span>
+                {r.estimated_before != null && r.estimated_after != null && <GroveText type="supporting" color="secondary" hasTabularNumbers>
+                    약 {r.estimated_before.toLocaleString("ko-KR")} → {r.estimated_after.toLocaleString("ko-KR")} 토큰
+                </GroveText>}
+            </span>
+            <span {...stylex.props(compactionStyles.toggle)}>{open ? "원문 접기" : "원문 펼치기"}
+                <span {...stylex.props(compactionStyles.chevron, open && compactionStyles.opened)}><Icon name="chevronDown" size={14} /></span>
+            </span>
+        </GroveButton>
+        <GroveStack gap={1}>
+            <CompactionDetails sessionId={sessionId} record={r} trigger="이어지는 대화에 쓰는 요약" />
+            <GroveStack gap={0} data-testid="compaction-summary"><Markdown text={r.summary} /></GroveStack>
+        </GroveStack>
+    </GroveStack>;
+}
+
+/** trigger를 주면 카드 없이 그 문구로 상세를 연다. */
+export function CompactionDetails({ sessionId, record: r, trigger }: { sessionId: string; record: CompactionRecord; trigger?: string }) {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const navigate = async (edge: "first" | "last") => {
@@ -62,7 +92,7 @@ export function CompactionDetails({ sessionId, record: r }: { sessionId: string;
         ["압축 전", before], ["압축 후", after], [saved != null && saved < 0 ? "증가" : "절약", saved == null ? null : Math.abs(saved)],
     ] as const;
     return <GroveStack gap={2} data-testid="msg-compaction">
-        <DetailDialog surface="muted" label="대화 압축 기록" trigger={`이전 대화 요약(${mode})`}
+        <DetailDialog surface={trigger ? undefined : "muted"} label="대화 압축 기록" trigger={trigger ?? `이전 대화 요약(${mode})`}
             title={<>대화 압축 기록　<GroveText type="supporting" color="secondary">{mode}</GroveText></>}>
             <GroveStack gap={4} xstyle={styles.grow}>
                 <GroveStack direction="horizontal" align="center" gap={4} data-testid="compaction-tokens">

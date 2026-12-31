@@ -48,6 +48,27 @@ test("실제 압축의 생성 당시 모델·비용을 보존하고 페이지 �
         await page.keyboard.press("End");
         const note = view.getByTestId("msg-compaction");
         await expect(note).toHaveCount(1);
+        // 요약이 대신한 원문은 접고, 마지막 질문부터는 그대로 보인다.
+        const bar = view.getByTestId("compaction-fold").getByRole("button", { name: /이전 대화/ });
+        await expect(bar).toContainText("이전 대화 117개를 요약했어요");
+        await expect(bar).toHaveAttribute("aria-expanded", "false");
+        await expect(view.getByTestId("compaction-summary")).toHaveText("첫 대화의 짧은 요약");
+        await expect(view.getByTestId("msg-user")).toHaveText(["최근 질문"]);
+        await expect(view.getByRole("button", { name: "이전 메시지", exact: true })).toHaveCount(0);
+        await page.keyboard.press("Escape");
+        await page.emulateMedia({ colorScheme: "dark" });
+        await page.screenshot({ path: test.info().outputPath("compaction-fold-1280.png"), animations: "disabled" });
+        await bar.click();
+        await expect(bar).toHaveAttribute("aria-expanded", "true");
+        await expect(bar).toBeInViewport();
+        await expect(view.getByTestId("msg-user").filter({ hasText: "첫 질문" })).toBeVisible();
+        // 원문을 위로 읽다가 접어도 누른 줄이 화면에 남는다.
+        await bar.evaluate((el) => el.scrollIntoView({ block: "end" }));
+        await page.mouse.move(700, 300);
+        await page.mouse.wheel(0, -150);
+        await bar.click();
+        await expect(bar).toHaveAttribute("aria-expanded", "false");
+        await expect(bar).toBeInViewport();
         await openDetails(note);
         await expect(note.getByTestId("compaction-model")).toContainText("CMP-011 생성 당시 · openai · 모델 summary-fixture");
         await expect(note.getByTestId("compaction-cost")).toContainText("0.000034 EUR");
@@ -71,6 +92,15 @@ test("실제 압축의 생성 당시 모델·비용을 보존하고 페이지 �
         const target = view.locator('[data-seq][data-highlighted="true"]');
         await expect(target).toContainText("보존 원문 0");
         await expect(target).toBeInViewport();
+        // 다시 열면 접혀 있고, 좁은 화면에서도 펼치기 조작이 줄 밖으로 밀리지 않는다.
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.reload();
+        await page.getByRole("button", { name: "사이드바", exact: true }).click();
+        await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: /CMP-011 압축 상세/ }).first().click();
+        await expect(bar).toHaveAttribute("aria-expanded", "false");
+        await expect(bar).toBeInViewport();
+        expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await page.screenshot({ path: test.info().outputPath("compaction-fold-390.png"), animations: "disabled" });
     } finally {
         const current = (await apiCall<Effective>("GET", "/settings/effective")).items.find((item) => item.key === "context.summary_profile")!.layers.server!;
         await apiCall("PUT", "/settings/server/-/context.summary_profile", { expected_revision: current.revision, value: previous.value });
@@ -135,11 +165,11 @@ test("자동 압축 성공과 적용 거절을 구분하고 legacy 기록을 소
         const view = sessionView(page, s.id);
         const note = view.getByTestId("msg-compaction");
         await expect(note).toHaveCount(1);
-        await expect(note).toContainText("자동 압축");
         await openDetails(note);
+        await expect(note).toContainText("자동 압축");
         await expect(note.getByTestId("compaction-model")).toContainText("auto-summary-fixture");
         await expect(view).toContainText("자동 압축 실패(적용하지 않음");
-        await expect(view).toContainText("요약(");
+        await expect(view.getByTestId("compaction-summary")).toHaveText("짧은 자동 요약");
         // 과거 서버의 note 형태로 읽어도 현재 프로필을 과거 실행값으로 보충하지 않는다.
         await page.route(`**/api/v1${conversationPagePath(s.id)}`, async (route) => {
             const response = await route.fetch();

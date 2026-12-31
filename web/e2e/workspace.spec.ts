@@ -301,11 +301,14 @@ test("context 사용량을 추정/실측으로 표시하고 수동 압축 결과
     await script({ frames: frames.text(["요약: 첫 질문에 답했다"]), marker: "You compress a conversation" });
     await meter.getByRole("button", { name: "대화 압축", exact: true }).click();
     await expect(view.getByTestId("msg-compaction")).toHaveCount(1, { timeout: 15_000 });
-    await expect(view.getByTestId("msg-compaction")).toContainText("수동 압축");
     // CMP-011: 적용 구간과 원문 보존을 함께 보여 준다
     await openDetails(view.getByTestId("msg-compaction"));
+    await expect(view.getByTestId("msg-compaction")).toContainText("수동 압축");
     await expect(view.getByTestId("compaction-source")).toContainText("원문은 화면 이력에 그대로 남습니다");
-    // 화면 이력은 그대로 남는다
+    // 화면 이력은 접힌 채 남고 펼치면 그대로 보인다
+    await page.keyboard.press("Escape");
+    await expect(view.getByTestId("msg-user")).toHaveText(["둘째 질문"]);
+    await view.getByRole("button", { name: /원문 펼치기/ }).click();
     await expect(view.getByTestId("msg-assistant").first()).toContainText("첫 답");
 });
 

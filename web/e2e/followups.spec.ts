@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { frames } from "./fixture";
-import { apiCall, composerOption, ensureProfile, ensureProjects, login, runningSendMode, script, state } from "./helpers";
+import { apiCall, composerOption, ensureProfile, ensureProjects, login, runningSendMode, script, sessionView, state } from "./helpers";
 
 // UI-021, RUN-007·008: 실행 중에는 보내기 대신 대기열·합치기(steer)·중단 후 전송을 고르고, 중지할 수 있다.
 async function requests(): Promise<{ messages: { role: string; content: unknown }[] }[]> {
@@ -17,7 +17,7 @@ async function openSession(page: Page, title: string) {
     await login(page);
     if (page.viewportSize()!.width < 760) await page.getByRole("button", { name: "사이드바", exact: true }).click();
     await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(title) }).click();
-    const view = page.getByTestId("session-view");
+    const view = sessionView(page, s.id);
     await composerOption(view, "보내기 방식", "model");
     return view;
 }
