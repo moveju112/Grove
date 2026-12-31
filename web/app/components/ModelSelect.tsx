@@ -138,7 +138,7 @@ function useEffortStops(effort: string, stops: string[], onChange: (value: strin
     return { known, at, idle: known && last === 0, label, focusRing, input, place: (index: number) => last > 0 ? index / last : 0 };
 }
 
-/// 칩 옆의 추론 단계 막대. auto부터 오름차순인 칸을 가로로 놓고, 입력창의 Alt+←/→와 같은 값을 바꾼다.
+/// 칩 옆의 추론 단계 막대. auto부터 오름차순인 칸을 가로로 놓고, 현재 영역의 Alt+←/→와 같은 값을 바꾼다.
 /// Astryx Slider는 손잡이 20px이 이동 계산에 고정돼 굵은 알약 막대를 만들 수 없어, 보이지 않는 native range 위에 직접 그린다.
 function EffortBar({ effort, stops, shortcut, onChange }: {
     effort: string; stops: string[]; shortcut: boolean; onChange: (value: string) => void;

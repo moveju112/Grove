@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { frames } from "./fixture";
-import { apiCall, closeModelSettings, composerCommand, composerOption, composerSetting, ensureProfile, ensureProjects, expectChoice, expectComposerSetting, login, modelSettings, openProjectSettings, script, selectChoice, sessionView, startProjectConversation, state } from "./helpers";
+import { apiCall, closeModelSettings, composerCommand, composerOption, composerSetting, ensureProfile, ensureProjects, expectChoice, expectComposerSetting, login, modelSettings, openProjectSettings, script, selectChoice, sessionView, splitNewConversation, startProjectConversation, state } from "./helpers";
 
 type Effective = { items: { key: string; effective: unknown; layers: Record<string, { value: unknown; revision: number }> }[] };
 const defaultsKey = "model.default_profile";
@@ -126,6 +126,58 @@ test("다른 대화에서 모델만 바꿔도 새 대화에 사용할 최신 추
         await second.reload();
         await expectComposerSetting(newView, "추론", "high");
     } finally { await second.close(); await f.cleanup(); }
+});
+
+test("Alt+←/→는 입력창 밖에서도 현재 영역의 추론 단계만 옮긴다", async ({ page }) => {
+    const f = await fixture();
+    try {
+        await setting(f.a.id, defaultsKey, f.primary.id);
+        const title = `effort-key ${f.prefix}`;
+        const session = await apiCall<{ id: string }>("POST", `/projects/${f.a.id}/sessions`, { title });
+        await apiCall("POST", "/recent/touch", { kind: "session", project_id: f.a.id, resource_id: session.id });
+        await login(page);
+        await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: title, exact: true }).click();
+        const view = sessionView(page, session.id);
+        await composerOption(view, "추론", "high");
+        const url = page.url();
+        const blur = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        await blur();
+        await page.keyboard.press("Alt+ArrowLeft");
+        await expectComposerSetting(view, "추론", "medium");
+        // 사이드바 버튼에 초점이 있어도 같다.
+        await page.getByRole("button", { name: "사이드바", exact: true }).focus();
+        await page.keyboard.press("Alt+ArrowLeft");
+        await expectComposerSetting(view, "추론", "low");
+        expect(page.url()).toBe(url);
+        // 다른 글 입력의 단어 이동은 빼앗지 않는다.
+        await page.evaluate(() => {
+            const input = document.createElement("input");
+            input.id = "other-input";
+            document.body.append(input);
+            input.focus();
+        });
+        await page.keyboard.press("Alt+ArrowRight");
+        await expectComposerSetting(view, "추론", "low");
+        await page.evaluate(() => document.getElementById("other-input")!.remove());
+
+        // 분할하면 초점이 있는 영역만 바뀐다.
+        const panes = page.getByTestId("pane").filter({ visible: true });
+        await splitNewConversation(panes.first(), "right");
+        await expect(panes).toHaveCount(2);
+        const left = panes.first(), right = panes.last();
+        await expect(right).toHaveAttribute("data-focused", "true");
+        await expectComposerSetting(right, "추론", "low");
+        await blur();
+        await page.keyboard.press("Alt+ArrowRight");
+        await expectComposerSetting(right, "추론", "medium");
+        await expectComposerSetting(left, "추론", "low");
+        await left.getByRole("tab", { selected: true }).click();
+        await expect(left).toHaveAttribute("data-focused", "true");
+        await blur();
+        await page.keyboard.press("Alt+ArrowLeft");
+        await expectComposerSetting(left, "추론", "auto");
+        await expectComposerSetting(right, "추론", "medium");
+    } finally { await f.cleanup(); }
 });
 
 test("프로젝트 기본값은 새 입력창에만 적용하고 기기 선택·다른 프로젝트·기존 탭을 바꾸지 않는다", async ({ page }) => {

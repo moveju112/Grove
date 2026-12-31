@@ -36,6 +36,7 @@ import { FOLLOW_LABEL, SendButton } from "./SendButton";
 import { localRecoveryStorage, requireServerAction, useServerBlockReason } from "./pwa/lifecycle";
 import { serverStorage } from "../state/serverStorage";
 import { usePaneVisible } from "../state/paneVisibility";
+import { modalOpen } from "./shortcuts/useWorkspaceShortcuts";
 import { takeSharedFiles, useSharedFiles } from "../state/sharedFiles";
 
 export type { SendOptions };
@@ -448,19 +449,40 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
         }
     };
 
+    // Alt+←/→는 입력을 건드리지 않고 추론 단계만 옮긴다(추론 막대와 같은 방향). Alt+Shift+←/→는 화면 분할 이동에 남긴다.
+    const effortKey = (e: Pick<KeyboardEvent, "key" | "altKey" | "ctrlKey" | "metaKey" | "shiftKey" | "preventDefault">) => {
+        if (!effortShortcut || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return false;
+        e.preventDefault();
+        const next = stepEffort(eff.effort, efforts, e.key === "ArrowRight" ? 1 : -1);
+        if (next !== (eff.effort ?? "auto")) update({ effort: next as SendOptions["effort"] });
+        return true;
+    };
+    // 입력창 밖에 초점이 있어도 현재 영역의 입력창 하나가 받는다. 다른 글 입력·터미널의 단어 이동과 열린 모달은 빼앗지 않는다.
+    const globalEffortKey = useRef(effortKey);
+    globalEffortKey.current = effortKey;
+    useEffect(() => {
+        if (!visible) return;
+        const key = (event: KeyboardEvent) => {
+            if (event.defaultPrevented || event.isComposing || !event.altKey) return;
+            const target = event.target;
+            if (target instanceof HTMLElement && (target.isContentEditable
+                || target.matches("input:not([type=checkbox], [type=radio]), textarea, select"))) return;
+            // 프로젝트 분할에서는 프로젝트마다 초점 영역이 있으므로 둘 다 확인한다.
+            if (!content.current?.closest('[data-project-focused="true"]')
+                || content.current.closest('[data-testid="pane"]')?.getAttribute("data-focused") !== "true" || modalOpen()) return;
+            globalEffortKey.current(event);
+        };
+        window.addEventListener("keydown", key);
+        return () => window.removeEventListener("keydown", key);
+    }, [visible]);
+
     // 한글 IME: 조합 중 Enter와, 조합을 끝내는 Enter(Safari는 isComposing=false·keyCode 229로 보낸다)는 보내지 않는다.
     const composing = useRef(false);
     const onKey = (e: React.KeyboardEvent) => {
         // 터치 기기에 연결한 물리 키보드의 Enter는 키보드 앱이 단어를 조합하는 중에도 IME를 거치지 않고 온다(Android Chrome: keyCode 13·isComposing).
         const hardware = touch && e.key === "Enter" && hardwareEnter(e, navigator.userAgent, navigator.maxTouchPoints);
         const ime = !hardware && (e.nativeEvent.isComposing || composing.current);
-        // Alt+←/→는 입력을 건드리지 않고 추론 단계만 옮긴다(추론 막대와 같은 방향). Alt+Shift+←/→는 화면 분할 이동에 남긴다.
-        if (effortShortcut && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight") && !ime) {
-            e.preventDefault();
-            const next = stepEffort(eff.effort, efforts, e.key === "ArrowRight" ? 1 : -1);
-            if (next !== (eff.effort ?? "auto")) update({ effort: next as SendOptions["effort"] });
-            return;
-        }
+        if (!ime && effortKey(e)) return;
         // 명령 목록이 열려 있으면 방향키로 고르고 Tab·Enter로 채운다(실행은 한 번 더 보내기).
         if (sugg.length > 0 && !ime) {
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {

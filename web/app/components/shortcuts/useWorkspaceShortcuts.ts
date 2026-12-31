@@ -8,6 +8,12 @@ export function shortcutWindow(): boolean {
     return window.matchMedia(APP_WINDOW).matches || !!(navigator as Navigator & { standalone?: boolean }).standalone;
 }
 
+/// 열린 모달이 키 입력을 가져야 하는지 본다. Astryx는 닫힌 dialog도 DOM에 남기므로 실제로 보이는 것만 센다.
+export function modalOpen(): boolean {
+    return !!document.querySelector("dialog[open]") || [...document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]:not(dialog)')]
+        .some((dialog) => dialog.getClientRects().length > 0);
+}
+
 export function useWorkspaceShortcuts(settings: KeyboardShortcuts, run: (action: ShortcutAction) => void) {
     const current = useRef({ settings, run });
     current.current = { settings, run };
@@ -16,8 +22,7 @@ export function useWorkspaceShortcuts(settings: KeyboardShortcuts, run: (action:
         const key = (event: KeyboardEvent) => {
             // 일반 브라우저의 탭·창 단축키는 그대로 둔다. 설치된 앱 창에서만 가로챈다.
             if (!shortcutWindow() || event.defaultPrevented) return;
-            if (document.querySelector("dialog[open]") || [...document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]:not(dialog)')]
-                .some((dialog) => dialog.getClientRects().length > 0)) return;
+            if (modalOpen()) return;
             const action = shortcutFor(event, current.current.settings, mac);
             if (!action) return;
             // 탭 명령은 터미널에서도 동일하게 동작하되, 나머지 터미널 조합키는 빼앗지 않는다.
