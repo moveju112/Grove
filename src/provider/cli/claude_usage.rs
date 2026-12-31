@@ -8,24 +8,34 @@ const INIT_ID: &str = "grove-usage";
 
 /// 공식 Claude Code `/usage`의 구조화된 출력만 사용한다. 세션이나 모델 턴을 만들지 않는다.
 /// https://code.claude.com/docs/en/agent-sdk/typescript#sdkusagereport
+/// 오류는 실패한 단계를 나타내는 고정 코드다. CLI 원문은 담지 않는다.
 pub(crate) async fn read(executable: &Path) -> Result<Value, &'static str> {
-    tokio::time::timeout(Duration::from_secs(12), async {
-        let scratch = tempfile::Builder::new().prefix("grove-usage-").tempdir().map_err(|_| "unavailable")?;
+    read_within(executable, Duration::from_secs(12)).await
+}
+
+async fn read_within(executable: &Path, limit: Duration) -> Result<Value, &'static str> {
+    // 시간 초과로 작업이 취소돼도 어느 단계에서 멈췄는지 남긴다.
+    let mut timeout_code = "auth_timeout";
+    let result = tokio::time::timeout(limit, async {
+        let scratch = tempfile::Builder::new().prefix("grove-usage-").tempdir().map_err(|_| "scratch_failed")?;
         let settings = claude::settings(json!({"disableAllHooks":true}));
         match claude::account(executable, Some(scratch.path()), &settings, Some("")).await {
             Ok(Some(claude::Account::Subscription)) => (),
             Ok(Some(claude::Account::SignedOut)) => return Err("authentication_required"),
             Ok(Some(claude::Account::OtherProvider)) => return Err("unsupported"),
-            _ => return Err("unavailable"),
+            Ok(None) => return Err("auth_status_unknown"),
+            Err(_) => return Err("auth_command_failed"),
         }
+        timeout_code = "version_timeout";
         {
             let (mut child, _guard) = command(executable, scratch.path(), &["--version"])?;
             let mut output = BufReader::new(child.stdout.take().expect("stdout"));
-            let line = read_line(&mut output).await.map_err(|_| "unavailable")?.ok_or("unsupported")?;
+            let line = read_line(&mut output).await.map_err(|_| "version_read_failed")?.ok_or("unsupported")?;
             if !supported_version(&line) { return Err("unsupported"); }
             drop(output);
-            if !child.wait().await.is_ok_and(|status| status.success()) { return Err("unavailable"); }
+            if !child.wait().await.is_ok_and(|status| status.success()) { return Err("version_failed"); }
         }
+        timeout_code = "init_timeout";
 
         let (mut child, _guard) = command(executable, scratch.path(), &[
             "-p", "--safe-mode", "--no-session-persistence", "--setting-sources", "", "--strict-mcp-config",
@@ -39,20 +49,21 @@ pub(crate) async fn read(executable: &Path) -> Result<Value, &'static str> {
         let mut bytes = 0;
         let mut report = None;
         let mut completed = false;
-        while let Some(line) = read_line(&mut output).await.map_err(|_| "unavailable")? {
+        while let Some(line) = read_line(&mut output).await.map_err(|_| "output_read_failed")? {
             bytes += line.len();
-            if bytes > MAX_OUTPUT { return Err("unavailable"); }
-            let mut event: Value = serde_json::from_slice(&line).map_err(|_| "unavailable")?;
+            if bytes > MAX_OUTPUT { return Err("output_too_large"); }
+            let mut event: Value = serde_json::from_slice(&line).map_err(|_| "output_invalid")?;
             if let Some(mut stdin) = input.take() {
                 if event["type"] == "control_response" && event["response"]["request_id"] == INIT_ID {
                     let response = &event["response"];
-                    if response["subtype"] != "success" { return Err("unavailable"); }
+                    if response["subtype"] != "success" { return Err("init_rejected"); }
                     // 지원하지 않는 `/usage`가 일반 프롬프트로 전송되면 안 된다.
                     if !response["response"]["commands"].as_array().is_some_and(|commands| commands.iter().any(|cmd|
                         cmd["name"] == "usage" && cmd["builtin"] == true)) { return Err("unsupported"); }
                     send(&mut stdin, json!({"type":"user", "parent_tool_use_id":null,
                         "message":{"role":"user", "content":[{"type":"text", "text":"/usage"}]}})).await?;
-                    stdin.shutdown().await.map_err(|_| "unavailable")?;
+                    stdin.shutdown().await.map_err(|_| "input_failed")?;
+                    timeout_code = "usage_timeout";
                 } else {
                     input = Some(stdin);
                 }
@@ -65,17 +76,19 @@ pub(crate) async fn read(executable: &Path) -> Result<Value, &'static str> {
                 // 구독 한도 조회가 일반 모델 응답으로 바뀌어도 그 출력을 사용하지 않는다.
                 if event["subtype"] != "success" || event["is_error"] == true
                     || event["num_turns"] != 0 || event["duration_api_ms"] != 0
-                { return Err("unavailable"); }
+                { return Err("usage_result_error"); }
                 completed = true;
             }
         }
-        if !child.wait().await.is_ok_and(|status| status.success()) || !completed { return Err("unavailable"); }
+        if !child.wait().await.is_ok_and(|status| status.success()) { return Err("exit_failed"); }
+        if !completed { return Err("result_missing"); }
         report.ok_or("unsupported")
-    }).await.map_err(|_| "timeout")?
+    }).await;
+    result.unwrap_or(Err(timeout_code))
 }
 
 async fn send(input: &mut tokio::process::ChildStdin, message: Value) -> Result<(), &'static str> {
-    input.write_all(format!("{message}\n").as_bytes()).await.map_err(|_| "unavailable")
+    input.write_all(format!("{message}\n").as_bytes()).await.map_err(|_| "input_failed")
 }
 
 fn supported_version(line: &[u8]) -> bool {
@@ -94,8 +107,8 @@ fn command(executable: &Path, cwd: &Path, args: &[&str]) -> Result<(tokio::proce
         .stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true);
     let tag = crate::util::new_id();
     crate::procs::prepare(&mut cmd, &tag);
-    let mut child = cmd.spawn().map_err(|_| "unavailable")?;
-    let guard = GroupGuard(crate::procs::adopt(&mut child, &tag).map_err(|_| "unavailable")?);
+    let mut child = cmd.spawn().map_err(|_| "spawn_failed")?;
+    let guard = GroupGuard(crate::procs::adopt(&mut child, &tag).map_err(|_| "spawn_failed")?);
     Ok((child, guard))
 }
 
@@ -126,6 +139,34 @@ mod tests {
             std::fs::write(&executable, format!("#!/bin/sh\ncase \" $* \" in\n *' auth status --json '*) printf '%s\\n' '{auth}'; exit {code};;\nesac\nexit 99\n")).unwrap();
             std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
             assert_eq!(read(&executable).await.unwrap_err(), expected);
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn failure_code_names_the_stage_that_stopped() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        let executable = root.path().join("claude");
+        let init = r#"{"type":"control_response","response":{"request_id":"grove-usage","subtype":"success","response":{"commands":[{"name":"usage","builtin":true}]}}}"#;
+        let failed = r#"{"type":"result","subtype":"success","is_error":true,"num_turns":0,"duration_api_ms":0}"#;
+        for (usage, limit, expected) in [
+            ("exec sleep 30".to_string(), 3, "usage_timeout"),
+            (format!("printf '%s\\n' '{failed}'"), 10, "usage_result_error"),
+            ("exit 3".to_string(), 10, "exit_failed"),
+        ] {
+            std::fs::write(&executable, format!(r#"#!/bin/sh
+case " $* " in
+ *' auth status --json '*) printf '%s\n' '{{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","subscriptionType":"max"}}'; exit 0;;
+ *' --version '*) echo '2.1.358 (Claude Code)'; exit 0;;
+esac
+read -r _
+printf '%s\n' '{init}'
+read -r _
+{usage}
+"#)).unwrap();
+            std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
+            assert_eq!(read_within(&executable, Duration::from_secs(limit)).await.unwrap_err(), expected);
         }
     }
 }

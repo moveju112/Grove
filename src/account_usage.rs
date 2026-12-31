@@ -122,6 +122,7 @@ impl Cache {
 }
 
 async fn load_usage(protocol: &str, now: &str) -> AccountUsage {
+    let started = Instant::now();
     let result = if protocol == "codex_cli" {
         crate::provider::cli::account_limits().await.and_then(|value| codex_limits(&value))
     } else {
@@ -132,7 +133,10 @@ async fn load_usage(protocol: &str, now: &str) -> AccountUsage {
         Ok(_) | Err("unsupported") => (vec![], "unsupported"),
         Err("authentication_required") => (vec![], "authentication_required"),
         Err("rate_limited") => (vec![], "rate_limited"),
-        Err(_) => (vec![], "unavailable"),
+        Err(reason) => {
+            tracing::warn!(account = protocol, reason, elapsed_ms = started.elapsed().as_millis() as u64, "계정 사용량 조회 실패");
+            (vec![], "unavailable")
+        }
     };
     AccountUsage {
         protocol: protocol.into(),
@@ -230,7 +234,7 @@ async fn read_claude() -> Result<Vec<AccountUsageLimit>, &'static str> {
 }
 
 fn claude_limits(report: &Value) -> Result<Vec<AccountUsageLimit>, &'static str> {
-    let rows = report["rate_limits"]["limits"].as_array().ok_or("unavailable")?;
+    let rows = report["rate_limits"]["limits"].as_array().ok_or("rate_limits_missing")?;
     let mut limits = Vec::new();
     // 계정 공용 5시간·주간 창을 먼저 두고, 모델 전용 주간 한도는 모델 이름과 함께 뒤에 둔다.
     // 제품(surface) 전용 한도는 사용하지 않는다.
