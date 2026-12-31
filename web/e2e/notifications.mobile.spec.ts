@@ -26,9 +26,10 @@ test("기본 푸시는 설정을 열기 전에 등록되고 기기에서 끈 선
     await page.getByRole("button", { name: "알림", exact: true }).click();
     const panel = page.getByTestId("setting-notify");
     await expect(panel).toBeVisible();
-    for (const name of ["작업 완료·실패", "승인·질문 요청", "예약·업데이트 알림", "알림 소리", "알림 진동"]) {
+    for (const name of ["작업 완료·실패", "승인·질문 요청", "예약·업데이트 알림", "알림 진동"]) {
         await expect(panel.getByRole("combobox", { name, exact: true })).toHaveAttribute("data-selected-value", "true");
     }
+    await expect(panel.getByRole("combobox", { name: "알림 소리", exact: true })).toHaveAttribute("data-selected-value", "chime");
     const push = panel.getByRole("combobox", { name: "앱을 닫아도 완료 알림", exact: true });
     await expect(push).toHaveAttribute("data-selected-value", "true");
     await selectChoice(push, "false");
@@ -88,6 +89,28 @@ test("알림 시험은 소리·직접 진동·시스템 기본 알림을 분리�
     const panel = page.getByTestId("setting-notify");
     const tests = panel.getByRole("group", { name: "알림 시험", exact: true });
     await expect(tests.getByRole("button")).toHaveCount(4);
+    // 소리를 고르면 바로 들려주고, 끄면 재생하지 않는다.
+    await page.evaluate(() => {
+        const start = OscillatorNode.prototype.start;
+        OscillatorNode.prototype.start = function (when) {
+            document.documentElement.dataset.oscillators = String(Number(document.documentElement.dataset.oscillators ?? 0) + 1);
+            return start.call(this, when);
+        };
+    });
+    const oscillators = () => page.evaluate(() => Number(document.documentElement.dataset.oscillators ?? 0));
+    const sound = panel.getByRole("combobox", { name: "알림 소리", exact: true });
+    let played = 0;
+    for (const value of ["marimba", "glass", "warm", "drop", "harp", "knock", "chime"]) {
+        await selectChoice(sound, value);
+        await expect.poll(oscillators).toBeGreaterThan(played);
+        played = await oscillators();
+    }
+    await selectChoice(sound, "off");
+    await expect(sound).toHaveAttribute("data-selected-value", "off");
+    expect(await oscillators()).toBe(played);
+    await selectChoice(sound, "knock");
+    await sound.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath("notification-sound-390.png") });
     await tests.getByRole("button", { name: "1. 소리만 시험", exact: true }).click();
     await expect(tests.getByTestId("notification-test-result-sound")).toContainText("소리 재생 요청됨");
     await tests.getByRole("button", { name: "2. 진동 1초 시험", exact: true }).click();

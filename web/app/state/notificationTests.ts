@@ -1,4 +1,6 @@
-import { notificationPermission, playAttentionSound } from "./attention";
+import { notificationPermission } from "./attention";
+import { DEFAULT_ATTENTION_SOUND, playAttentionSound } from "./attentionSounds";
+import { loadPrefs } from "./device";
 
 export const NOTIFICATION_TESTS = [
     { id: "sound", label: "1. 소리만 시험" },
@@ -22,10 +24,11 @@ function errorName(error: unknown): string {
 export async function runNotificationTest(id: NotificationTestId): Promise<NotificationTestResult> {
     try {
         if (id === "sound") {
-            const state = playAttentionSound();
+            const { notifySound } = loadPrefs();
+            const state = playAttentionSound(notifySound === "off" ? DEFAULT_ATTENTION_SOUND : notifySound);
             if (state === "unsupported") return { status: "unavailable", message: "이 브라우저는 앱 소리 재생을 지원하지 않아." };
             if (state !== "running") return { status: "unavailable", message: `브라우저가 소리 재생을 보류했어 (AudioContext: ${state}).` };
-            return { status: "requested", message: "소리 재생 요청됨. 삐 소리가 들리는지 확인해줘." };
+            return { status: "requested", message: "소리 재생 요청됨. 소리가 들리는지 확인해줘." };
         }
         if (id === "vibrate" || id === "pattern") {
             if (typeof navigator.vibrate !== "function") return { status: "unavailable", message: "이 브라우저는 직접 진동을 지원하지 않아." };

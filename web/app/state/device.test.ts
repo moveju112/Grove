@@ -90,11 +90,20 @@ describe("실행 중 보내기 방식의 기기 설정", () => {
 describe("알림의 기기 설정", () => {
     it("저장된 선택이 없는 알림은 모두 켜고 저장된 끄기는 보존한다", () => {
         vi.stubGlobal("localStorage", { getItem: () => null });
-        const enabled = { notifyDone: true, notifyApproval: true, notifyServer: true, notifySound: true, notifyVibrate: true, notifyPush: true };
-        expect(loadPrefs()).toMatchObject(enabled);
+        const enabled = { notifyDone: true, notifyApproval: true, notifyServer: true, notifyVibrate: true, notifyPush: true };
+        expect(loadPrefs()).toMatchObject({ ...enabled, notifySound: "chime" });
         for (const key of Object.keys(enabled)) {
             saved({ theme: "dark", [key]: false });
             expect(loadPrefs()).toMatchObject({ ...enabled, theme: "dark", [key]: false });
+        }
+    });
+});
+
+describe("알림 소리의 기기 설정", () => {
+    it("예전 켜기·끄기를 이어받고 고른 소리는 보존하며 모르는 값은 기본 소리로 읽는다", () => {
+        for (const [stored, expected] of [[true, "chime"], [false, "off"], ["off", "off"], ["chime", "chime"], ["knock", "knock"], ["bowl", "chime"], [null, "chime"]]) {
+            saved({ theme: "dark", notifySound: stored });
+            expect(loadPrefs()).toMatchObject({ theme: "dark", notifySound: expected });
         }
     });
 });

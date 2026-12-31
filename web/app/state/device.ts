@@ -1,3 +1,4 @@
+import { attentionSoundOptions, DEFAULT_ATTENTION_SOUND, type AttentionSound } from "./attentionSounds";
 import { useRef, useSyncExternalStore } from "react";
 import { DEFAULT_RECENT_WINDOW, DEFAULT_RECENT_WINDOWS, isRecentWindow, normalizeRecentWindows, type RecentWindow } from "./recentWindow";
 import type { FollowKind } from "./sendOptions";
@@ -109,7 +110,7 @@ export type Prefs = {
     notifyDone: boolean;
     notifyApproval: boolean;
     notifyServer: boolean;
-    notifySound: boolean;
+    notifySound: AttentionSound | "off";
     notifyVibrate: boolean;
     notifyPush: boolean;
     noticeErrorSeconds: NoticeSeconds;
@@ -149,7 +150,7 @@ export const themeAppearance = {
 } as const satisfies Record<Prefs["theme"], { name: string; mode: "system" | "light" | "dark"; background?: string }>;
 export const defaultPrefs: Prefs = {
     theme: "system", fontSize: 14, navigationLayout: "landscape", enterToSend: false, confirmTerminalPaste: true, clock: "system", timeStyle: "absolute",
-    notifyDone: true, notifyApproval: true, notifyServer: true, notifySound: true, notifyVibrate: true, notifyPush: true,
+    notifyDone: true, notifyApproval: true, notifyServer: true, notifySound: DEFAULT_ATTENTION_SOUND, notifyVibrate: true, notifyPush: true,
     noticeErrorSeconds: 20, noticeQuestionSeconds: 20, noticeDoneSeconds: 20,
     recentWindows: [...DEFAULT_RECENT_WINDOWS], recentWindow: DEFAULT_RECENT_WINDOW,
     showAllModels: false,
@@ -180,6 +181,9 @@ export function loadPrefs(): Prefs {
         prefs.keyboardShortcuts = normalizeShortcuts(prefs.keyboardShortcuts);
         if (typeof prefs.confirmTerminalPaste !== "boolean") prefs.confirmTerminalPaste = defaultPrefs.confirmTerminalPaste;
         if (typeof prefs.notifyPush !== "boolean") prefs.notifyPush = defaultPrefs.notifyPush;
+        // 켜기·끄기만 있던 때의 저장값은 끄기만 그대로 두고 나머지는 기본 소리로 읽는다.
+        if ((saved.notifySound as unknown) === false) prefs.notifySound = "off";
+        else if (prefs.notifySound !== "off" && !attentionSoundOptions.some(({ value }) => value === prefs.notifySound)) prefs.notifySound = defaultPrefs.notifySound;
         for (const [key] of topNoticeKinds) if (!NOTICE_SECONDS.includes(prefs[key])) prefs[key] = defaultPrefs[key];
         if (typeof prefs.showAllModels !== "boolean") prefs.showAllModels = defaultPrefs.showAllModels;
         if (typeof prefs.showSidebarUsage !== "boolean") prefs.showSidebarUsage = defaultPrefs.showSidebarUsage;

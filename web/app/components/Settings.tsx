@@ -15,6 +15,7 @@ import { PushNotifications, PushStatusContext } from "./PushNotifications";
 import { AppNotificationPermission } from "./AppNotificationPermission";
 import { NotificationTests } from "./NotificationTests";
 import { notificationPermission } from "../state/attention";
+import { attentionSoundOptions, playAttentionSound } from "../state/attentionSounds";
 import { MAX_RECENT_WINDOWS, normalizeRecentWindows, RECENT_WINDOW_OPTIONS, recentWindowLabel } from "../state/recentWindow";
 import { invalidate, useLive, useQuery } from "../state/store";
 import { type SettingDef, type SettingsTarget, ScopedSettings, isRoleProfile, useEffectiveSettings, useModelProfiles } from "./ScopedSettings";
@@ -484,13 +485,18 @@ function NotifyPrefs({ prefs: p, set }: { prefs: Prefs; set: (n: Prefs) => void 
                 <BooleanSelect key={key} label={label} value={p[key]} onChange={(value) => void toggle(key, value)} />
             ))}
             <Text as="span" type="supporting" color="secondary">아래 종류는 앱 실행 중에 알림</Text>
-            <BooleanSelect label="알림 소리" value={p.notifySound} onChange={(value) => set({ ...p, notifySound: value })} />
+            <Select label="알림 소리" width="100%" value={p.notifySound} options={[{ value: "off", label: "사용 안 함" }, ...attentionSoundOptions]}
+                onChange={(value) => {
+                    const notifySound = value as Prefs["notifySound"];
+                    set({ ...p, notifySound });
+                    if (notifySound !== "off") { try { playAttentionSound(notifySound); } catch { /* 미리 듣기가 막혀도 선택은 저장한다. */ } }
+                }} />
             <BooleanSelect label="알림 진동" value={p.notifyVibrate} onChange={(value) => set({ ...p, notifyVibrate: value })} />
             <PushNotifications enabled={p.notifyPush} onChange={(on) => void toggle("notifyPush", on)} />
             <Text as="p" display="block" type="supporting" color="inherit" data-testid="notify-permission">브라우저 알림 권한: {capabilities && !capabilities.secureContext ? "보안 컨텍스트 필요(HTTPS·localhost)" : PERMISSION_LABEL[permission]}</Text>
             <AppNotificationPermission request={appPermissionRequest} />
             {(p.notifyDone || p.notifyApproval || p.notifyServer || p.notifyPush) && permission !== "granted" && (
-                <Text as="p" display="block" type="supporting" color="warning" role="status">브라우저 권한이 없어 화면 알림은 표시되지 않습니다{p.notifySound ? ". 소리만 재생합니다." : "."}</Text>
+                <Text as="p" display="block" type="supporting" color="warning" role="status">브라우저 권한이 없어 화면 알림은 표시되지 않습니다{p.notifySound !== "off" ? ". 소리만 재생합니다." : "."}</Text>
             )}
             {(requestError || notificationIssue) && <Text as="p" display="block" type="supporting" color="warning" role="status">{requestError || notificationIssue}</Text>}
             {permission === "default" && <Button variant="secondary" density="compact" onClick={() => void request()}>브라우저 알림 허용</Button>}

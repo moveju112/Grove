@@ -147,13 +147,13 @@ describe("모바일 시스템 알림", () => {
         vi.stubGlobal("navigator", { serviceWorker: { getRegistration: async () => ({ active: {}, showNotification }) } });
         vi.stubGlobal("location", { origin: "https://grove.test" });
         vi.stubGlobal("localStorage", { getItem: () => null });
-        expect(await showAttention({ kind: "done", title: "작업 완료", body: "끝났습니다", tag: "turn:t", projectId: "p", sessionId: "s" }, false, true)).toBe(true);
+        expect(await showAttention({ kind: "done", title: "작업 완료", body: "끝났습니다", tag: "turn:t", projectId: "p", sessionId: "s" }, "off", true)).toBe(true);
         expect(Constructor).not.toHaveBeenCalled();
         expect(showNotification).toHaveBeenCalledWith("작업 완료", expect.objectContaining({ vibrate: [180, 80, 180], data: expect.objectContaining({ projectId: "p", sessionId: "s" }), tag: expect.stringMatching(/^[0-9a-f]{64}:turn:t$/) }));
     });
     it("알림 전달 실패를 성공으로 표시하거나 예외로 전파하지 않는다", async () => {
         vi.stubGlobal("Notification", { permission: "granted" });
         vi.stubGlobal("navigator", { serviceWorker: { getRegistration: async () => { throw new Error("worker unavailable"); } } });
-        expect(await showAttention({ kind: "server", title: "시험", body: "시험", tag: "test", projectId: null, sessionId: null }, false, false)).toBe(false);
+        expect(await showAttention({ kind: "server", title: "시험", body: "시험", tag: "test", projectId: null, sessionId: null }, "off", false)).toBe(false);
     });
 });

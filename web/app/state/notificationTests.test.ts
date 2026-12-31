@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { playAttentionSound } from "./attention";
+import { playAttentionSound } from "./attentionSounds";
 import { runNotificationTest } from "./notificationTests";
 
-vi.mock("./attention", async (original) => ({
-    ...await original<typeof import("./attention")>(),
+vi.mock("./attentionSounds", async (original) => ({
+    ...await original<typeof import("./attentionSounds")>(),
     playAttentionSound: vi.fn(),
 }));
 
@@ -23,10 +23,14 @@ describe("알림 경로별 시험", () => {
     });
     afterEach(() => vi.unstubAllGlobals());
 
-    it("소리만 시험하면 꺼진 설정과 무관하게 소리만 요청한다", async () => {
+    it("소리만 시험하면 고른 소리를, 꺼 두었으면 기본 소리를 요청한다", async () => {
+        vi.stubGlobal("localStorage", { getItem: () => JSON.stringify({ notifySound: "knock" }) });
         vi.mocked(playAttentionSound).mockReturnValue("running");
         expect(await runNotificationTest("sound")).toMatchObject({ status: "requested" });
-        expect(playAttentionSound).toHaveBeenCalledOnce();
+        expect(playAttentionSound).toHaveBeenCalledExactlyOnceWith("knock");
+        vi.stubGlobal("localStorage", { getItem: () => JSON.stringify({ notifySound: "off" }) });
+        await runNotificationTest("sound");
+        expect(playAttentionSound).toHaveBeenLastCalledWith("chime");
         expect(vibrate).not.toHaveBeenCalled();
         expect(getRegistration).not.toHaveBeenCalled();
         vi.mocked(playAttentionSound).mockReturnValue("suspended");

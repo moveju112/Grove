@@ -1,5 +1,6 @@
 import { pushServerId } from "./webPush";
 import type { EventRecord, Turn } from "../api/generated";
+import { playAttentionSound } from "./attentionSounds";
 import { loadPrefs, type Prefs } from "./device";
 import { dismissDoneNotice, dismissSessionNotice, showSessionNotice, type SessionNotice } from "./sessionNotices";
 
@@ -95,23 +96,8 @@ export function notificationPermission(): NotificationPermission | "unsupported"
     return typeof Notification === "undefined" ? "unsupported" : Notification.permission;
 }
 
-export function playAttentionSound(): AudioContextState | "unsupported" {
-    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctx) return "unsupported";
-    const ctx = new Ctx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.frequency.value = 880;
-    gain.gain.value = 0.08;
-    osc.connect(gain).connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.15);
-    osc.onended = () => void ctx.close();
-    return ctx.state;
-}
-
-export async function showAttention(a: Attention, sound: boolean, vibrate = false): Promise<boolean> {
-    if (sound) { try { playAttentionSound(); } catch { /* OS/browser may block audio until interaction. */ } }
+export async function showAttention(a: Attention, sound: Prefs["notifySound"], vibrate = false): Promise<boolean> {
+    if (sound !== "off") { try { playAttentionSound(sound); } catch { /* OS/browser may block audio until interaction. */ } }
     if (notificationPermission() !== "granted") {
         if (vibrate) navigator.vibrate?.([180, 80, 180]);
         return false;
