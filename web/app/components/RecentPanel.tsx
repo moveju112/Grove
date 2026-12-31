@@ -279,7 +279,7 @@ export function railSessions(items: readonly RecentItem[], limit = RECENT_VISIBL
     return items.filter((it) => picked.has(it));
 }
 
-/// 접은 사이드바의 최근 대화. 고른 대화마다 고리 하나를 두고, 실행 중인 대화의 고리만 돈다.
+/// 접은 사이드바의 최근 대화. 상태가 있는 대화에만 고리를 두르고, 실행 중인 대화의 고리만 돈다.
 /// 정지 표시·숨김·모션 줄이기·보이지 않는 화면에서는 같은 고리를 끝까지 채운 채 세운다.
 export function RecentRail({ hides, open, warmProject }: { hides: RecentHides; open: Opener; warmProject?: (id: string) => void }) {
     const prefs = usePrefs("recentWindows", "recentWindow", "activityDisplay");
@@ -312,11 +312,11 @@ export function RecentRail({ hides, open, warmProject }: { hides: RecentHides; o
                         onPointerDown={() => warmProject?.(it.project_id)} onFocus={() => warmProject?.(it.project_id)}
                         onClick={() => openItem(it)}>
                         <Stack as="span" gap={0} align="center" justify="center" xstyle={railStyles.donut}>
-                            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"
-                                {...stylex.props(railStyles.ring, state ? RAIL_STATE[state].ring : railStyles.ringIdle, spin && splitStyles.tabRingSpin)}>
-                                <circle {...stylex.props(splitStyles.tabRing, state && railStyles.ringStrong, spin && splitStyles.tabRingTrack)} cx="12" cy="12" r="10" />
+                            {state && <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"
+                                {...stylex.props(railStyles.ring, RAIL_STATE[state].ring, spin && splitStyles.tabRingSpin)}>
+                                <circle {...stylex.props(splitStyles.tabRing, railStyles.ringStrong, spin && splitStyles.tabRingTrack)} cx="12" cy="12" r="10" />
                                 {spin && <circle {...stylex.props(splitStyles.tabRing, railStyles.ringStrong, splitStyles.tabRingSweep)} cx="12" cy="12" r="10" pathLength="100" />}
-                            </svg>
+                            </svg>}
                             <ProjectIcon size={12} project={{ id: it.project_id, name: it.project_name, icon: it.project_icon ?? null,
                                 icon_color: it.icon_color, icon_photo_sha256: it.icon_photo_sha256 }} />
                         </Stack>

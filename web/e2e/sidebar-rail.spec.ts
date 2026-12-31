@@ -68,9 +68,10 @@ const collapse = async (page: Page) => {
     await page.getByRole("button", { name: "사이드바", exact: true }).click();
     await expect(rail(page)).toHaveCSS("width", "48px");
 };
-/** 고리의 실제 모습: 도는지, 일부만 찬 호가 보이는지, 레일 배경과의 대비. */
+/** 고리의 실제 모습: 도는지, 일부만 찬 호가 보이는지, 레일 배경과의 대비. 고리가 없으면 null. */
 const ringOf = (page: Page, index: number) => rail(page).getByTestId("rail-recent-item").nth(index).evaluate((button) => {
-    const svg = button.querySelector("svg")!;
+    const svg = button.querySelector("svg:has(circle)");
+    if (!svg) return null;
     const circles = [...svg.querySelectorAll("circle")].filter((circle) => getComputedStyle(circle).display !== "none");
     const line = circles.at(-1)!;
     const canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
@@ -107,7 +108,7 @@ for (const theme of ["light", "dark"] as const) {
                 return [box.width, box.height, icon.width, icon.height];
             }))).toEqual(NAMES.map(() => [32, 32, 20, 20]));
 
-            // 최근 대화마다 고리 하나. 실행 중만 돌고 나머지는 멈춘 고리다.
+            // 상태가 있는 대화에만 고리를 두른다. 실행 중만 돌고, 이미 확인한 대화는 아이콘만 남는다.
             const donuts = rail(page).getByRole("group", { name: "최근 대화", exact: true }).getByRole("button");
             await expect(donuts).toHaveCount(recent.length);
             expect(await donuts.evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).dataset.recentState ?? ""))).toEqual(["running", "question", "", "", "completed"]);
@@ -120,10 +121,10 @@ for (const theme of ["light", "dark"] as const) {
             await expect(donuts.nth(0).locator("svg")).toHaveCSS("animation-timing-function", "linear");
             const rings = async () => Promise.all(recent.map((_, index) => ringOf(page, index)));
             const moving = await rings();
-            expect(moving.map((ring) => ring.spinning)).toEqual([true, false, false, false, false]);
-            expect(moving.map((ring) => ring.lines)).toEqual([2, 1, 1, 1, 1]);
-            expect(moving.map((ring) => ring.width)).toEqual(["2px", "2px", "1.5px", "1.5px", "2px"]);
-            for (const ring of moving) expect(ring.contrast).toBeGreaterThanOrEqual(3);
+            expect(moving.map((ring) => ring?.spinning)).toEqual([true, false, undefined, undefined, false]);
+            expect(moving.map((ring) => ring?.lines)).toEqual([2, 1, undefined, undefined, 1]);
+            expect(moving.map((ring) => ring?.width)).toEqual(["2px", "2px", undefined, undefined, "2px"]);
+            for (const ring of moving) if (ring) expect(ring.contrast).toBeGreaterThanOrEqual(3);
             // 고리는 transform만 바꾼다.
             expect(await donuts.nth(0).locator("svg").evaluate((svg) => svg.getAnimations().flatMap((animation) =>
                 (animation.effect as KeyframeEffect).getKeyframes().flatMap((frame) => Object.keys(frame).filter((key) => !["offset", "easing", "composite", "computedOffset"].includes(key)))))).toEqual(["transform", "transform"]);
@@ -170,7 +171,7 @@ for (const theme of ["light", "dark"] as const) {
             // 모션 줄이기도 같은 정지 고리를 쓴다.
             await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
             await expect.poll(() => ringOf(page, 0)).toMatchObject(stopped);
-            expect((await ringOf(page, 0)).contrast).toBeGreaterThanOrEqual(3);
+            expect((await ringOf(page, 0))!.contrast).toBeGreaterThanOrEqual(3);
             await page.screenshot({ path: info.outputPath(`rail-${theme}-reduced.png`) });
             // 같은 화면에서 고리만 멈춘 1초와 돌린 1초를 이어서 잰다. 본문의 다른 움직임은 두 구간에 똑같이 들어간다.
             // 고리가 돌아도 배치와 스타일 계산이 프레임마다(초당 60회) 따라붙지 않아야 한다.
@@ -206,7 +207,7 @@ for (const theme of ["soft", "light-gray", "charcoal"]) {
         await login(page);
         await collapse(page);
         await expect(rail(page).getByTestId("rail-recent-item")).toHaveCount(recent.length);
-        for (const ring of await Promise.all(recent.map((_, index) => ringOf(page, index)))) expect(ring.contrast).toBeGreaterThanOrEqual(3);
+        for (const ring of await Promise.all(recent.map((_, index) => ringOf(page, index)))) if (ring) expect(ring.contrast).toBeGreaterThanOrEqual(3);
     });
 }
 
@@ -280,7 +281,7 @@ test("최근 대화가 없으면 고리와 구분선을 두지 않고, 여섯 �
     await expect(donuts).toHaveCount(6);
     expect(await donuts.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label")))).toEqual([0, 1, 2, 4, 6, 8].map((index) => `${many[index]!.project_name} · ${many[index]!.title}`));
     // 실행 중인 대화가 여럿이면 그 고리들만 함께 돈다.
-    expect((await Promise.all([0, 1, 2, 3, 4, 5].map((index) => ringOf(page, index)))).map((ring) => ring.spinning)).toEqual([true, false, true, true, true, true]);
+    expect((await Promise.all([0, 1, 2, 3, 4, 5].map((index) => ringOf(page, index)))).map((ring) => ring?.spinning)).toEqual([true, undefined, true, true, true, true]);
 
     // 창이 낮아지면 프로젝트 목록만 스크롤하고 고리·사용량·설정은 화면 안에 남는다.
     await page.setViewportSize({ width: 1000, height: 460 });

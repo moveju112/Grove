@@ -15,8 +15,7 @@ export const railStyles = stylex.create({
     // 버튼의 아이콘 칸(16px)보다 커도 줄어들지 않게 한다.
     donut: { position: "relative", flexShrink: 0, width: 24, height: 24 },
     ring: { position: "absolute", inset: 0, width: 24, height: 24, overflow: "visible" },
-    // 상태가 없는 대화는 가는 회색, 상태가 있는 대화는 굵은 색 고리다. 색은 최근 목록의 상태 색과 같은 뜻으로 쓴다.
-    ringIdle: { color: "var(--muted)" },
+    // 상태가 있는 대화에만 두르는 고리다. 이미 확인한 대화는 아이콘만 둔다. 색은 최근 목록의 상태 색과 같은 뜻으로 쓴다.
     ringRunning: { color: "var(--split-line)" },
     ringQuestion: { color: "var(--warn)" },
     ringCompleted: { color: "var(--ok)" },
