@@ -329,7 +329,7 @@ fn extract(archive: &Path, dest: &Path) -> Result<(), String> {
 }
 
 /// 파일 크기와 무관하게 고정 크기 버퍼로 hash와 실제 읽은 크기를 계산한다.
-fn file_digest(path: &Path) -> Result<(String, u64), String> {
+pub(crate) fn file_digest(path: &Path) -> Result<(String, u64), String> {
     use sha2::{Digest, Sha256};
     use std::io::Read;
     let mut file = std::fs::File::open(path).map_err(|e| e.to_string())?;

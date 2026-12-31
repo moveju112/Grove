@@ -33,6 +33,7 @@ import { useCapability } from "../state/capabilities";
 import { EffortScale, ModelSelect, useModelCatalog } from "./ModelSelect";
 import { catalogModel, effortStops, modelEfforts, stepEffort } from "./model-catalog";
 import { FOLLOW_LABEL, SendButton } from "./SendButton";
+import { VOICE_PLACEHOLDER, VoiceInput, useVoiceReady, type VoicePhase } from "./voice/VoiceInput";
 import { localRecoveryStorage, requireServerAction, useServerBlockReason } from "./pwa/lifecycle";
 import { serverStorage } from "../state/serverStorage";
 import { usePaneVisible } from "../state/paneVisibility";
@@ -139,6 +140,8 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
     const profiles = useQuery<ModelProfile[]>("profiles", () => api.get("/model-profiles"));
     const defaults = useQuery<{ items: { key: string; effective: unknown }[] }>(`settings:${projectId}`,
         () => api.get(`/settings/effective?project_id=${encodeURIComponent(projectId)}`));
+    const voiceReady = useVoiceReady(defaults.data?.items.some((item) => item.key === "voice.enabled" && item.effective === true) ?? false);
+    const [voicePhase, setVoicePhase] = useState<VoicePhase>("idle");
     const prefs = usePrefs("runningSendMode", "enterToSend");
     const follow = prefs.runningSendMode;
     const ready = !!inherit || selectionState.phase === "ready";
@@ -594,7 +597,7 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
                 onCompositionEnd={() => (composing.current = false)}
                 enterKeyHint={enterSends ? "send" : "enter"}
                 // 연결 차단 사유는 상단 연결 토스트가 알린다. 여기에는 이 대화 고유의 사유만 보인다.
-                placeholder={parentDisabled ?? "메시지를 입력하세요"}
+                placeholder={parentDisabled ?? VOICE_PLACEHOLDER[voicePhase] ?? "메시지를 입력하세요"}
                 isDisabled={!!parentDisabled}
             />
             <Grid gap={1} xstyle={[chatLayout.bar, composerStyles.toolbar]} data-testid="composer-bar" data-model-expanded={expandedModel}>
@@ -630,6 +633,12 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
                 </Stack>
                 <Stack direction="horizontal" align="center" gap={1} data-composer-fixed xstyle={[composerStyles.sendSlot, expandedModel && composerStyles.secondRow]}>
                 {sendAccessory}
+                {(voiceReady || voicePhase !== "idle") && <VoiceInput key={resourceKey} phase={voicePhase} onPhase={setVoicePhase} disabled={!!disabled} onIssue={setMsg}
+                    onText={(spoken) => {
+                        // 확인한 뒤 직접 보내도록 쓰던 글 뒤에 붙이기만 한다.
+                        setText((cur) => (cur.trim() ? `${cur.trimEnd()} ${spoken}` : spoken));
+                        if (!touch) content.current?.querySelector<HTMLElement>("[data-composer-input]")?.focus();
+                    }} />}
                 <SendButton
                     label={busy ? checking.current ? "확인 중…" : "보내는 중…" : recovering ? "같은 요청 확인" : running && eff.mode === "model" ? FOLLOW_LABEL[follow] : "보내기"}
                     onSend={(once) => void send(once)}

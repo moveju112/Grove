@@ -535,6 +535,12 @@ pub fn registry() -> Vec<SettingDef> {
             min: Some(1), max: Some(1440), default: json!(10), scopes: &["server", "project"], applies: "immediate", advanced: true,
         },
     ]);
+    defs.push(SettingDef {
+        key: crate::voice::ENABLED, menu: "conversation", label: "음성 입력",
+        description: "말한 내용을 이 서버에서 글로 바꿔 입력창에 넣어요. 켜면 FunAudioLLM(Alibaba)의 SenseVoice Small 모델과 sherpa-onnx 실행 파일 약 290MB를 한 번 내려받아요. 글로 바꾸는 동안만 메모리를 약 400MB 쓰고 평소에는 쓰지 않아요.",
+        keywords: "voice speech microphone stt sensevoice 음성 인식 받아쓰기 마이크 말하기", kind: "bool", options: &[],
+        min: None, max: None, default: json!(false), scopes: &["server"], applies: "immediate", advanced: false,
+    });
     for &(id, key, label) in crate::definitions::ROLE_PROFILES {
         defs.push(SettingDef {
             key, menu: if crate::definitions::execution("agent", id) == "helper" { "workflow" } else { "agents" }, label,
@@ -737,8 +743,8 @@ pub fn full_access(c: &Connection, project: &str, session: &str) -> ApiResult<bo
     Ok(effective(c, FULL_ACCESS, Some(project), Some(session))?.as_bool().unwrap_or(false))
 }
 
-pub async fn get_registry(_p: Principal) -> Json<Vec<Value>> {
-    Json(REGISTRY.iter().filter(|d| d.key != MODEL_FAVORITES).map(|d| {
+pub async fn get_registry(State(app): State<App>, _p: Principal) -> Json<Vec<Value>> {
+    Json(REGISTRY.iter().filter(|d| d.key != MODEL_FAVORITES && (d.key != crate::voice::ENABLED || crate::voice::supported(&app.cfg))).map(|d| {
         let mut value = json!(d);
         if d.key == "exec.shell" {
             value["options"] = json!(d.options.iter().filter(|choice| exec_option_reason(d.key, choice).is_none()).collect::<Vec<_>>());
@@ -800,9 +806,13 @@ pub async fn put(
     if !b.value.is_null() {
         validate(&d, &b.value)?;
     }
+    let voice = key == crate::voice::ENABLED;
+    if voice && b.value == true && !crate::voice::supported(&app.cfg) {
+        return Err(ApiError::unsupported("이 서버의 운영체제·CPU에서는 음성 입력을 지원하지 않습니다"));
+    }
     let h = idem::body_hash("setting.put", &json!({ "s": scope, "i": scope_id, "k": key, "r": b.expected_revision, "v": b.value }));
     let actor = p.clone();
-    idem::run(&app, &p, &headers, &h, move |tx, now| {
+    let response = idem::run(&app, &p, &headers, &h, move |tx, now| {
         let (project, session) = match scope.as_str() {
             "project" => (Some(crate::projects::get(tx, &scope_id)?.id), None),
             "session" => {
@@ -844,7 +854,9 @@ pub async fn put(
         let v = resolve_key(tx, &d, project.as_deref(), session.as_deref())?;
         Ok((StatusCode::OK, json!({ "item": v, "applies": d.applies })))
     })
-    .await
+    .await?;
+    if voice { crate::voice::reconcile(&app).await?; }
+    Ok(response)
 }
 
 /// 이미 검증한 변경을 같은 transaction의 설정·이벤트·감사 기록에 저장한다.

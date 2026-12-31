@@ -1,6 +1,6 @@
 // 시험용 grove 서버와 로컬 모델 fixture를 띄운다. 데이터는 매번 새 임시 디렉터리에 둔다.
 import { execFileSync, spawn } from "node:child_process";
-import { chmodSync, copyFileSync, cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startFixture } from "./fixture";
@@ -35,9 +35,14 @@ export default async function globalSetup() {
         writeFileSync(join(cliDir, "claude-auth"), "in");
         writeFileSync(join(cliDir, "codex-auth"), "in");
     }
+    // 음성 인식 대역: 기본으로 꺼져 있어 켜는 시험만 쓴다. 실제 모델은 내려받지 않는다.
+    const voice = join(work, "voice");
+    mkdirSync(voice);
+    for (const name of ["libonnxruntime.so", "model.int8.onnx", "tokens.txt"]) writeFileSync(join(voice, name), "fixture");
+    writeFileSync(join(voice, "sherpa-onnx-offline"), `#!/bin/sh\nfor audio; do :; done\n[ "$(head -c 4 "$audio")" = RIFF ] || exit 3\nprintf '{"text": "방금 고친 내용 커밋해줘."}\\n'\n`, { mode: 0o700 });
     const child = spawn(bin, ["serve", "--listen", `127.0.0.1:${PORT}`, "--data-dir", data], {
         // 원격 감시 시험은 loopback 평문 fixture를 쓴다(그 밖의 대상은 여전히 HTTPS만).
-        env: { ...process.env, GROVE_WEB_DIR: web, GROVE_RELEASE_MIRROR: join(data, "update-source.json"), GROVE_LOG: "warn", GROVE_REMOTE_WATCH_INSECURE_LOOPBACK: "1",
+        env: { ...process.env, GROVE_WEB_DIR: web, GROVE_RELEASE_MIRROR: join(data, "update-source.json"), GROVE_LOG: "warn", GROVE_VOICE_DIR: voice, GROVE_REMOTE_WATCH_INSECURE_LOOPBACK: "1",
             ...(cliDir ? { PATH: `${cliDir}:${process.env.PATH}`, CLI_FIXTURE_DIR: cliDir,
                 AGENTS_IMAGE_CACHE: join(work, "image-downscale") } : {}) },
         stdio: ["ignore", "inherit", "inherit"],

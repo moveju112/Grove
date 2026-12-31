@@ -114,6 +114,8 @@ mod turn_completion;
 mod turns;
 mod update_settings;
 mod usage;
+#[cfg(target_os = "linux")]
+mod voice;
 mod web_base;
 mod web_fetch;
 mod web_push;

@@ -39,6 +39,7 @@ pub fn config(data_dir: &Path) -> Config {
         remote_watch_insecure_loopback: true,
         gh_command: "gh".into(),
         release_mirror: Some(data_dir.join("update-source.json")),
+        voice_dir: Some(data_dir.join("voice-fixture")),
         internal_exe: Some(env!("CARGO_BIN_EXE_grove").into()),
     }
 }

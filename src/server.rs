@@ -139,6 +139,8 @@ pub(crate) async fn start_with_diagnostics(cfg: Config, clock: SharedClock) -> R
             }
         }));
     }
+    // 켜 둔 음성 입력의 준비가 이전 실행에서 끝나지 않았으면 이어서 받는다.
+    crate::voice::reconcile(&app).await.map_err(|e| StartupError::api(&cfg, e))?;
     background.push(crate::approvals::spawn_expiry(app.clone()));
     background.push(crate::schedules::spawn(app.clone()));
     background.push(crate::memory::spawn(app.clone()));

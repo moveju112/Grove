@@ -78,6 +78,7 @@ pub mod audit;
 pub mod fair;
 pub mod update;
 pub mod vault;
+pub mod voice;
 pub mod usage;
 pub mod account_usage;
 pub mod usage_fallback;
@@ -144,12 +145,14 @@ pub const CAPABILITIES: &[&str] = &[
     "project_scripts_v1",
     "terminal_capture_v1",
     "device_activity_v1",
+    "voice_input_v1",
 ];
 
 #[derive(Clone)]
 pub struct App {
     pub account_usage: Arc<account_usage::Cache>,
     pub presence: Arc<presence::Presence>,
+    pub(crate) voice: Arc<voice::Voice>,
     pub agent_logins: Arc<agent_auth::Logins>,
     pub(crate) claude_sessions: Arc<provider::cli::claude_session::Sessions>,
     pub(crate) codex_sessions: Arc<provider::cli::codex_session::Sessions>,
@@ -193,6 +196,7 @@ impl App {
         Ok(Self {
             account_usage: Arc::new(account_usage::Cache::default()),
             presence: Arc::default(),
+            voice: Arc::default(),
             agent_logins: Arc::new(agent_auth::Logins::default()),
             claude_sessions: Arc::default(),
             codex_sessions: Arc::default(),
@@ -295,6 +299,9 @@ pub fn router(app: App) -> Router {
         .route("/admin/update-receipts/import", post(admin::import_receipts))
         .route("/updates", get(admin::list_updates))
         .route("/presence", post(presence::post))
+        .route("/voice", get(voice::status))
+        .route("/voice/install", post(voice::retry))
+        .route("/voice/transcriptions", post(voice::transcribe).layer(axum::extract::DefaultBodyLimit::max(voice::MAX_BODY_BYTES)))
         .route("/web-push", get(web_push::configuration).put(web_push::subscribe).delete(web_push::unsubscribe))
         .route("/notifications", get(notifications::list))
         .route("/notifications/delivered", post(notifications::delivered))

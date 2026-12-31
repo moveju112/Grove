@@ -12,6 +12,7 @@ Grove는 단일 Rust crate 서버와 공용 웹앱/PWA로 구성된다.
 | 실행·복구 | `src/runner.rs`, `src/startup.rs`, `src/approvals.rs`, `src/tasks.rs` |
 | 모델·CLI | `src/provider/`, `src/agent_auth.rs`, `src/history.rs` |
 | 턴 한정 CLI MCP | `src/continuations/bridge.rs`, `src/provider/cli.rs` |
+| 음성 입력 | `src/voice.rs`, `web/app/components/voice/` |
 | 파일 경계 | `src/project_fs.rs`, `src/tools/`, `src/files.rs` |
 | 암호화 전송 | `src/e2ee.rs`, `web/app/api/transport.ts` |
 | 웹 화면·조회 투영 | `web/app/components/`, `web/app/state/store.ts` |
@@ -29,6 +30,8 @@ HTTP 인증·Origin·호환성 검사 → 도메인 처리 → SQLite transactio
 Claude Code는 데몬 계정에 설치된 `claude`를 실행한다. 공식 CLI가 인증을 관리하며 Grove는 구독 인증을 강제하지 않는다. 등록 기기가 로그인을 시작하면 `claude auth login`의 공식 인증 링크를 보여 주고, 붙여 넣은 일회용 코드는 그 프로세스의 표준 입력으로만 전달한다. 링크·코드는 메모리에만 둔다. 재개가 가능하고 실행 설정이 같으면 열린 SDK JSONL 연결에 새 메시지만 보낸다. 연결이 만료되거나 실행 설정이 바뀌면 재개 가능한 CLI 세션 ID로 다시 연결한다. 턴 전용 MCP 연결은 각 턴에서 교체·해제하고, 취소·오류·서버 종료 때는 프로세스를 보존하지 않는다. 제목·요약은 별도 호출을 유지한다. `evidence: src/provider/cli/claude_session.rs`, `evidence: src/provider/cli/claude.rs`, `evidence: src/agent_auth.rs`.
 
 CLI 계정 로그인 감시는 30분마다, 그리고 인증 상태 조회·Grove 로그인 완료·인증 오류로 실패한 실행 때 공식 CLI 상태를 확인한다. 만료 3일 전, 로그아웃, CLI는 로그인으로 보고하지만 실행이 인증 오류로 거절된 상태로 바뀔 때만 Grove 알림과 Web Push를 한 번 보내고 마지막 상태를 `agent_auth_alerts`에 남긴다. 직접 로그아웃은 알리지 않고, 연결을 모두 지운 계정의 기록은 지운다. 토큰 폐기처럼 미리 알 수 없는 거절은 실행 실패로만 감지한다. `evidence: src/agent_auth_watch.rs`, `evidence: src/runner.rs`.
+
+음성 입력(`voice.enabled`)은 기본으로 꺼져 있고 서버 전체에 한 번만 켠다. 켜면 버전·크기·SHA-256을 고정한 `sherpa-onnx` 실행 파일과 SenseVoice Small 모델을 데이터 디렉터리의 `voice/`에 내려받고, 설정과 실제 파일을 비교해 재시작·실패 뒤에도 이어서 준비한다. 메모리를 아끼려고 상주 프로세스를 두지 않으며, 요청마다 실행하고 끝나면 내린다. 동시 실행은 하나다. 브라우저가 녹음을 16kHz mono WAV로 바꿔 보내고 서버는 이름 없는 임시 파일로만 넘긴다. 음성과 인식 결과는 DB·이벤트·로그에 남기지 않는다. 결과는 입력창에 붙이기만 하고 자동으로 보내지 않는다. 실행을 검증한 Linux x86_64에서만 설정을 보이며, 직접 준비한 폴더는 `GROVE_VOICE_DIR`로 지정한다. 모델은 FunAudioLLM(Alibaba)의 FunASR Model License 1.1을 따르므로 설정 도움말의 모델명·출처 표시를 유지한다. `evidence: src/voice.rs`, `evidence: tests/integration/voice.rs`, `evidence: web/e2e/voice-input.spec.ts`.
 
 두 CLI의 사용자 질문은 턴 MCP의 `ask_user` 하나로 받아 기존 질문 창(`awaiting_input`)에 띄우고, 답이 올 때까지 같은 턴에서 기다린다. Codex 자체 `request_user_input`은 노출하지 않으며, 그래도 들어오는 요청은 같은 질문 창으로 처리한다. 답이 `QUESTION_WAIT` 안에 오지 않거나 턴이 끝나면 질문을 닫는다. Codex 기본 지침이 권하는 `request_user_input_async`는 질문 메시지의 `questions`를 같은 질문 창으로 띄우고 본문 목록은 숨긴다. 이 도구는 답을 기다리지 않으므로 Grove 턴을 열어 둔 채 답을 실행 중이면 `turn/steer`, Codex 턴이 끝났으면 같은 thread의 `turn/start`로 보낸다. `evidence: src/provider/cli/codex.rs`.
 

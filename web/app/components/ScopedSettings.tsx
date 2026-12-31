@@ -23,6 +23,7 @@ import { TextInput, DraftInput } from "../design/Fields";
 import { Select } from "../design/Select";
 import { workflowStyles } from "./settings/workflow.stylex";
 import { providerIcon } from "./usage/ProviderMark";
+import { VoiceSetup } from "./voice/VoiceSetup";
 
 export type SettingDef = {
     key: string;
@@ -144,7 +145,7 @@ export type SettingsTarget = { projectId?: string; projectName?: string; session
 /// 범위별 설정 편집기.
 const SETTING_GROUPS: Record<string, string> = {
     model: "기본 모델", output: "대화·응답", user: "대화·응답",
-    session: "대화·응답", sessions: "대화·응답", context: "컨텍스트",
+    session: "대화·응답", sessions: "대화·응답", context: "컨텍스트", voice: "대화·응답",
     agents: "에이전트 실행", memory: "메모리 정리", tools: "도구·권한", runs: "실행 한도",
     storage: "보관·정리", approval: "승인",
 };
@@ -295,6 +296,7 @@ function SettingValue({ d, it, t, reload, scope, scopes, setScope }: {
                     셸이 프로젝트 밖 파일·네트워크·서버 계정의 자격증명에 접근할 수 있어요. 임의 명령을 허용하므로 신뢰하는 작업에만 켜세요.
                 </GroveText>
             )}
+            {d.key === "voice.enabled" && <VoiceSetup />}
             <AutosaveStatus state={state} applies={APPLIES[d.applies]} />
         </GroveStack>
     );

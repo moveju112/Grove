@@ -30,6 +30,8 @@ pub struct Config {
     pub internal_exe: Option<PathBuf>,
     /// 명시적으로 지정한 서명 릴리즈 오프라인 미러 설정. 기본은 GitHub Releases.
     pub release_mirror: Option<PathBuf>,
+    /// 직접 준비한 음성 인식 폴더(`GROVE_VOICE_DIR`). 지정하면 내려받지 않고 이 폴더의 파일만 쓴다.
+    pub voice_dir: Option<PathBuf>,
 }
 
 impl Config {
@@ -66,6 +68,7 @@ impl Config {
             remote_watch_insecure_loopback: std::env::var("GROVE_REMOTE_WATCH_INSECURE_LOOPBACK").is_ok_and(|v| v == "1"),
             gh_command: std::env::var("GROVE_GH").ok().filter(|v| !v.trim().is_empty()).unwrap_or_else(|| "gh".into()),
             release_mirror: std::env::var_os("GROVE_RELEASE_MIRROR").map(PathBuf::from),
+            voice_dir: std::env::var_os("GROVE_VOICE_DIR").map(PathBuf::from),
             internal_exe: None,
         })
     }
@@ -134,7 +137,7 @@ mod tests {
             web_base: "/".into(),
             approval_ttl_secs: 60,
             scheduler_tick_ms: 15_000,
-            remote_watch_insecure_loopback: false, gh_command: "gh".into(), release_mirror: None, internal_exe: None,
+            remote_watch_insecure_loopback: false, gh_command: "gh".into(), release_mirror: None, voice_dir: None, internal_exe: None,
         }
     }
     /// OS별 데이터 경로 규칙(ARCH-009). 절대 경로 판정은 실행 OS 기준이라 Unix 형식 값으로 확인한다.

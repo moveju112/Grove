@@ -78,7 +78,7 @@ const AREA_MENUS: Record<SettingsArea, Menu[]> = {
     daemon: ["model", "conversation", "workflow", "agents", "permissions", "execution", "devices", "server"],
 };
 const SETTING_MENUS: Record<string, Menu> = {
-    output: "conversation", session: "conversation", sessions: "conversation", context: "conversation",
+    output: "conversation", session: "conversation", sessions: "conversation", context: "conversation", voice: "conversation",
     tools: "permissions", approval: "permissions",
     exec: "execution", runs: "execution",
     "agents.allowed_roles": "agents", "agents.delegation": "agents",

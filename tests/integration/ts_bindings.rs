@@ -26,6 +26,8 @@ fn generate() -> String {
         decl::<grove::notifications::Notification>(),
         decl::<grove::web_push::PushConfig>(),
         decl::<grove::web_push::PushSubscription>(),
+        decl::<grove::voice::VoiceState>(),
+        decl::<grove::voice::VoiceStatus>(),
         decl::<grove::projects::Project>(),
         decl::<grove::project_folders::ProjectFolder>(),
         decl::<grove::labels::Label>(),

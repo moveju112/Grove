@@ -47,7 +47,7 @@ function readThumbnail(id: string) {
     return read;
 }
 
-function fileBase64(file: File, signal: AbortSignal): Promise<string> {
+export function fileBase64(file: File, signal: AbortSignal): Promise<string> {
     return new Promise((resolve, reject) => {
         signal.throwIfAborted();
         const reader = new FileReader();

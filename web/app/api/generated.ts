@@ -32,6 +32,14 @@ export type PushConfig = { public_key: string, subscriptions: Array<PushSubscrip
 
 export type PushSubscription = { endpoint: string, revision: number, last_error: string | null, };
 
+export type VoiceState = "off" | "downloading" | "failed" | "ready";
+
+export type VoiceStatus = { state: VoiceState, downloaded_bytes: number, total_bytes: number,
+/**
+ * failed일 때 사용자에게 보일 사유.
+ */
+error: string | null, };
+
 export type Project = { id: string, name: string, root_path: string, created_at: string, updated_at: string, revision: number, archived_at: string | null,
 /**
  * root 경로가 현재 접근 가능한 디렉터리인지

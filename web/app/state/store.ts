@@ -398,6 +398,10 @@ export function applyEvent(e: EventRecord) {
             break;
         case "setting.changed":
             invalidate("settings");
+            invalidate("voice");
+            break;
+        case "voice.changed":
+            invalidate("voice");
             break;
         case "git.changed":
             if (pid) invalidate(`git:${pid}`);
