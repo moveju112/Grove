@@ -58,7 +58,8 @@ describe("독립 프로젝트 배치의 분할", () => {
         expect(loadProjectSplits({ getItem: () => JSON.stringify(mixed) }, "pc")).toBeNull();
         // 별도 leaf ID를 가진 정상 트리라도 같은 프로젝트를 두 번 넣을 수 없다.
         const root = activeProjectSplits(null, "a");
-        const repeated = L.splitLeaf(root, root.focused_leaf, "row", target("a"));
+        const split = L.splitLeaf(root, root.focused_leaf, "row", target("b"));
+        const repeated = L.replaceTab(split, L.focusedLeaf(split).active_tab!, target("a"));
         expect(loadProjectSplits({ getItem: () => JSON.stringify(repeated) }, "pc")).toBeNull();
         expect(loadProjectSplits({ getItem: () => "{" }, "pc")).toBeNull();
     });

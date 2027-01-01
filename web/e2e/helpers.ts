@@ -56,9 +56,8 @@ export async function startProjectConversation(view: Locator) {
 
 export async function splitNewConversation(pane: Locator, edge: "right" | "bottom") {
     const target = pane.page().locator(`[data-testid="pane"][data-leaf="${await pane.getAttribute("data-leaf")}"]`);
-    await target.getByRole("button", { name: "새 대화 탭", exact: true }).click();
     const bounds = (await target.boundingBox())!;
-    await target.getByRole("tab", { selected: true }).getByTestId("tab-title").dragTo(target, {
+    await target.getByRole("button", { name: "새 대화 탭", exact: true }).dragTo(target, {
         targetPosition: edge === "right"
             ? { x: bounds.width - 12, y: bounds.height / 2 }
             : { x: bounds.width / 2, y: bounds.height - 12 },

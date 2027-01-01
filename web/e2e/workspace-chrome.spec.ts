@@ -39,7 +39,8 @@ for (const theme of ["light", "dark"] as const) {
         await expect(nav.getByRole("button")).toHaveText(a.name);
         await expect(nav).not.toContainText("127.0.0.1");
         const tabs = page.getByRole("tablist", { name: "열린 대화와 화면" });
-        await expect(tabs.getByRole("tab")).toHaveCount(3);
+        // 복원한 배치에서 화면에 보이지 않는 빈 새 대화는 닫히고 대화 두 개만 남는다.
+        await expect(tabs.getByRole("tab")).toHaveCount(2);
         await expect(tabs).not.toContainText("설정");
         await expect(page.getByRole("combobox", { name: "탭 이동", exact: true })).toHaveCount(0);
         await expect(page.getByRole("button", { name: "오른쪽으로 분할", exact: true })).toHaveCount(0);
@@ -59,7 +60,7 @@ for (const theme of ["light", "dark"] as const) {
         await page.getByTestId("sidebar").getByRole("button", { name: "설정", exact: true }).click();
         const dialog = page.getByRole("dialog", { name: "설정", exact: true });
         await expect(dialog.getByTestId("settings")).toBeVisible();
-        await expect(tabs.getByRole("tab")).toHaveCount(3);
+        await expect(tabs.getByRole("tab")).toHaveCount(2);
         await page.screenshot({ path: info.outputPath(`settings-window-${theme}.png`) });
         await page.keyboard.press("Escape");
         await expect(dialog).toHaveCount(0);
@@ -71,7 +72,7 @@ for (const theme of ["light", "dark"] as const) {
         await view.getByRole("button", { name: "대화 설정", exact: true }).click();
         await expect(page.getByTestId("settings-origin")).toContainText("상단 탭 디자인 확인");
         await page.getByRole("button", { name: "설정 닫기", exact: true }).click();
-        await expect(tabs.getByRole("tab")).toHaveCount(3);
+        await expect(tabs.getByRole("tab")).toHaveCount(2);
 
         await page.setViewportSize({ width: 390, height: 844 });
         await expect(tabs).toBeHidden();

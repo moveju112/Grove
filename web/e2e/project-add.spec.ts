@@ -27,13 +27,13 @@ test("프로젝트 추가에서 폴더를 둘러보고 없는 경로는 거부�
     await dialog.getByRole("button", { name: "이 폴더를 프로젝트로 추가", exact: true }).click();
     await expect(dialog).toHaveCount(0);
     const view = page.getByTestId("project-view").filter({ visible: true });
-    await expect(view.getByRole("heading", { level: 1, name, exact: true })).toBeAttached();
+    await expect(page.getByTestId("navigation-context").locator('[aria-current="page"]')).toHaveText(name);
     await expect(page.getByTestId("sidebar").getByTestId("projects").getByRole("button", { name, exact: true })).toBeVisible();
     await startProjectConversation(view);
     await composerOption(view, "보내기 방식", "save");
     await view.getByLabel("메시지 입력").fill("새 프로젝트 첫 메시지");
     await view.getByRole("button", { name: "보내기", exact: true }).click();
-    const session = page.getByTestId("session-view");
+    const session = page.getByTestId("session-view").filter({ visible: true });
     await expect(session.getByTestId("msg-user").filter({ hasText: "새 프로젝트 첫 메시지" })).toHaveCount(1);
     const projects = await apiCall<{ id: string; name: string }[]>("GET", "/projects");
     const project = projects.find((item) => item.name === name)!;

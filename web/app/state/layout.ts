@@ -62,21 +62,24 @@ export function fileTarget(tab: Pick<Tab, "resource_id" | "title" | "filePath" |
 
 function sameResource(a: Tab, b: Tab): boolean {
     if (a.kind !== b.kind || a.project_id !== b.project_id) return false;
-    // 아직 전송하지 않은 새 대화는 같은 프로젝트여도 서로 독립된 입력창이다.
-    if (a.kind === "project" && (!a.resource_id || !b.resource_id)) return false;
+    // 전송 전의 새 대화는 연 경로(resource_id 유무)와 무관하게 프로젝트마다 하나다.
+    if (a.kind === "project") return true;
     if (a.kind !== "file") return a.resource_id === b.resource_id;
     const x = fileTarget(a), y = fileTarget(b);
     return x?.path === y?.path && x?.line === y?.line;
+}
+
+/// 이미 열린 새 대화. 새 대화는 배치 전체에 하나만 두므로 다른 pane도 본다.
+function openedDraft(l: Layout, tab: Omit<Tab, "id">): Tab | undefined {
+    return tab.kind === "project" ? allTabs(l).find((t) => sameResource(t, tab as Tab)) : undefined;
 }
 
 /// 탭 열기. 같은 pane에 같은 자원이 있으면 새로 만들지 않고 활성화한다.
 export function openTab(l: Layout, leafId: string, tab: Omit<Tab, "id"> & { id?: string }): Layout {
     const leaf = findLeaf(l, leafId);
     if (!leaf) return l;
-    const existing = leaf.tabs.find((t) => sameResource(t, tab as Tab));
-    if (existing) {
-        return { ...l, root: mapLeaf(l.root, leafId, (x) => ({ ...(x as Leaf), active_tab: existing.id })), focused_leaf: leafId };
-    }
+    const existing = leaf.tabs.find((t) => sameResource(t, tab as Tab)) ?? openedDraft(l, tab);
+    if (existing) return activate(l, existing.id);
     if (allTabs(l).length >= MAX_TABS) return l;
     const t: Tab = { ...tab, id: tab.id ?? uid("t") } as Tab;
     return { ...l, root: mapLeaf(l.root, leafId, (x) => ({ ...(x as Leaf), tabs: [...(x as Leaf).tabs, t], active_tab: t.id })), focused_leaf: leafId };
@@ -109,6 +112,7 @@ function depthOf(n: Node, id: string, d = 0): number {
 
 /// pane 분할(좌우=row, 위아래=column). 새 pane에 tab을 열고 포커스를 옮긴다.
 export function splitLeaf(l: Layout, leafId: string, direction: "row" | "column", tab?: Omit<Tab, "id">): Layout {
+    if (tab && openedDraft(l, tab)) return openAtEdge(l, leafId, direction === "row" ? "right" : "bottom", tab);
     if (leaves(l.root).length >= MAX_LEAVES || depthOf(l.root, leafId) >= MAX_DEPTH) return l;
     const nid = uid("L");
     const newLeaf: Leaf = { type: "leaf", id: nid, tabs: [], active_tab: null };
@@ -200,9 +204,12 @@ export function placeTab(l: Layout, tabId: string, toLeafId: string, edge: DropE
 }
 
 /// 최근 항목 등 새 자원을 drop 위치에 연다. center는 그 pane의 같은 자원을 재사용한다.
+/// 새 대화가 이미 열려 있으면 하나 더 만들지 않고 그 탭을 가장자리로 옮긴다.
 export function openAtEdge(l: Layout, toLeafId: string, edge: DropEdge, tab: Omit<Tab, "id">): Layout {
     if (!findLeaf(l, toLeafId)) return l;
     if (edge === "center") return openTab(l, toLeafId, tab);
+    const draft = openedDraft(l, tab);
+    if (draft) return activate(placeTab(l, draft.id, toLeafId, edge), draft.id);
     if (!canSplit(l, toLeafId) || allTabs(l).length >= MAX_TABS) return l;
     const id = uid("L");
     const root = splitWith(l.root, toLeafId, edge, { type: "leaf", id, tabs: [], active_tab: null });
@@ -375,6 +382,12 @@ export function markMissing(l: Layout, exists: (t: Tab) => boolean): Set<string>
 export function mobileView(l: Layout): { leaf: Leaf; tab: Tab | undefined } {
     const leaf = focusedLeaf(l);
     return { leaf, tab: leaf.tabs.find((t) => t.id === leaf.active_tab) };
+}
+
+/// 화면에서 벗어난 새 대화 탭. 좁은 화면은 한 탭만, 가려진 배치(hidden)는 아무 탭도 보이지 않는다.
+export function leftDrafts(l: Layout, { narrow, hidden }: { narrow: boolean; hidden: boolean }): Tab[] {
+    const shown = hidden ? [] : narrow ? [mobileView(l).tab?.id] : leaves(l.root).map((leaf) => leaf.active_tab);
+    return allTabs(l).filter((tab) => tab.kind === "project" && !shown.includes(tab.id));
 }
 
 // 보류 중에는 영역과 원래 탭 배치를 보존해 실패 뒤에도 그동안의 이동·편집을 유지한다.

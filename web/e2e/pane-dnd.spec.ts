@@ -30,6 +30,8 @@ async function setup(page: Page) {
     await expect(left.getByTestId("session-view")).toBeVisible();
     const saved = async () => (await apiCall<{ layout: Layout }>("GET", `/layouts/${projectLayoutKey(device, a.id)}`)).layout;
     await expect.poll(saved).not.toBeNull();
+    // 입력 없는 새 대화는 가려지면 닫히므로, 탭 이동만 확인하도록 글을 남겨 둔다.
+    await right.getByLabel("메시지 입력").fill("남겨 둘 새 대화");
     return { one, two, three, left, right, saved };
 }
 

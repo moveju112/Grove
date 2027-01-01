@@ -2,7 +2,8 @@ import { expect, test, type Response, type Route } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { apiCall, ensureProjects, login, openProjectFiles, openProjectTerminal, state } from "./helpers";
+import { apiCall, ensureProjects, login, openProjectFiles, openProjectTerminal, setWorkspaceTabs, state } from "./helpers";
+import { emptyLayout } from "../app/state/layout";
 import { projectLayoutKey } from "../app/state/projectLayout";
 
 for (const operation of ["rename", "delete"] as const) {
@@ -107,6 +108,12 @@ for (const status of ["exited", "deleted"] as const) {
                 { id: "term", kind: "terminal", project_id: a.id, resource_id: terminal.id, title: name },
             ] },
         } });
+        // 앞 시험이 남긴 공유 대화가 복원할 터미널 탭보다 먼저 선택되지 않게 한다.
+        await setWorkspaceTabs(a.id, emptyLayout());
+        // 서버가 이어보기로 앞 시험의 마지막 프로젝트를 열지 않고 이 기기의 선택을 쓰게 한다.
+        await page.route("**/api/v1/layouts/workspace-resume", (route) => route.fulfill({
+            contentType: "application/json", body: JSON.stringify({ revision: 0, layout: null }),
+        }));
         await page.addInitScript(({ device, project }) => {
             localStorage.setItem("grove.device.id", device);
             localStorage.setItem(`grove.layout.selected.${device}`, project);

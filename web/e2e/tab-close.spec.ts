@@ -144,6 +144,8 @@ for (const mode of ["tab", "context", "browser"] as const) {
                 await expect.poll(async () => (await apiCall<Turn>("GET", `/turns/${turn!.id}`)).status).toBe("completed");
                 await expect.poll(() => apiText(`/terminals/${terminalId}/screen`)).toContain("offline-pty-42");
                 const page = await reopen();
+                // 다시 열면 이어보기가 공유 대화를 먼저 고르고, 터미널은 이 기기의 탭으로 남아 있다.
+                await page.getByRole("tab").getByRole("button", { name: terminalName, exact: true }).click();
                 const restoredTerminal = page.getByTestId("terminal-view");
                 await expect(restoredTerminal).toHaveAttribute("data-conn", "open");
                 await expect(restoredTerminal.locator(".xterm-rows")).toContainText("offline-pty-42");

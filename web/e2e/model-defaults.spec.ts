@@ -82,7 +82,7 @@ test("다른 대화에서 모델만 바꿔도 새 대화에 사용할 최신 추
         await expectComposerSetting(firstView, "추론", "high");
         await expect(input).toHaveValue("단축키 초안");
         await firstView.getByTestId("model-effort").click();
-        await expect(page.getByTestId("effort-shortcut")).toBeVisible();
+        await expect(page.getByTestId("effort-shortcut").filter({ visible: true })).toHaveCount(1);
         await page.screenshot({ path: test.info().outputPath("effort-menu.png"), animations: "disabled" });
         // 막대에 초점이 있어도 Alt+←/→는 브라우저 뒤로 가기가 아니라 단계 이동이다.
         const slider = page.getByTestId("effort-slider").filter({ visible: true });

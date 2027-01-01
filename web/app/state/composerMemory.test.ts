@@ -43,6 +43,28 @@ describe("열린 탭의 입력 메모리", () => {
         expect(reopened.read()).toBe("새 입력");
     });
 
+    it("글·첨부·끝나지 않은 전송이 없는 탭만 빈 입력으로 본다", () => {
+        const memory = new ComposerMemory();
+        const text = memory.cell("project:a", "tab-a", "text", () => "");
+        const files = memory.cell("project:a", "tab-a", "attachments", () => [] as string[]);
+        const busy = memory.cell("project:a", "tab-a", "busy", () => false);
+        memory.cell("project:a", "tab-b", "text", () => "다른 탭의 글");
+        expect(memory.pristine("tab-a")).toBe(true);
+        expect(memory.pristine("tab-b")).toBe(false);
+        expect(memory.pristine("열지 않은 탭")).toBe(true);
+        text.set(" \n");
+        expect(memory.pristine("tab-a")).toBe(true);
+        text.set("쓰던 글");
+        expect(memory.pristine("tab-a")).toBe(false);
+        text.set("");
+        files.set(["attachment-a"]);
+        expect(memory.pristine("tab-a")).toBe(false);
+        files.set([]);
+        // 보내는 동안 입력창은 비지만 만들어질 대화가 이 탭을 이어받는다.
+        busy.set(true);
+        expect(memory.pristine("tab-a")).toBe(false);
+    });
+
     it("화면이 쓰는 입력에 미전송 글이나 첨부가 있을 때만 다시 로드로 잃을 입력으로 본다", () => {
         const memory = new ComposerMemory();
         const text = memory.cell("session:a", "tab-a", "text", () => "");

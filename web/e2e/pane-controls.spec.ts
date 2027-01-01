@@ -7,17 +7,23 @@ import { apiCall, composerOption, ensureProfile, login, openTool, script, splitN
 import type { Layout } from "../app/state/layout";
 import { workspaceTabs, workspaceTabsKey } from "../app/state/workspaceTabs";
 
-async function setup(page: Page, direction: "row" | "column" = "column") {
+async function setup(page: Page, direction: "row" | "column" = "column", extraSessions = 0) {
     const root = mkdtempSync(join(dirname(state().projA), "pane-controls-"));
     const a = await apiCall<{ id: string; name: string }>("POST", "/projects", { root_path: root });
     await ensureProfile();
     const title = `pane-controls-${randomUUID()}`;
     const s = await apiCall<{ id: string }>("POST", `/projects/${a.id}/sessions`, { title });
+    const extra = [];
+    for (let i = 0; i < extraSessions; i++) {
+        const session = await apiCall<{ id: string }>("POST", `/projects/${a.id}/sessions`, { title: `추가 대화 ${i + 1}` });
+        extra.push({ id: `extra-${i}`, kind: "session" as const, project_id: a.id, resource_id: session.id, title: `추가 대화 ${i + 1}` });
+    }
     const device = `panes-${randomUUID()}`;
     const layout: Layout = { schema: 1, focused_leaf: "left", root: {
         type: "split", direction, ratio: 0.35, children: [
             { type: "leaf", id: "left", active_tab: "session", tabs: [
                 { id: "session", kind: "session", project_id: a.id, resource_id: s.id, title },
+                ...extra,
             ] },
             { type: "leaf", id: "right", active_tab: "project", tabs: [
                 { id: "project", kind: "project", project_id: a.id, resource_id: a.id, title: a.name },
@@ -36,18 +42,15 @@ async function setup(page: Page, direction: "row" | "column" = "column") {
 }
 
 test("탭이 넘쳐도 양쪽 영역의 본문 높이가 어긋나지 않고 아이콘으로 분할을 복원한다", async ({ page }, info) => {
-    const { left, right } = await setup(page, "row");
+    const { left, right } = await setup(page, "row", 6);
     const list = left.getByRole("tablist", { name: "열린 대화와 화면" });
     const fits = () => list.evaluate((el) => el.scrollWidth <= el.clientWidth);
     const contentTop = async () => Promise.all([left, right].map((pane) =>
         pane.getByTestId("pane-viewport").evaluate((el) => el.getBoundingClientRect().top)));
-    expect(await fits()).toBe(true);
+    await expect.poll(fits).toBe(false);
     const before = await contentTop();
     expect(before[0]).toBe(before[1]);
-
-    const plus = left.getByRole("button", { name: "새 대화 탭", exact: true });
-    for (let i = 0; i < 6; i++) await plus.click();
-    await expect.poll(fits).toBe(false);
+    await left.getByTestId("tab-title").last().click();
     await expect.poll(() => list.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
     expect(await contentTop()).toEqual(before);
     await page.screenshot({ path: info.outputPath("pane-tab-overflow.png"), animations: "disabled" });
@@ -256,35 +259,36 @@ test("전송 중 탭을 옮겨도 중복 전송하지 않고 늦은 응답이 �
     }
 });
 
-test("분할 버튼 없이 새 대화 탭을 오른쪽·아래로 드래그해 독립된 영역을 연다", async ({ page }) => {
-    const { left, s } = await setup(page);
+test("분할 버튼 없이 +를 오른쪽·아래로 끌면 쓰던 새 대화 하나를 그 자리로 옮긴다", async ({ page }) => {
+    const { left, right, s } = await setup(page);
     await expect(page.getByRole("group", { name: "화면 분할", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "오른쪽으로 분할", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "아래로 분할", exact: true })).toHaveCount(0);
     const sessionsBefore = await page.getByTestId("session-view").count();
+    await right.getByLabel("메시지 입력").fill("쓰던 새 대화");
+    const focused = page.locator('[data-testid="pane"][data-focused="true"]');
     await splitNewConversation(left, "right");
-    await expect(page.getByTestId("pane")).toHaveCount(3);
     await expect(page.getByTestId("split-row")).toHaveCount(1);
-    const first = page.locator('[data-testid="pane"][data-focused="true"]');
-    await expect(first.getByTestId("project-view")).toBeVisible();
-    await expect(first.getByLabel("메시지 입력")).toBeEmpty();
-    await first.getByLabel("메시지 입력").fill("오른쪽 새 대화");
-    const firstId = await first.getAttribute("data-leaf");
+    await expect(page.getByTestId("split-column")).toHaveCount(0);
+    await expect(page.getByTestId("pane")).toHaveCount(2);
+    await expect(focused.getByTestId("project-view").getByLabel("메시지 입력")).toHaveValue("쓰던 새 대화");
     await splitNewConversation(left, "bottom");
-    await expect(page.getByTestId("pane")).toHaveCount(4);
-    await expect(page.getByTestId("split-column")).toHaveCount(2);
-    await expect(page.locator('[data-testid="pane"][data-focused="true"]').getByLabel("메시지 입력")).toBeEmpty();
-    await expect(page.locator(`[data-leaf="${firstId}"]`).getByLabel("메시지 입력")).toHaveValue("오른쪽 새 대화");
+    await expect(page.getByTestId("split-column")).toHaveCount(1);
+    await expect(page.getByTestId("split-row")).toHaveCount(0);
+    await expect(page.getByTestId("pane")).toHaveCount(2);
+    await expect(focused.getByTestId("project-view").getByLabel("메시지 입력")).toHaveValue("쓰던 새 대화");
     await expect(left.locator(`[data-session="${s.id}"]`)).toBeVisible();
     await expect(page.getByTestId("session-view")).toHaveCount(sessionsBefore);
 });
 
 test("탭 줄의 +를 영역 가장자리로 끌어 놓으면 분할하며 새 대화를 연다", async ({ page }) => {
-    const { left, s } = await setup(page);
+    const { left, right, s } = await setup(page);
+    await right.getByRole("button", { name: "탭 닫기", exact: true }).click();
+    await expect(page.getByTestId("pane")).toHaveCount(1);
     const plus = left.getByRole("button", { name: "새 대화 탭", exact: true });
     const bounds = (await left.boundingBox())!;
     await plus.dragTo(left, { targetPosition: { x: bounds.width - 12, y: bounds.height / 2 } });
-    await expect(page.getByTestId("pane")).toHaveCount(3);
+    await expect(page.getByTestId("pane")).toHaveCount(2);
     await expect(page.getByTestId("split-row")).toHaveCount(1);
     await expect(left.getByRole("tab")).toHaveCount(1);
     await expect(left.locator(`[data-session="${s.id}"]`)).toBeVisible();
@@ -293,28 +297,34 @@ test("탭 줄의 +를 영역 가장자리로 끌어 놓으면 분할하며 새 �
     await expect(added.getByTestId("project-view")).toBeVisible();
     await expect(added.getByLabel("메시지 입력")).toBeEmpty();
     await plus.dragTo(left.getByRole("tablist"));
-    await expect(page.getByTestId("pane")).toHaveCount(3);
-    await expect(left.getByRole("tab")).toHaveCount(2);
+    await expect(page.getByTestId("pane")).toHaveCount(2);
+    await expect(left.getByRole("tab")).toHaveCount(1);
+    await expect(added.getByRole("tab", { selected: true })).toHaveText("새 대화");
 });
 
 test("오른쪽 끝에 탭을 드래그하면 2~5개 영역의 표시 폭이 같아진다", async ({ page }) => {
     await page.setViewportSize({ width: 1640, height: 900 });
-    const { left, right } = await setup(page);
+    const { left, right } = await setup(page, "column", 4);
     const bottom = (await right.boundingBox())!;
     const row = page.getByTestId("split-row").first();
     const panes = row.getByTestId("pane");
-    await splitNewConversation(left, "right");
+    const split = async (target: typeof left) => {
+        const bounds = (await target.boundingBox())!;
+        await left.getByTestId("tab-title").last().dragTo(target, { targetPosition: { x: bounds.width - 12, y: bounds.height / 2 } });
+    };
+    await split(left);
     for (let count = 2; count <= 5; count++) {
         await expect(panes).toHaveCount(count);
         const widths = await panes.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().width));
         expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(1);
-        if (count < 5) await splitNewConversation(panes.last(), "right");
+        if (count < 5) await split(panes.last());
     }
     expect(await right.boundingBox()).toEqual(bottom);
 });
 
-test("탭 옆 +는 새 대화를 추가하고 첫 전송은 그 탭만 새 세션으로 바꾼다", async ({ page }, info) => {
-    const { left, s, project } = await setup(page);
+test("탭 옆 +는 새 대화를 하나만 열고 첫 전송은 그 탭만 새 세션으로 바꾼다", async ({ page }, info) => {
+    const { left, right, s, project } = await setup(page);
+    await right.getByRole("button", { name: "탭 닫기", exact: true }).click();
     const plus = left.getByRole("button", { name: "새 대화 탭", exact: true });
     const tab = await left.getByRole("tab").last().boundingBox();
     const button = await plus.boundingBox();
@@ -326,19 +336,19 @@ test("탭 옆 +는 새 대화를 추가하고 첫 전송은 그 탭만 새 세�
     await expect(left.getByRole("tab", { selected: true })).toHaveText("새 대화");
     await expect(left.getByLabel("메시지 입력")).toBeEmpty();
     await plus.click();
-    await expect(left.getByRole("tab")).toHaveCount(3);
+    await expect(left.getByRole("tab")).toHaveCount(2);
     await expect(left.getByLabel("메시지 입력")).toBeEmpty();
     const opened = await apiCall<{ items: { id: string }[] }>("GET", `/projects/${project.id}/sessions`);
     expect(opened.items).toHaveLength(before.items.length);
     await page.reload();
-    await expect(left.getByRole("tab")).toHaveCount(3);
+    await expect(left.getByRole("tab")).toHaveCount(2);
     await expect(left.getByRole("tab", { selected: true })).toHaveText("새 대화");
     await expect(left.getByLabel("메시지 입력")).toBeEmpty();
     await composerOption(left, "보내기 방식", "save");
     await left.getByLabel("메시지 입력").fill("탭에서 만든 새 세션");
     await left.getByRole("button", { name: "보내기", exact: true }).click();
     await expect(left.getByTestId("msg-user")).toContainText("탭에서 만든 새 세션");
-    await expect(left.getByRole("tab")).toHaveCount(3);
+    await expect(left.getByRole("tab")).toHaveCount(2);
     const createdId = await left.getByTestId("session-view").getAttribute("data-session");
     expect(createdId).not.toBe(s.id);
     const after = await apiCall<{ items: { id: string }[] }>("GET", `/projects/${project.id}/sessions`);

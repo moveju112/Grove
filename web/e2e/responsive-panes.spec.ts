@@ -26,6 +26,8 @@ async function setup(page: Page) {
     } };
     await apiCall("PUT", `/layouts/${device}`, { expected_revision: 0, layout });
     const narrow = structuredClone(layout);
+    // 좁은 화면에서 가려진 빈 새 대화는 닫히므로 새 대화부터 보이게 한다.
+    narrow.focused_leaf = "writing";
     if (narrow.root.type === "split") for (const child of narrow.root.children) {
         if (child.type === "leaf") {
             child.tabs.forEach((tab) => { tab.id += "-narrow"; });
@@ -74,13 +76,15 @@ test("폭·가로세로·키보드 높이 전환 뒤에도 배치별 입력 DOM�
     await expect(page.locator('[data-testid="pane"]:visible')).toHaveCount(1);
     expect(await input!.evaluate((node) => node.isConnected)).toBe(true);
     await closeMobileSidebar(page);
+    await page.locator('[data-leaf="writing"]:visible').getByLabel("메시지 입력").fill("narrow writing draft");
+    await activateMobileTab(page, title);
     const narrowInput = page.locator('[data-leaf="reading"]:visible').getByLabel("메시지 입력");
     await expect(narrowInput).toBeVisible();
     await narrowInput.fill("narrow reading draft");
     const narrow = await narrowInput.elementHandle();
     await activateMobileTab(page, "새 대화");
     await startProjectConversation(page.locator('[data-leaf="writing"]:visible'));
-    await page.locator('[data-leaf="writing"]:visible').getByLabel("메시지 입력").fill("narrow writing draft");
+    await expect(page.locator('[data-leaf="writing"]:visible').getByLabel("메시지 입력")).toHaveValue("narrow writing draft");
     await expect(page.locator('[data-testid="pane"]:visible')).toHaveCount(1);
     await activateMobileTab(page, title);
     await expect(narrowInput).toHaveValue("narrow reading draft");
@@ -150,9 +154,9 @@ test("로그아웃은 숨긴 배치까지 폐기하고 늦은 저장이 기기 �
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.locator('[data-testid="pane"]:visible')).toHaveCount(1);
     await closeMobileSidebar(page);
-    await page.locator('[data-layout-mode="narrow"] [data-leaf="reading"]').getByLabel("메시지 입력").fill("private narrow draft");
+    await page.locator('[data-layout-mode="narrow"] [data-leaf="writing"]').getByLabel("메시지 입력").fill("private narrow draft");
     const wideInput = await page.locator('[data-layout-mode="wide"] [data-leaf="writing"]').getByLabel("메시지 입력").elementHandle();
-    const narrowInput = await page.locator('[data-layout-mode="narrow"] [data-leaf="reading"]').getByLabel("메시지 입력").elementHandle();
+    const narrowInput = await page.locator('[data-layout-mode="narrow"] [data-leaf="writing"]').getByLabel("메시지 입력").elementHandle();
     await openSettings(page, "local");
     await page.getByLabel("설정 검색").fill("로그아웃");
     await page.getByRole("button", { name: "이 브라우저에서 로그아웃" }).click();

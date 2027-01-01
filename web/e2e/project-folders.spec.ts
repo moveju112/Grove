@@ -11,13 +11,24 @@ async function showSidebar(page: Page) {
 }
 
 async function dragProject(page: Page, source: Locator, target: Locator, touch: boolean, screenshot?: string) {
-    if (!touch) return source.dragTo(target);
+    if (!touch) {
+        // 펼친 대화 목록이 길면 놓을 곳이 화면 밖에 있다. 끌기를 시작한 뒤에 대상까지 스크롤한다.
+        await source.hover();
+        const from = (await source.boundingBox())!;
+        await page.mouse.down();
+        await page.mouse.move(from.x + from.width / 2 + 12, from.y + from.height / 2, { steps: 3 });
+        await target.hover();
+        await target.hover();
+        await page.mouse.up();
+        return;
+    }
     const cdp = await page.context().newCDPSession(page);
     try {
         await source.scrollIntoViewIfNeeded();
         const from = (await source.boundingBox())!;
         await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: from.x + 55, y: from.y + from.height / 2 }] });
         await expect(source.locator("..")).toHaveAttribute("data-order-dragging", "true");
+        await target.scrollIntoViewIfNeeded();
         const to = (await target.boundingBox())!;
         await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: to.x + 55, y: to.y + to.height / 2 }] });
         await expect(target).toHaveAttribute("data-folder-drop", "true");

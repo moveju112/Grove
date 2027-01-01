@@ -50,7 +50,7 @@ test("두 프로젝트를 좌우·위아래로 열고 각 탭이 자기 프로�
     await login(page);
     const recent = page.getByRole("region", { name: "최근", exact: true });
     await recent.getByRole("button", { name: /A의 대화/ }).click();
-    await expect(page.getByTestId("session-view")).toHaveAttribute("data-session", sa.id);
+    await expect(page.getByTestId("session-view").filter({ visible: true })).toHaveAttribute("data-session", sa.id);
     // 프로젝트 자체를 오른쪽에 배치한 뒤 같은 영역에서 B의 대화를 연다.
     const aPane = page.locator(`[data-project-pane="${a.id}"]`).getByTestId("pane");
     const bPane = page.locator(`[data-project-pane="${b.id}"]`).getByTestId("pane");
@@ -63,12 +63,10 @@ test("두 프로젝트를 좌우·위아래로 열고 각 탭이 자기 프로�
     await expect(page.getByTestId("pane").filter({ visible: true })).toHaveCount(2);
     const divider = page.getByTestId("project-divider");
     await expect(divider).toHaveAttribute("data-direction", "row");
-    const views = page.getByTestId("session-view");
-    await expect(views.nth(0)).toHaveAttribute("data-session", sa.id);
-    await expect(views.nth(1)).toHaveAttribute("data-session", sb.id);
+    await expect(aPane.getByTestId("session-view")).toHaveAttribute("data-session", sa.id);
+    await expect(bPane.getByTestId("session-view")).toHaveAttribute("data-session", sb.id);
     // 각 pane에서 메시지 저장 → 원래 세션에만 기록(FLOW-11)
-    for (const [i, text] of [[0, "왼쪽에서"], [1, "오른쪽에서"]] as const) {
-        const pane = page.getByTestId("pane").nth(i);
+    for (const [pane, text] of [[aPane, "왼쪽에서"], [bPane, "오른쪽에서"]] as const) {
         await composerOption(pane, "보내기 방식", "save");
         await pane.getByLabel("메시지 입력").fill(text);
         await pane.getByRole("button", { name: "보내기", exact: true }).click();
@@ -91,7 +89,8 @@ test("두 프로젝트를 좌우·위아래로 열고 각 탭이 자기 프로�
     expect((await bPane.boundingBox())!.y).toBeGreaterThan((await aPane.boundingBox())!.y);
     // 연결된 프로젝트 영역은 남지만 B 대화 탭만 사라진다.
     await bPane.getByRole("tab", { name: /B의 대화/ }).getByRole("button", { name: "탭 닫기", exact: true }).click();
-    await expect(bPane.getByTestId("session-view")).toHaveCount(0);
+    await expect(bPane.getByRole("tab", { name: /B의 대화/ })).toHaveCount(0);
+    await expect(sessionView(page, sb.id)).toHaveCount(0);
     await expect(aPane.getByTestId("session-view")).toHaveAttribute("data-session", sa.id);
     const still = await apiCall<{ archived_at: string | null }>("GET", `/sessions/${sb.id}`);
     expect(still.archived_at).toBeNull();

@@ -15,14 +15,19 @@ test.afterEach(async ({ page }) => {
     await setWorkspaceTabs(id, emptyLayout());
 });
 
-async function setup(page: Page, installed = true) {
+async function setup(page: Page, installed = true, extraSessions = 0) {
     const root = mkdtempSync(join(dirname(state().projA), "shortcuts-"));
     const a = await apiCall<{ id: string; name: string }>("POST", "/projects", { root_path: root });
     const session = await apiCall<{ id: string }>("POST", `/projects/${a.id}/sessions`, { title: `shortcut-${randomUUID()}` });
+    const extra = await Promise.all(Array.from({ length: extraSessions }, async (_, i) => {
+        const created = await apiCall<{ id: string }>("POST", `/projects/${a.id}/sessions`, { title: `추가 세션 ${i + 1}` });
+        return { id: `extra-${i}`, kind: "session" as const, project_id: a.id, resource_id: created.id, title: `추가 세션 ${i + 1}` };
+    }));
     const device = `shortcuts-${randomUUID()}`;
     const layout: Layout = { schema: 1, focused_leaf: "main", root: {
         type: "leaf", id: "main", active_tab: "session", tabs: [
             { id: "session", kind: "session", project_id: a.id, resource_id: session.id, title: "기존 세션" },
+            ...extra,
         ],
     } };
     const base = `${device}${page.viewportSize()!.width <= 760 ? "-narrow" : ""}`;
@@ -66,20 +71,22 @@ test("PWA 단축키는 새 초안·탭 이동·화면 닫기를 수행하며 취
     await expect(page.getByTestId("project-view").getByLabel("메시지 입력")).toBeFocused();
     await page.getByTestId("project-view").getByLabel("메시지 입력").fill("새 초안");
     await page.keyboard.press("Control+t");
-    await expect(page.getByRole("tab", { name: /새 대화/ })).toHaveCount(2);
-    await expect(page.getByTestId("project-view").getByLabel("메시지 입력")).toHaveValue("");
+    await expect(page.getByRole("tab", { name: /새 대화/ })).toHaveCount(1);
+    await expect(page.getByTestId("project-view").getByLabel("메시지 입력")).toHaveValue("새 초안");
     await page.keyboard.press("Control+Shift+Tab");
+    await expect(page.getByTestId("session-view")).toBeVisible();
+    await page.keyboard.press("Control+Tab");
     await expect(page.getByTestId("project-view").getByLabel("메시지 입력")).toHaveValue("새 초안");
     await page.keyboard.press("Control+1");
     await expect(page.getByTestId("session-view")).toBeVisible();
     await expect(page.getByLabel("메시지 입력", { exact: true })).toHaveValue("기존 입력 보존");
     await page.keyboard.press("Control+9");
-    await expect(page.getByTestId("project-view").getByLabel("메시지 입력")).toHaveValue("");
+    await expect(page.getByTestId("project-view").getByLabel("메시지 입력")).toHaveValue("새 초안");
     await page.keyboard.press("Control+Tab");
     await expect(page.getByTestId("session-view")).toBeVisible();
     await page.keyboard.press("Control+w");
     await expect(page.getByTestId("session-view")).toHaveCount(0);
-    await expect(page.getByRole("tab", { name: /새 대화/ })).toHaveCount(2);
+    await expect(page.getByRole("tab", { name: /새 대화/ })).toHaveCount(1);
     expect(await apiCall("GET", `/sessions/${session.id}`)).toMatchObject({ id: session.id });
     const sessions = await apiCall<{ items: { id: string }[] }>("GET", `/projects/${project.id}/sessions?limit=200`);
     expect(sessions.items.some((item) => item.id === session.id)).toBe(true);
@@ -93,7 +100,7 @@ test("PWA 단축키는 새 초안·탭 이동·화면 닫기를 수행하며 취
     await page.keyboard.press("Control+,");
     await expect(page.getByTestId("settings")).toBeVisible();
     await page.keyboard.press("Control+t");
-    await expect(page.getByRole("tab", { name: /새 대화/, includeHidden: true })).toHaveCount(2);
+    await expect(page.getByRole("tab", { name: /새 대화/, includeHidden: true })).toHaveCount(1);
 });
 
 test("Ctrl+Shift+T는 현재 프로젝트에 새 터미널을 열고 바로 입력할 수 있다", async ({ page }) => {
@@ -220,12 +227,11 @@ test("터미널을 여는 동안 연속 단축키는 중복 생성하지 않는�
 });
 
 test("탭 한도에서는 단축키로 보이지 않는 터미널 프로세스를 만들지 않는다", async ({ page }) => {
-    const { project } = await setup(page);
+    const { project } = await setup(page, true, MAX_TABS - 1);
     let creates = 0;
     page.on("request", (request) => {
         if (request.method() === "POST" && new URL(request.url()).pathname === `/api/v1/projects/${project.id}/terminals`) creates++;
     });
-    for (let index = 1; index < MAX_TABS; index++) await page.keyboard.press("Control+t");
     await expect(page.getByRole("tab")).toHaveCount(MAX_TABS);
     await page.keyboard.press("Control+Shift+t");
     await expect(page.getByTestId("tab-close-error")).toContainText("열린 탭이 많아요");
@@ -265,8 +271,10 @@ test("설정에서 조합 변경·중복 차단·해제·복원·재시작 후 �
     await selectChoice(settings.getByRole("combobox", { name: "단축키 프리셋" }), "default");
     await expect(input).toHaveValue("Ctrl+T");
     await page.getByRole("button", { name: "설정 닫기", exact: true }).click();
+    await page.getByTestId("tab-title").filter({ hasNotText: "새 대화" }).first().click();
+    await expect(page.getByRole("tab", { name: /새 대화/ })).toHaveCount(0);
     await page.keyboard.press("Control+t");
-    await expect(page.getByRole("tab", { name: /새 대화/ })).toHaveCount(2);
+    await expect(page.getByRole("tab", { name: /새 대화/ })).toHaveCount(1);
 });
 
 test("일반 브라우저 탭의 예약키는 앱이 가로채지 않는다", async ({ page }) => {

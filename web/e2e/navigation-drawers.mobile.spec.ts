@@ -160,12 +160,10 @@ test("마지막 탭을 닫아도 빈 화면에서 양쪽 서랍을 열고 오른
     await page.getByRole("button", { name: "열린 세션", exact: true }).tap();
     await start.tap();
     await expect(right).toHaveJSProperty("open", false);
-    await expect(input).toHaveValue("");
-    await page.getByRole("button", { name: "열린 세션", exact: true }).tap();
-    const drafts = right.getByTestId("mobile-open-tab");
-    await expect(drafts).toHaveCount(2);
-    await drafts.first().getByRole("button", { name: "새 대화", exact: true }).tap();
     await expect(input).toHaveValue("첫 탭의 초안");
+    await expect(input).toBeFocused();
+    await page.getByRole("button", { name: "열린 세션", exact: true }).tap();
+    await expect(right.getByTestId("mobile-open-tab")).toHaveCount(1);
 });
 
 test("오른쪽 서랍에서 새 터미널을 열고 다른 탭에서 실행 중인 터미널로 돌아온다", async ({ page }, info) => {
@@ -183,11 +181,17 @@ test("오른쪽 서랍에서 새 터미널을 열고 다른 탭에서 실행 중
         await page.getByRole("button", { name: "열린 세션", exact: true }).tap();
         const terminals = right.getByRole("region", { name: "터미널", exact: true });
         await expect(terminals.getByRole("button", { name: "기존 터미널", exact: true })).toBeVisible();
-        const create = terminals.getByRole("button", { name: "새 터미널", exact: true });
+        const create = right.getByRole("button", { name: "새 터미널", exact: true });
         await expect(create).toBeInViewport({ ratio: 1 });
         const box = (await create.boundingBox())!;
         expect(box.width).toBeGreaterThanOrEqual(32);
         expect(box.height).toBeGreaterThanOrEqual(32);
+        // 새 대화와 터미널 목록은 위에 두고 새 터미널 버튼만 서랍 아래에 고정한다.
+        const draft = right.getByRole("button", { name: "새 대화", exact: true });
+        const drawerBox = (await right.boundingBox())!;
+        expect((await draft.boundingBox())!.y).toBeLessThan(drawerBox.y + drawerBox.height / 4);
+        expect((await terminals.boundingBox())!.y).toBeLessThan(drawerBox.y + drawerBox.height / 2);
+        expect(drawerBox.y + drawerBox.height - (box.y + box.height)).toBeLessThanOrEqual(16);
         await page.screenshot({ path: info.outputPath("terminal-drawer-390.png") });
         await create.tap();
         await expect(right).toHaveJSProperty("open", false);
@@ -197,7 +201,8 @@ test("오른쪽 서랍에서 새 터미널을 열고 다른 탭에서 실행 중
         // 새 대화 탭으로 옮겨도 열린 터미널 탭과 탭 없는 실행 중 터미널로 돌아갈 수 있다.
         await page.getByRole("button", { name: "열린 세션", exact: true }).tap();
         await expect(terminals.getByTestId("mobile-open-tab")).toHaveCount(1);
-        await right.getByRole("region", { name: "새 대화 탭", exact: true }).getByRole("button", { name: "새 대화", exact: true }).tap();
+        await expect(draft).toHaveCount(0);
+        await right.getByRole("button", { name: "새 대화 시작", exact: true }).tap();
         await expect(page.getByTestId("project-view").filter({ visible: true })).toBeVisible();
         await page.getByRole("button", { name: "열린 세션", exact: true }).tap();
         await terminals.getByTestId("mobile-open-tab").getByRole("button", { name: "터미널", exact: true }).tap();
@@ -373,22 +378,24 @@ test("최근 시간 범위는 느린 재조회 중에도 목록·높이를 유�
     const { a } = await ensureProjects();
     const session = await apiCall<{ id: string }>("POST", `/projects/${a.id}/sessions`, { title: "필터 전환 중 남아 있는 대화" });
     await apiCall("POST", "/recent/touch", { kind: "session", project_id: a.id, resource_id: session.id });
-    await login(page);
-    await page.getByRole("button", { name: "사이드바", exact: true }).click();
-    const recent = page.getByTestId("sidebar").getByRole("region", { name: "최근", exact: true });
-    await expect(recent.getByTestId("recent-item").first()).toBeVisible();
-    const original = await recent.getByTestId("recent-item").allTextContents();
-    const height = (await recent.boundingBox())!.height;
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
     const requests: string[] = [];
+    // 다른 범위는 목록이 보이는 즉시 미리 읽으므로 화면을 열기 전부터 30분 범위의 응답만 붙잡는다.
     await page.route("**/api/v1/recent?*", async (route) => {
+        const since = new URL(route.request().url()).searchParams.get("since");
         requests.push(route.request().url());
         const response = await route.fetch();
-        await gate;
+        if (since && Date.now() - Date.parse(since) < 60 * 60_000) await gate;
         await route.fulfill({ response });
     });
     try {
+        await login(page);
+        await page.getByRole("button", { name: "사이드바", exact: true }).click();
+        const recent = page.getByTestId("sidebar").getByRole("region", { name: "최근", exact: true });
+        await expect(recent.getByTestId("recent-item").first()).toBeVisible();
+        const original = await recent.getByTestId("recent-item").allTextContents();
+        const height = (await recent.boundingBox())!.height;
         await recent.getByRole("button", { name: "최근 30분 범위", exact: true }).click();
         await expect(recent.getByTestId("recent-list")).toHaveAttribute("aria-busy", "true");
         expect(await recent.getByTestId("recent-item").allTextContents()).toEqual(original);

@@ -77,7 +77,7 @@ test("미지원 복사·첨부 진입점에서 원문과 대안을 보존한다"
     await composerOption(project, "보내기 방식", "save");
     await project.getByLabel("메시지 입력").fill(text);
     await project.getByRole("button", { name: "보내기", exact: true }).click();
-    const message = page.locator("[data-seq]").filter({ has: page.getByTestId("msg-user") }).last();
+    const message = page.locator("[data-seq]").filter({ visible: true, has: page.getByTestId("msg-user") }).last();
     await message.getByTestId("msg-copy").click();
     const manual = message.getByLabel("메시지 원문 수동 복사");
     await expect(manual).toHaveValue(text);

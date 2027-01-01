@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
     allTabs, closeLeaf, closeTab, emptyLayout, fileTarget, focusedLeaf, isValid, leaves, markMissing, MAX_LEAVES, mobileView, moveTab, openAtEdge, openResource, openTab,
-    parseOpenTarget, placeTab, replaceTab, setDirection, setRatio, splitLeaf, tabTitle,
+    leftDrafts, parseOpenTarget, placeTab, replaceTab, setDirection, setRatio, splitLeaf, tabTitle,
     type Layout, type Node,
 } from "./layout";
 
@@ -137,20 +137,47 @@ function validAfter(l: Layout) {
 }
 
 describe("layout", () => {
-    it("새 대화는 같은 프로젝트에서도 별도 탭으로 열고 전송 후 같은 탭을 세션으로 바꾼다", () => {
+    it("새 대화는 여는 경로와 관계없이 하나만 두고 전송 후 같은 탭을 세션으로 바꾼다", () => {
         let l = emptyLayout();
         const draft = { kind: "project" as const, project_id: "A", title: "새 대화" };
         l = openTab(l, l.focused_leaf, draft);
         const first = focusedLeaf(l).active_tab!;
-        l = openTab(l, l.focused_leaf, draft);
-        const second = focusedLeaf(l).active_tab!;
-        expect(allTabs(l)).toHaveLength(2);
-        expect(first).not.toBe(second);
+        const draftLeaf = l.focused_leaf;
+        l = splitLeaf(l, l.focused_leaf, "row", sB);
+        const sessionLeaf = l.focused_leaf;
+        for (const target of [draft, { ...draft, resource_id: "A" }]) {
+            for (const opened of [openTab(l, sessionLeaf, target), openResource(l, target), openAtEdge(l, sessionLeaf, "center", target)]) {
+                expect(allTabs(opened)).toHaveLength(2);
+                expect(opened.focused_leaf).toBe(draftLeaf);
+                expect(focusedLeaf(opened).active_tab).toBe(first);
+            }
+            // 가장자리에 놓거나 분할로 열면 있던 탭을 옮긴다.
+            for (const moved of [openAtEdge(l, sessionLeaf, "right", target), splitLeaf(l, sessionLeaf, "row", target)]) {
+                expect(leaves(moved.root).map((leaf) => leaf.tabs.map((tab) => tab.id))).toEqual([[expect.any(String)], [first]]);
+                expect(focusedLeaf(moved).active_tab).toBe(first);
+                expect(isValid(moved)).toBe(true);
+            }
+        }
         const next = replaceTab(l, first, sA);
-        expect(allTabs(next)).toEqual([{ ...sA, id: first }, { ...draft, id: second }]);
-        expect(focusedLeaf(next).active_tab).toBe(second);
+        expect(allTabs(next)[0]).toEqual({ ...sA, id: first });
+        expect(next.focused_leaf).toBe(sessionLeaf);
         expect(isValid(next)).toBe(true);
         expect(replaceTab(next, "closed-tab", sA)).toBe(next);
+    });
+
+    it("화면에서 벗어난 새 대화만 고른다", () => {
+        const draft = { kind: "project" as const, project_id: "A", title: "새 대화" };
+        let l = emptyLayout();
+        l = openTab(l, l.focused_leaf, draft);
+        const split = splitLeaf(l, l.focused_leaf, "row", sA);
+        const ids = (layout: Layout, narrow: boolean, hidden = false) => leftDrafts(layout, { narrow, hidden }).map((tab) => tab.id);
+        const id = allTabs(l)[0]!.id;
+        expect(ids(l, false)).toEqual([]);
+        expect(ids(l, false, true)).toEqual([id]);
+        expect(ids(openTab(l, l.focused_leaf, sA), false)).toEqual([id]);
+        // 분할해 함께 보이면 남기고, 한 탭만 보이는 좁은 화면에서는 벗어난 것으로 본다.
+        expect(ids(split, false)).toEqual([]);
+        expect(ids(split, true)).toEqual([id]);
     });
 
     it("새 대화 분할은 기존 세션을 복사하지 않고 선택한 방향에 빈 입력 탭을 만든다", () => {

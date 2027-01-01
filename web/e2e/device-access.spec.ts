@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { apiCall, ensureProjects, login, openDetails, openSettings } from "./helpers";
+import { apiCall, ensureProjects, login, openDetails, openSettings, showProjectView } from "./helpers";
 
 test("기기를 폐기하면 연결 중인 브라우저와 터미널이 차단되고 다른 기기의 공유 실행은 남는다", async ({ page, browser }) => {
     const { a } = await ensureProjects();
@@ -11,6 +11,7 @@ test("기기를 폐기하면 연결 중인 브라우저와 터미널이 차단�
         const other = await context.newPage();
         device = await login(other);
         await other.getByRole("button", { name: a.name, exact: true }).first().click();
+        await showProjectView(other);
         const terminals = other.getByTestId("terminal-list");
         await openDetails(terminals, "터미널");
         const before = await apiCall<{ terminals: { id: string }[] }>("GET", `/projects/${a.id}/terminals`);

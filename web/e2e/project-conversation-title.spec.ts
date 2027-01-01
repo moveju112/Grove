@@ -30,16 +30,15 @@ for (const width of [390, 1280]) {
                 await expect(tab.getByRole("button", { name: "새 대화", exact: true })).toBeVisible();
                 await expect(tab.getByRole("button", { name: "새 대화 탭 닫기", exact: true })).toBeVisible();
                 const drawer = page.getByTestId("mobile-drawer-right");
-                const bottomGap = await tab.evaluate((row) =>
-                    row.closest("dialog")!.getBoundingClientRect().bottom - row.getBoundingClientRect().bottom);
-                expect(bottomGap).toBeGreaterThanOrEqual(0);
-                expect(bottomGap).toBeLessThanOrEqual(16);
+                const top = await tab.evaluate((row) =>
+                    row.getBoundingClientRect().top - row.closest("dialog")!.getBoundingClientRect().top);
+                expect(top).toBeLessThanOrEqual(96);
                 await drawer.screenshot({ path: info.outputPath("new-conversation-drawer-390.png") });
                 await tab.getByRole("button", { name: "새 대화", exact: true }).click();
             } else {
                 await expect(page.getByTestId("tab-title").filter({ visible: true })).toHaveText(["새 대화"]);
                 await page.getByRole("button", { name: "새 대화 탭", exact: true }).click();
-                await expect(page.getByTestId("tab-title").filter({ visible: true })).toHaveText(["새 대화", "새 대화"]);
+                await expect(page.getByTestId("tab-title").filter({ visible: true })).toHaveText(["새 대화"]);
             }
             await expect(page.getByRole("heading", { name: project.name, exact: true })).toHaveCount(0);
             expect((await apiCall<{ items: unknown[] }>("GET", `/projects/${project.id}/sessions`)).items).toEqual([]);
@@ -66,6 +65,10 @@ for (const width of [390, 1280]) {
             await apiCall("PUT", `/layouts/${width < 760 ? `${device}-narrow` : device}`, { expected_revision: 0, layout });
             await page.addInitScript((id) => localStorage.setItem("grove.device.id", id), device);
             await login(page);
+            // 앞 시험이 남긴 공유 대화가 먼저 열릴 수 있으므로 대상 프로젝트를 직접 고른다.
+            const sidebar = page.getByRole("button", { name: "사이드바", exact: true });
+            if (await sidebar.getAttribute("aria-expanded") !== "true") await sidebar.click();
+            await page.getByTestId("project-row").getByRole("button", { name: project.name, exact: true }).click();
             const view = page.getByTestId("project-view").filter({ visible: true });
             await expect(view.getByLabel("메시지 입력", { exact: true })).toBeVisible();
             await expect(view.getByRole("heading", { name: project.name, exact: true })).toHaveCount(0);
@@ -75,13 +78,16 @@ for (const width of [390, 1280]) {
                 const drawer = page.getByTestId("mobile-drawer-right");
                 const draft = drawer.getByRole("button", { name: "새 대화", exact: true });
                 const sessions = drawer.getByRole("group", { name: "현재 프로젝트 세션" });
-                await expect(sessions.getByRole("button", { name: "보존할 대화 제목", exact: true })).toBeInViewport();
+                // 새 대화가 맨 위, 그 아래는 최근에 연 세션부터다. 새 터미널 버튼은 스크롤과 관계없이 남는다.
+                const terminal = drawer.getByRole("button", { name: "새 터미널", exact: true });
                 await expect(draft).toBeInViewport({ ratio: 1 });
-                const initialTop = await draft.evaluate((button) => button.getBoundingClientRect().top);
-                await sessions.evaluate((list) => { list.scrollTop = list.scrollHeight; });
                 await expect(sessions.getByRole("button", { name: titles.at(-1)!, exact: true })).toBeInViewport();
                 await expect(sessions.getByRole("button", { name: "보존할 대화 제목", exact: true })).not.toBeInViewport();
-                expect(await draft.evaluate((button) => button.getBoundingClientRect().top)).toBe(initialTop);
+                await expect(terminal).toBeInViewport({ ratio: 1 });
+                await sessions.evaluate((list) => { list.scrollTop = list.scrollHeight; });
+                await expect(sessions.getByRole("button", { name: "보존할 대화 제목", exact: true })).toBeInViewport();
+                await expect(draft).not.toBeInViewport();
+                await expect(terminal).toBeInViewport({ ratio: 1 });
             } else {
                 await expect(page.getByTestId("tab-title").filter({ visible: true })).toHaveText(["새 대화", "보존할 대화 제목"]);
             }

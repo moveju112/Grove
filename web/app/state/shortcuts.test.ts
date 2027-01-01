@@ -86,16 +86,16 @@ describe("현재 pane에만 적용되는 탭 명령", () => {
         expect(L.focusedLeaf(applyTabShortcut(L.activate(value, "one"), "lastTab")).active_tab).toBe("three");
         expect(applyTabShortcut(value, "tab8")).toBe(value);
     });
-    it("새 세션은 매번 독립된 초안 탭이며 세션 자원을 만들지 않는다", () => {
+    it("새 세션은 초안 탭 하나만 열고 세션 자원을 만들지 않는다", () => {
         const value = layout();
         const first = applyTabShortcut(value, "newSession");
         const second = applyTabShortcut(first, "newSession");
         expect(L.allTabs(first)).toHaveLength(4);
-        expect(L.allTabs(second)).toHaveLength(5);
+        expect(L.allTabs(second)).toHaveLength(4);
         const leaf = L.focusedLeaf(second);
         expect(leaf.tabs.at(-1)).toMatchObject({ kind: "project", project_id: "project", title: "새 대화" });
         expect(leaf.tabs.at(-1)?.resource_id).toBeUndefined();
-        expect(leaf.tabs.at(-1)?.id).not.toBe(leaf.tabs.at(-2)?.id);
+        expect(leaf.active_tab).toBe(leaf.tabs.at(-1)?.id);
         const empty = L.emptyLayout();
         expect(applyTabShortcut(empty, "newSession")).toBe(empty);
         expect(L.allTabs(applyTabShortcut(empty, "newSession", "fallback"))[0]?.project_id).toBe("fallback");
@@ -116,7 +116,7 @@ describe("현재 pane에만 적용되는 탭 명령", () => {
         expect(applyTabShortcut(empty, "closeTab")).toBe(empty);
         let full = empty;
         for (let i = 0; i < L.MAX_TABS; i++)
-            full = L.openTab(full, full.focused_leaf, { kind: "project", project_id: "project", title: "초안" });
+            full = L.openTab(full, full.focused_leaf, { kind: "session", project_id: "project", resource_id: `session-${i}`, title: "대화" });
         expect(applyTabShortcut(full, "newSession")).toBe(full);
     });
 });

@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { frames } from "./fixture";
-import { splitRecentItem, apiCall, composerCommand, composerOption, ensureProfile, ensureProjects, expectChoice, expectComposerSetting, login, requireToolApproval, script, selectChoice, splitNewConversation, startProjectConversation, state } from "./helpers";
+import { splitRecentItem, apiCall, composerCommand, composerOption, ensureProfile, ensureProjects, expectChoice, expectComposerSetting, login, requireToolApproval, script, selectChoice, startProjectConversation, state } from "./helpers";
 
 async function fixture() {
     const { a, b } = await ensureProjects();
@@ -78,6 +78,7 @@ test("pane별 모델·effort·도구 선택은 초점·탭 전환·새로고침 
 test("같은 프로젝트의 분할 모델 선택과 미전송 입력은 탐색·설정 전환 뒤에도 독립적으로 유지한다", async ({ page }) => {
     const f = await fixture();
     try {
+        const second = await session(f.a.id, `${f.prefix} split`);
         await login(page);
         await page.getByTestId("sidebar").getByTestId("projects").getByRole("button", { name: f.a.name, exact: true }).click();
         const leftPane = page.getByTestId("pane").filter({ visible: true }).nth(0);
@@ -85,10 +86,9 @@ test("같은 프로젝트의 분할 모델 선택과 미전송 입력은 탐색�
         await startProjectConversation(left);
         await composerOption(left, "모델 프로필", f.primary);
         await left.getByLabel("메시지 입력").fill("project left draft fixture");
-        await splitNewConversation(leftPane, "right");
-        const rightPane = page.getByTestId("pane").filter({ visible: true }).nth(1);
-        const right = rightPane.getByTestId("project-view");
-        await startProjectConversation(right);
+        await splitRecentItem(page.getByRole("region", { name: "최근", exact: true }).getByTestId("recent-item").filter({ hasText: second.title }));
+        const right = page.locator(`[data-session="${second.id}"]`);
+        await right.getByLabel("메시지 입력").click();
         await expect(right.getByLabel("메시지 입력")).toHaveValue("");
         await composerOption(right, "모델 프로필", f.secondary);
         await right.getByLabel("메시지 입력").fill("project right draft fixture");

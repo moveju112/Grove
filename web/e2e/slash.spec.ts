@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { apiCall, ensureProfile, ensureProjects, login } from "./helpers";
+import { apiCall, ensureProfile, ensureProjects, login, sessionView } from "./helpers";
 
 // UI-024: slash command 목록·검색·실행과 일반 글의 구분.
 test("slash command 목록·검색·채우기·실행, 알 수 없는 명령은 보내지 않고 //는 글로 보낸다", async ({ page }) => {
@@ -10,7 +10,7 @@ test("slash command 목록·검색·채우기·실행, 알 수 없는 명령은 
     await apiCall("POST", "/recent/touch", { kind: "session", project_id: a.id, resource_id: s.id });
     await login(page);
     await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(title) }).first().click();
-    const view = page.getByTestId("session-view").first();
+    const view = sessionView(page, s.id);
     const box = view.getByLabel("메시지 입력");
     const list = view.getByTestId("slash-list");
 
@@ -57,6 +57,8 @@ test("slash command 목록·검색·채우기·실행, 알 수 없는 명령은 
     // 화면 명령: 새 대화를 오른쪽에 연다
     await box.fill("/new 명령으로 만든 대화");
     await box.press("Control+Enter");
-    await expect(page.getByTestId("pane")).toHaveCount(2);
-    await expect(page.getByTestId("session-view").nth(1).getByRole("heading")).toContainText("명령으로 만든 대화");
+    await expect(page.getByTestId("pane").filter({ visible: true })).toHaveCount(2);
+    const created = page.locator('[data-testid="pane"][data-focused="true"]').filter({ visible: true });
+    await expect(created.getByTestId("session-view")).toBeVisible();
+    await expect(created.getByRole("tab", { selected: true })).toContainText("명령으로 만든 대화");
 });

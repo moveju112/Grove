@@ -61,6 +61,18 @@ export class ComposerMemory {
         });
     }
 
+    /// 이 탭에 쓴 글·첨부나 아직 끝나지 않은 전송·업로드가 없다.
+    pristine(copyId: string): boolean {
+        return ![...this.cells].some(([key, entry]) => {
+            if (entry.copyId !== copyId) return false;
+            const field = (JSON.parse(key) as string[])[2]!;
+            const value = entry.cell.read();
+            if (field === "text") return typeof value === "string" && value.trim() !== "";
+            if (field === "attachments" || field === "queue") return Array.isArray(value) && value.length > 0;
+            return ["busy", "pending", "pendingInvalid"].includes(field) && !!value;
+        });
+    }
+
     retain(copies: ReadonlySet<string>) {
         for (const [key, entry] of this.cells) if (!copies.has(entry.copyId)) this.cells.delete(key);
     }

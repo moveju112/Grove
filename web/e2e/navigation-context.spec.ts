@@ -85,13 +85,13 @@ test("실제 pane·탭의 부모 탐색은 다른 pane·초안·진행 중 작�
                 mutations.push(`${request.method()} ${new URL(request.url()).pathname}`);
             }
         });
-        // native 버튼의 키보드 활성화로 이미 열린 프로젝트 탭을 재사용한다.
+        // native 버튼의 키보드 활성화로 새 대화를 열고, 입력 없이 세션으로 돌아오면 그 탭만 닫힌다.
         const parent = nav.getByRole("button", { name: `프로젝트: ${a.name} (${a.id}) 프로젝트 화면으로`, exact: true });
         await parent.focus();
         await parent.press("Enter");
         await expect(nav.locator('[aria-current="page"]')).toHaveText(a.name);
         await expect(nav).not.toHaveAttribute("data-session-id");
-        await expect(page.getByRole("tablist", { name: "열린 대화와 화면" }).getByRole("tab")).toHaveCount(tabs);
+        await expect(page.getByRole("tablist", { name: "열린 대화와 화면" }).getByRole("tab")).toHaveCount(tabs + 1);
         await expect(rightPane.getByLabel("메시지 입력")).toHaveValue("오른쪽 초안");
         expect(await rightInput!.evaluate((node) => node.isConnected)).toBe(true);
         expect((await apiCall<{ status: string }>("GET", `/turns/${accepted.turn.id}`)).status).toBe("awaiting_approval");

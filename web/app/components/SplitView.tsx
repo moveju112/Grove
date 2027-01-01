@@ -9,6 +9,7 @@ import type { Project, RecentPage } from "../api/generated";
 import { api } from "../api/client";
 import { useQuery } from "../state/store";
 import * as L from "../state/layout";
+import { requestNewConversation } from "../state/newConversation";
 import { PaneVisibility, usePageVisible } from "../state/paneVisibility";
 import type { Opener } from "./Workspace";
 import { LoadingBar } from "./LoadingScreen";
@@ -204,6 +205,8 @@ function PaneView(p: ViewProps & { leaf: L.Leaf }) {
     const newConversation = () => {
         if (!projectId) return;
         p.update((l) => L.openAtEdge(l, leaf.id, "center", L.newConversationTab(projectId)));
+        // 이미 열린 새 대화로 돌아온 때에도 바로 입력할 수 있게 한다.
+        requestNewConversation(projectId);
     };
     const drop = (e: React.DragEvent, edge: L.DropEdge, index?: number) => {
         e.preventDefault();

@@ -49,10 +49,11 @@ import { useTouchProjectOrder } from "./sidebar/useTouchProjectOrder";
 import { ServerActionButton } from "./pwa/ServerActionButton";
 import { CreationEntry } from "./create/CreationEntry";
 import { ProjectFolderDialog, ProjectFolderTree, useProjectFolders } from "./ProjectFolders";
+import { loadRecovery } from "../state/sendRecovery";
 import { requestNewConversation } from "../state/newConversation";
 import { CreationRequest, createTerminal, projectTarget } from "./create/creation";
 import { NavigationContext } from "./navigation/NavigationContext";
-import { checkCompatibility, requireServerAction, useServerBlockReason } from "./pwa/lifecycle";
+import { checkCompatibility, localRecoveryStorage, requireServerAction, useServerBlockReason } from "./pwa/lifecycle";
 import { Stack, StackItem } from "@astryxdesign/core/Stack";
 import { Select } from "../design/Select";
 import { Button } from "../design/Button";
@@ -64,7 +65,7 @@ import { PushStatusContext, usePushSync } from "./PushNotifications";
 import { ProjectHistoryDialog } from "./ProjectHistoryDialog";
 import { acceptProject, ProjectEditDialog } from "./ProjectEditDialog";
 import { ProjectIcon } from "./ProjectIcon";
-import { ComposerMemoryProvider } from "../state/useComposerMemory";
+import { ComposerMemoryProvider, useComposerMemoryStore } from "../state/useComposerMemory";
 import { createPortal } from "react-dom";
 import { useRecentHides } from "../state/useRecentHides";
 import { prepareSessionHide } from "../state/recentPatch";
@@ -94,6 +95,28 @@ type LayoutActions = {
     onCloseProject?: (id: string) => void;
     onNewTerminal: (id: string) => void;
 };
+/// 아무것도 입력하지 않은 새 대화는 다른 탭이나 프로젝트로 옮겨 가면 닫는다. 화면 폭만 바뀐 것은 이동이 아니다.
+function LeftDraftCleanup({ id, layout, visible, update }: {
+    id: string; layout: L.Layout; visible: boolean; update: (f: (layout: L.Layout) => L.Layout) => void;
+}) {
+    const memory = useComposerMemoryStore();
+    const wasVisible = useRef(false);
+    useLayoutEffect(() => {
+        const narrow = id.endsWith("-narrow");
+        // 복원 중이라 아직 보이지 않은 배치의 활성 탭은 지우지 않는다.
+        const hidden = !visible && wasVisible.current && narrow === isNarrow();
+        wasVisible.current = visible;
+        // 가려진 배치는 떠나는 순간에만 정리한다. 보이지 않는 동안에는 화면 폭에 따른 표시 탭을 판단하지 않는다.
+        if (!visible && !hidden) return;
+        const empty = L.leftDrafts(layout, { narrow, hidden }).filter((tab) => {
+            const recovery = loadRecovery(localRecoveryStorage(), `project:${tab.project_id}`, tab.id);
+            return memory.pristine(tab.id) && !recovery.pending && !recovery.invalid;
+        });
+        if (empty.length) update((current) => empty.reduce((next, tab) => L.closeTab(next, tab.id), current));
+    }, [id, layout, visible, update, memory]);
+    return null;
+}
+
 const SavedLayout = memo(function SavedLayout({ id, layout, storedLayout, visible, projects, projectId, recentReveal, onUpdate, onCloseTab, closingTabs, onOpen, onProjectDrop, onCloseProject, onNewTerminal }: LayoutActions & {
     id: string; layout: L.Layout; storedLayout: L.Layout; visible: boolean; projects: Project[]; projectId?: string; recentReveal?: RecentPaneReveal;
 }) {
@@ -108,6 +131,7 @@ const SavedLayout = memo(function SavedLayout({ id, layout, storedLayout, visibl
         if (leaf.active_tab && original?.active_tab !== leaf.active_tab) update(current => L.activate(current, leaf.active_tab!));
     };
     return <ComposerMemoryProvider copies={L.allTabs(storedLayout).map((tab) => tab.id)}>
+        <LeftDraftCleanup id={id} layout={layout} visible={visible} update={update} />
         <SplitView layout={layout} focusPreview={focusPreview} update={update} closeTab={closeTab} closingTabs={closingTabs} open={open} narrow={id.endsWith("-narrow")} visible={visible} projects={projects}
             recentReveal={recentReveal} onProjectDrop={drop} onCloseProject={onCloseProject ? close : undefined}
             projectId={projectId} onNewTerminal={newTerminal} />
@@ -522,7 +546,6 @@ export function Workspace() {
     });
     const selectedProject = projects.data?.find((p) => p.id === selectedProjectId);
     const mobileTabs = narrow && layout ? L.allTabs(layout).filter((tab) => tab.project_id === selectedProjectId) : [];
-    const mobileDrafts = mobileTabs.filter((tab) => tab.kind === "project");
     // 좁은 화면의 상단 바에서는 대화 탭만 바로 닫는다. 빈 새 대화 화면은 조작 예산을 지키고, 터미널은 종료를 겸하므로 서랍에서 닫는다.
     const mobileSession = narrow && layout ? L.mobileView(layout).tab : undefined;
     const mobileSessionId = mobileSession?.kind === "session" ? mobileSession.id : undefined;
@@ -802,21 +825,28 @@ export function Workspace() {
                 headerActions={<Button type="button" variant="secondary" aria-label="새 대화 시작"
                     disabled={!selectedProject?.available || !layout || L.allTabs(layout).length >= L.MAX_TABS}
                     onClick={() => {
-                        if (selectedProject) open({ kind: "project", project_id: selectedProject.id, title: "새 대화" });
+                        if (!selectedProject) return;
+                        mobile.setPanel(null);
+                        open(L.newConversationTab(selectedProject.id));
+                        requestNewConversation(selectedProject.id);
                     }}><Icon name="plus" size={16} />새 대화</Button>}>
                 {narrow && <Stack as="nav" gap={0} height="100%" aria-label="현재 프로젝트 열린 탭">
                     {drawer === "right" && closeNotices}
                     <StackItem size="fill" isScrollable aria-label="현재 프로젝트 세션">
-                        <Stack gap={1} padding={2}>{mobileTabs.filter((tab) => tab.kind === "session").map(renderMobileTab)}</Stack>
+                        {/* 새 대화와 방금 연 세션이 위에 오도록 최근에 연 순서로 둔다. */}
+                        <Stack gap={1} padding={2}>
+                            {mobileTabs.filter((tab) => tab.kind === "project").map(renderMobileTab)}
+                            {mobileTabs.filter((tab) => tab.kind === "session").reverse().map(renderMobileTab)}
+                        </Stack>
+                        {selectedProjectId && <MobileTerminals projectId={selectedProjectId} tabs={mobileTabs.filter((tab) => tab.kind === "terminal")}
+                            renderTab={renderMobileTab} open={(target) => { open(target); mobile.setPanel(null); }} />}
                     </StackItem>
-                    {selectedProjectId && <MobileTerminals projectId={selectedProjectId} tabs={mobileTabs.filter((tab) => tab.kind === "terminal")}
-                        renderTab={renderMobileTab} safeEnd={mobileDrafts.length === 0}
-                        open={(target) => { open(target); mobile.setPanel(null); }}
-                        newDisabled={!selectedProject?.available || openingTerminal || !layout || L.allTabs(layout).length >= L.MAX_TABS}
-                        onNewTerminal={() => { mobile.setPanel(null); void newTerminal(); }} />}
-                    {mobileDrafts.length > 0 && <Stack as="section" gap={1} padding={2} isScrollable
-                        aria-label="새 대화 탭" xstyle={workspaceStyles.mobileDraftDock}>
-                        {mobileDrafts.map(renderMobileTab)}
+                    {selectedProjectId && <Stack gap={0} padding={2} xstyle={workspaceStyles.mobileTerminalDock}>
+                        <ServerActionButton type="button" variant="secondary"
+                            disabled={!selectedProject?.available || openingTerminal || !layout || L.allTabs(layout).length >= L.MAX_TABS}
+                            onClick={() => { mobile.setPanel(null); void newTerminal(); }}>
+                            <Icon name="terminal" size={16} />새 터미널
+                        </ServerActionButton>
                     </Stack>}
                 </Stack>}
             </MobileDrawer>

@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { frames } from "./fixture";
-import { splitRecentItem, apiCall, composerOption, ensureProfile, ensureProjects, login, requireToolApproval, script, state } from "./helpers";
+import { splitRecentItem, apiCall, composerOption, ensureProfile, ensureProjects, login, requireToolApproval, script, sessionView, state } from "./helpers";
 
 async function shared(page: Page) {
     const { a } = await ensureProjects();
@@ -20,15 +20,17 @@ async function shared(page: Page) {
         if (r.method() === "GET" && url.pathname === `/api/v1/sessions/${s.id}/messages`) messageQueries++;
         if (url.pathname === "/api/v1/events") subscriptions.push((url.searchParams.get("sessions") ?? "").split(",").filter(Boolean));
     });
-    const loaded = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/v1/sessions/${s.id}/messages` && r.request().method() === "GET");
     await recent.getByRole("button", { name: new RegExp(title) }).click();
-    await loaded;
+    // 본문은 시작할 때 미리 읽었을 수 있으므로 새 조회 대신 읽기가 끝난 화면을 기다린다.
+    await expect(sessionView(page, s.id)).toBeVisible();
+    await expect(page.getByTestId("loading-bar").filter({ visible: true })).toHaveCount(0);
     await expect(page.getByTestId("conn")).toHaveText("연결됨");
     const before = messageQueries;
     await splitRecentItem(recent);
-    await expect(page.getByTestId("pane")).toHaveCount(2);
-    const left = page.getByTestId("pane").nth(0).getByTestId("session-view");
-    const right = page.getByTestId("pane").nth(1).getByTestId("session-view");
+    const panes = page.getByTestId("pane").filter({ visible: true });
+    await expect(panes).toHaveCount(2);
+    const left = panes.nth(0).getByTestId("session-view");
+    const right = panes.nth(1).getByTestId("session-view");
     await right.getByLabel("메시지 입력").fill("right independent draft fixture");
     expect(messageQueries).toBe(before);
     for (const ids of subscriptions) expect(new Set(ids).size).toBe(ids.length);
