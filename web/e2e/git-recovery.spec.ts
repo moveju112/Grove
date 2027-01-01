@@ -140,9 +140,10 @@ test("응답 유실 뒤 저장소를 조회할 수 없어도 원래 요청을 �
     const hidden=join(root,".git.after-fixture");
     renameSync(gitPath,hidden);
     try {
-        const refreshed=page.waitForResponse((response)=>response.request().method()==="GET" && new URL(response.url()).pathname.endsWith(`/projects/${project.id}/git/status`) && new URL(response.url()).searchParams.get("summary") === "true");
-        await panel.getByRole("button",{name:"새로고침",exact:true}).click();
-        expect((await (await refreshed).json() as {is_repo:boolean}).is_repo).toBe(false);
+        // 커밋 뒤의 자동 조회가 .git 이름을 바꾸는 사이에 먼저 끝날 수 있어, 저장소가 사라진 뒤의 응답을 기다린다.
+        const refreshed=page.waitForResponse(async(response)=>response.request().method()==="GET" && new URL(response.url()).pathname.endsWith(`/projects/${project.id}/git/status`) && new URL(response.url()).searchParams.get("summary") === "true" && (await response.json() as {is_repo?:boolean}).is_repo===false);
+        await panel.getByRole("button",{name:/^(새로고침|상태 다시 확인)$/}).first().click();
+        await refreshed;
         await expect(panel).toContainText("Git 저장소가 아닙니다");
         await expect(panel.getByTestId("git-unsure")).toBeVisible();
         lose=false;

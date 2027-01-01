@@ -36,6 +36,7 @@ test("먹의 모바일은 상단에 대화 제목·도구·열린 세션만 두�
 
     await bar.getByRole("button", { name: "도구 패널", exact: true }).click();
     await page.getByRole("button", { name: "도구 패널 닫기", exact: true }).click();
+    await expect(bar.getByRole("button", { name: "도구 패널", exact: true })).toBeFocused();
     await bar.getByRole("button", { name: "열린 세션", exact: true }).click();
     await expect(page.getByTestId("mobile-drawer-right").getByRole("button", { name: `${title} 탭 닫기`, exact: true })).toBeVisible();
     await page.getByRole("button", { name: "열린 세션 닫기", exact: true }).click();
