@@ -632,13 +632,13 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
                 </ModelSelect>}
                 </Stack>
                 <Stack direction="horizontal" align="center" gap={1} data-composer-fixed xstyle={[composerStyles.sendSlot, expandedModel && composerStyles.secondRow]}>
-                {sendAccessory}
                 {(voiceReady || voicePhase !== "idle") && <VoiceInput key={resourceKey} phase={voicePhase} onPhase={setVoicePhase} disabled={!!disabled} onIssue={setMsg}
                     onText={(spoken) => {
                         // 확인한 뒤 직접 보내도록 쓰던 글 뒤에 붙이기만 한다.
                         setText((cur) => (cur.trim() ? `${cur.trimEnd()} ${spoken}` : spoken));
                         if (!touch) content.current?.querySelector<HTMLElement>("[data-composer-input]")?.focus();
                     }} />}
+                {sendAccessory}
                 <SendButton
                     label={busy ? checking.current ? "확인 중…" : "보내는 중…" : recovering ? "같은 요청 확인" : running && eff.mode === "model" ? FOLLOW_LABEL[follow] : "보내기"}
                     onSend={(once) => void send(once)}

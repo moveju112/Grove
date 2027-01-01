@@ -75,6 +75,8 @@ test("기본으로 버튼이 없고, 설정에서 켜면 말한 내용을 보내
     const bar = view.getByTestId("composer-bar");
     const buttons = bar.getByRole("button").filter({ visible: true });
     const boxes = await buttons.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect()).map(({ left, right, top, bottom }) => ({ left, right, middle: (top + bottom) / 2 })));
+    const names = await buttons.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label")));
+    expect(names.slice(-3, -1), "음성 입력, 컨텍스트, 보내기 순서").toEqual(["말하기 끝내기", "context 사용량"]);
     const area = (await bar.boundingBox())!;
     for (const [i, box] of boxes.entries()) {
         expect(box.right).toBeLessThanOrEqual(area.x + area.width + 1);
