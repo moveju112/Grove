@@ -3,6 +3,7 @@ import type { IMarker, Terminal } from "@xterm/xterm";
 /// 이보다 빨리 에코가 돌아오는 연결(로컬·같은 망)에서는 예측을 그리지 않는다.
 const SHOW_AFTER_MS = 40;
 /// 에코가 이만큼 오지 않으면 예측을 거둔다. 측정한 왕복 시간의 네 배를 이 범위로 제한한다.
+/// 줄의 첫 에코 전에는 아무것도 그리지 않으므로 늘 최댓값까지 기다린다. 빠르던 연결이 느려져도 새 왕복 시간을 잴 수 있다.
 const MIN_WAIT_MS = 1000;
 const MAX_WAIT_MS = 3000;
 /// 한 번에 이보다 긴 입력은 타이핑이 아니라 붙여넣기로 본다.
@@ -78,9 +79,15 @@ export class EchoPredictor {
         if (count) {
             const sample = performance.now() - this.pending[count - 1]!.at;
             this.roundTrip = this.roundTrip ? this.roundTrip * 0.7 + sample * 0.3 : sample;
-            if (!this.confirmed) this.start = this.col;
-            this.confirmed = true;
             this.pending.splice(0, count);
+            if (!this.confirmed) {
+                this.start = this.col;
+                this.confirmed = true;
+                // 이제 화면에 보이므로 남은 예측의 대기 시간을 측정한 값으로 줄인다.
+                if (this.timer !== null) clearTimeout(this.timer);
+                this.timer = null;
+                this.watch();
+            }
         } else if (this.confirmed) {
             // 예측과 다르게 움직였다. 남은 예측을 버리고 다시 확인한다.
             this.confirmed = false;
@@ -167,7 +174,7 @@ export class EchoPredictor {
 
     private watch() {
         if (this.timer !== null || !this.pending.length) return;
-        const wait = this.roundTrip ? Math.min(MAX_WAIT_MS, Math.max(MIN_WAIT_MS, this.roundTrip * 4)) : MAX_WAIT_MS;
+        const wait = this.confirmed ? Math.min(MAX_WAIT_MS, Math.max(MIN_WAIT_MS, this.roundTrip * 4)) : MAX_WAIT_MS;
         this.timer = setTimeout(() => {
             this.timer = null;
             if (this.pending.length && performance.now() - this.pending[0]!.at >= wait - 1) this.reset();
