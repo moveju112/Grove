@@ -136,7 +136,7 @@ test("터미널은 입력을 왕복하고 다른 탭에 다녀와도 같은 연�
         expect(opened, sockets.join("\n")).toBeGreaterThanOrEqual(2);
 
         await page.getByRole("button", { name: "열린 세션", exact: true }).tap();
-        await right.getByRole("region", { name: "새 대화 탭", exact: true }).getByRole("button", { name: "새 대화", exact: true }).tap();
+        await right.getByRole("button", { name: "새 대화 시작", exact: true }).tap();
         await expect(page.getByTestId("project-view").filter({ visible: true })).toBeVisible();
         await page.getByRole("button", { name: "열린 세션", exact: true }).tap();
         await terminals.getByTestId("mobile-open-tab").getByRole("button", { name, exact: true }).tap();
