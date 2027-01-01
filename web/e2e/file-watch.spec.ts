@@ -2,10 +2,10 @@ import { expect, test, type Page } from "@playwright/test";
 import { writeFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { apiCall, ensureProjects, login, openProjectFiles } from "./helpers";
+import { apiCall, freshProject, login, openProjectFiles } from "./helpers";
 
 async function setup(page: Page) {
-    const { a } = await ensureProjects();
+    const a = await freshProject("file-watch-");
     const project = await apiCall<{ root_path: string }>("GET", `/projects/${a.id}`);
     const name = `watch-${randomUUID()}.txt`;
     const path = join(project.root_path, name);

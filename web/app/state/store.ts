@@ -2,7 +2,7 @@
 // 소유자: 서버 상태 = 이 cache(서버가 원천), 기기별 UI 상태 = layout(localStorage), 영속 서버 상태는 API로만 변경.
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { EventRecord, Message, MessagePage, RecentPage, ToolCallRow } from "../api/generated";
+import type { EventRecord, Message, MessagePage, RecentPage, Session, ToolCallRow } from "../api/generated";
 import { conversationVisibility, mergeToolCall, RANGE_WINDOW } from "./conversationPages";
 import { refreshFiles } from "./fileWatch";
 import { isTransportError } from "../api/client";
@@ -249,6 +249,15 @@ function appendCreatedMessage(sessionId: string, payload: unknown): boolean {
     return true;
 }
 
+/// 대화 정보의 마지막 메시지 번호는 읽음 표시와 분기의 기준이다. 화면을 열기 전에 미리 읽어 둔 값도 뒤처지지 않게 한다.
+function advanceSession(sessionId: string, payload: unknown) {
+    const key = `session:${sessionId}`;
+    const seq = (payload as Partial<Message> | null)?.seq;
+    if (typeof seq !== "number") return;
+    if (entries.get(key)?.data === undefined) { invalidate(key); return; }
+    patchData<Session>(key, (session) => session.last_message_seq < seq ? { ...session, last_message_seq: seq } : session);
+}
+
 function upsertToolCall(sessionId: string, payload: unknown): boolean {
     const key = `calls:${sessionId}`;
     const call = payload as Partial<ToolCallRow> | null;
@@ -274,7 +283,9 @@ export function applyEvent(e: EventRecord) {
             invalidate("usage:dashboard");
             if (sid) {
                 if (!appendCreatedMessage(sid, e.payload)) invalidate(`messages:${sid}`);
+                advanceSession(sid, e.payload);
                 invalidate(`context:${sid}`);
+                invalidate(`find:${sid}`);
             }
             // 목록은 도착한 스냅샷을 표시하면서 겹친 활동을 후속 조회로 따라잡는다.
             invalidate("recent", true);
@@ -283,6 +294,7 @@ export function applyEvent(e: EventRecord) {
         case "session.rewound":
             if (sid) {
                 invalidate(`messages:${sid}`);
+                invalidate(`find:${sid}`);
                 invalidate(`context:${sid}`);
                 invalidate(`turns:${sid}`);
                 invalidate(`calls:${sid}`);

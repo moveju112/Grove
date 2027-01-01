@@ -3,7 +3,15 @@ import { mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { apiCall, ensureProfile, expectChoice, login, openProjectSettings, openSettings, selectChoice, state } from "./helpers";
 
-type Effective = { items: { key: string; effective: unknown; layers: { server?: { revision: number } } }[] };
+type Effective = { items: { key: string; effective: unknown; layers: { server?: { revision: number; value?: unknown } } }[] };
+
+// 여기서 고른 연결은 시험이 끝나면 지워진다. 역할 설정이 지워진 연결을 가리킨 채 남으면 다음 시험의 요약·제목 생성이 실패한다.
+test.afterEach(async () => {
+    for (const { key, layers } of (await apiCall<Effective>("GET", "/settings/effective")).items) {
+        if (!/profile|session\.title_fallback/.test(key) || layers.server?.value == null) continue;
+        await apiCall("PUT", `/settings/server/-/${key}`, { expected_revision: layers.server.revision, value: null });
+    }
+});
 
 for (const width of [390, 1280]) {
     test.describe(`${width}px 제목 생성 모델`, () => {

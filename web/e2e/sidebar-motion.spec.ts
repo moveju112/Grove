@@ -23,17 +23,29 @@ for (const theme of ["light", "dark"] as const) {
             await expect(sidebar.getByRole("group", { name: "보관된 프로젝트", exact: true })).toBeVisible();
 
             for (const open of [false, true]) {
-                const positions = await toggle.evaluate(async (button) => {
+                const positions = await toggle.evaluate(async (button, animated) => {
                     const header = document.querySelector('[role="banner"]')!;
+                    const sidebar = document.querySelector('[data-testid="sidebar"]')!;
                     const sample = () => header.getBoundingClientRect().left;
                     const points = [sample()];
                     (button as HTMLButtonElement).click();
                     for (let i = 0; i < 12; i++) {
                         await new Promise(requestAnimationFrame);
+                        // 프레임이 밀리면 중간 위치를 한 번도 못 볼 수 있어, 전환을 절반에서 멈추고 잰다.
+                        const moving = animated ? document.getAnimations().filter(({ effect }) => {
+                            const { target } = effect as KeyframeEffect;
+                            return target === sidebar || target?.contains(header);
+                        }) : [];
+                        for (const animation of moving) {
+                            animation.pause();
+                            animation.currentTime = Number(animation.effect!.getTiming().duration) / 2;
+                        }
                         points.push(sample());
+                        for (const animation of moving) animation.play();
+                        if (moving.length) break;
                     }
                     return points;
-                });
+                }, reducedMotion === "no-preference");
                 await expect(toggle).toHaveAttribute("aria-expanded", String(open));
                 await expect(toggle).toHaveCount(1);
                 await expect(sidebar.getByRole("button", { name: "사이드바", exact: true })).toHaveCount(open ? 1 : 0);

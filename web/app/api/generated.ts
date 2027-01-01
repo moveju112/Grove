@@ -147,6 +147,18 @@ export type SearchPage = { items: Array<SearchHit>,
  */
 total: number, };
 
+export type MessageHit = { seq: number, role: string, created_at: string,
+/**
+ * 검색어가 있으면 일치한 곳 앞뒤, 없으면 메시지 첫머리
+ */
+snippet: string, };
+
+export type MessageHitPage = { items: Array<MessageHit>,
+/**
+ * 조건에 맞는 전체 메시지 수(offset·limit 적용 전)
+ */
+total: number, };
+
 export type RecentItem = { id: string, kind: string, project_id: string, project_name: string, project_icon?: string, icon_color?: number, icon_photo_sha256?: string, resource_id: string, title: string, last_access_at: string, pinned: boolean, hidden: boolean, view_state: unknown, revision: number,
 /**
  * 서버 상태로 계산한 값: active | queued | running | awaiting_approval | awaiting_input | completed | failed | interrupted | cancelled | unknown_result | archived | missing | project_unavailable

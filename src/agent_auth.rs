@@ -39,7 +39,7 @@ struct Attempt {
 }
 #[derive(Default)]
 pub struct Logins {
-    // 백엔드당 하나. 작업 완료 전 새 로그인·로그아웃은 시작하지 않는다.
+    // 백엔드당 하나. 진행 중인 로그인이 끝나기 전에는 새 로그인·로그아웃을 시작하지 않는다.
     attempts: tokio::sync::Mutex<HashMap<String, Attempt>>,
 }
 impl Logins {
@@ -189,14 +189,14 @@ pub async fn start(State(app): State<App>, _p: Principal, Path(protocol): Path<S
     } else if req.previous_id.is_some() {
         return Err(ApiError::invalid("서버가 재시작됐습니다. 인증 상태를 다시 확인해 주세요"));
     }
-    ensure_idle(&app, &protocol).await?;
+    // Claude는 인증을 마칠 때까지 기존 로그인을 그대로 쓰므로 실행 중인 대화를 끊지 않고 다시 로그인한다.
+    if protocol != "claude_code" { ensure_idle(&app, &protocol).await?; }
     if crate::deps::find_in_path(executable).is_none() { return Err(crate::deps::missing(executable)); }
     let mut cmd = command(executable);
     if protocol == "codex_cli" {
         app.codex_sessions.invalidate();
         cmd.args(["login", "--device-auth"]);
     } else {
-        app.claude_sessions.clear();
         cmd.arg("--settings").arg(claude::settings(serde_json::json!({}))).args(["auth", "login"]);
     }
     cmd.stdin(Stdio::piped());
@@ -212,6 +212,8 @@ pub async fn start(State(app): State<App>, _p: Principal, Path(protocol): Path<S
     let app = app.clone();
     tokio::spawn(async move {
         let completed = login_process(&protocol, Process { child, owned }, view, rx, cancel_rx, app.shutdown_rx.clone()).await == "completed";
+        // 취소·만료도 CLI가 자격을 바꾼 직후일 수 있어 결과와 관계없이 이전 로그인으로 연 프로세스를 다음 턴에 넘기지 않는다.
+        if protocol == "claude_code" { app.claude_sessions.clear(); }
         app.account_usage.clear(&protocol).await;
         // 로그인을 마친 계정은 이전 인증 거절 기록을 풀고 새 만료 시각으로 알림을 맞춘다.
         if completed { crate::agent_auth_watch::check(&app, &protocol, true).await; }

@@ -4,6 +4,7 @@ import { ApiError, api, authGeneration, onAuthChange, rawGet } from "../../api/c
 import { prepareTerminalSocket, type TerminalSocket } from "../../api/transport";
 import { terminalAction } from "../pwa/terminalAction";
 import { NO_MODIFIERS, TerminalInput, type Modifiers } from "./input";
+import { EchoPredictor, PredictionLayer } from "./prediction";
 
 type TerminalRow = { id: string; name: string; status: "running" | "exited" | "lost"; exit_code: number | null; reason: string | null; revision: number };
 
@@ -30,6 +31,9 @@ export class LiveTerminal {
     readonly generation = authGeneration();
     state = INITIAL_STATE;
     private readonly fit = new FitAddon();
+    /// 왕복이 느린 연결에서 친 글자를 에코보다 먼저 겹쳐 보인다.
+    private readonly prediction = new PredictionLayer(this.term);
+    private readonly echo = new EchoPredictor(this.term, () => this.prediction.draw(this.echo.view()));
     private readonly controller = new AbortController();
     private listener: ((state: LiveState) => void) | null = null;
     private host: HTMLElement | null = null;
@@ -49,6 +53,9 @@ export class LiveTerminal {
     constructor(readonly projectId: string, readonly terminalId: string) {
         this.term.loadAddon(this.fit);
         this.keyboard = new TerminalInput((data) => this.send(data), (modifiers) => this.set({ modifiers }));
+        this.term.onResize(() => this.echo.reset());
+        // 스크롤하면 예측한 줄이 화면에서 벗어난다.
+        this.term.onRender(() => this.prediction.draw(this.echo.view()));
         // snapshot에는 예전 프로그램이 보낸 단말 질의(커서 위치·색·단말 종류)가 그대로 들어 있다.
         // 다시 그리는 동안 xterm이 만든 응답을 PTY로 보내면 지금 실행 중인 셸에 입력된다.
         this.term.onData((data) => { if (!this.replay) terminalAction(() => this.keyboard.data(data), this.block); });
@@ -66,13 +73,14 @@ export class LiveTerminal {
 
     readonly block = (reason: string) => {
         this.keyboard.reset();
+        this.echo.reset();
         this.set({ inputBlocked: reason });
     };
 
     /// 서버 작업 차단 사유가 바뀌면 이 터미널에서 따로 확인한 차단도 다시 판단한다.
     setServerBlocked(reason: string | null) {
         this.serverBlocked = reason;
-        if (reason) this.keyboard.reset();
+        if (reason) { this.keyboard.reset(); this.echo.reset(); }
         this.set({ inputBlocked: null });
         this.syncStdin();
     }
@@ -108,6 +116,7 @@ export class LiveTerminal {
         this.term.element?.remove();
         this.host = null;
         this.keyboard.reset();
+        this.echo.reset();
         this.syncStdin();
         if (!this.keepable || kept.get(this.terminalId) !== this || this.generation !== authGeneration()) { this.dispose(); return; }
         // 화면이 없는 동안에는 끊겨도 다시 붙지 않는다.
@@ -126,6 +135,7 @@ export class LiveTerminal {
         if (this.reconnect !== null) clearTimeout(this.reconnect);
         if (this.idle !== null) clearTimeout(this.idle);
         this.observer?.disconnect();
+        this.echo.reset();
         this.listener = null;
         this.host = null;
         this.sock?.close();
@@ -150,7 +160,12 @@ export class LiveTerminal {
 
     private send(data: string) {
         const s = this.sock;
-        if (s?.readyState === WebSocket.OPEN) terminalAction(() => s.send(JSON.stringify({ type: "input", data })), this.block);
+        if (s?.readyState === WebSocket.OPEN) {
+            terminalAction(() => {
+                s.send(JSON.stringify({ type: "input", data }));
+                this.echo.sent(data);
+            }, this.block);
+        }
     }
 
     private resize() {
@@ -235,16 +250,18 @@ export class LiveTerminal {
                 first = false;
                 const replay = {};
                 this.replay = replay;
+                this.echo.reset();
                 this.term.reset();
                 this.term.write(bytes, () => { if (this.replay === replay) this.replay = null; });
             } else {
-                this.term.write(bytes);
+                this.term.write(bytes, () => { if (!this.disposed) this.echo.parsed(); });
             }
         };
         ws.onclose = () => {
             if (this.sock !== ws || this.disposed) return;
             this.sock = null;
             this.keyboard.reset();
+            this.echo.reset();
             this.set({ conn: "closed" });
             if (!this.host) return;
             // 끊기면 잠시 뒤 다시 붙는다(서버가 끝났으면 저장 화면으로 바뀐다).

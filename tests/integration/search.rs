@@ -88,3 +88,62 @@ async fn search_by_title_body_project_date_and_status() {
     let (st, _) = s.get("/api/v1/sessions/search?from=yesterday").await;
     assert_eq!(st, StatusCode::BAD_REQUEST);
 }
+
+#[tokio::test]
+async fn find_in_session_lists_my_messages_or_matches_without_other_sessions_and_rewound_rows() {
+    let s = TestServer::start().await;
+    let p = s.create_project("find").await;
+    let pid = p["id"].as_str().unwrap();
+    let sid = s.create_session(pid).await["id"].as_str().unwrap().to_string();
+    let other = s.create_session(pid).await["id"].as_str().unwrap().to_string();
+    let rows = [
+        (&sid, "user", "첫 질문\nFindNeedle 위치"),
+        (&sid, "assistant", "답변에도 findneedle 이 있다"),
+        (&sid, "user", "둘째 질문"),
+        (&sid, "assistant", "무관한 답변"),
+        (&sid, "user", "되감을 FindNeedle 질문"),
+        (&other, "user", "FindNeedle 다른 대화"),
+    ];
+    for (session, role, text) in rows {
+        let (session, role, text) = (session.to_string(), role.to_string(), text.to_string());
+        s.server.as_ref().unwrap().app.db.call(move |c| {
+            grove::sessions::append_message(c, "2026-01-01T00:00:00Z", &session, &role, &json!({ "text": text }), None, None)?;
+            Ok(())
+        }).await.unwrap();
+    }
+    let rewound = sid.clone();
+    s.server.as_ref().unwrap().app.db.call(move |c| {
+        c.execute("UPDATE messages SET rewound_at = '2026-01-02T00:00:00Z' WHERE session_id = ?1 AND seq = 5", [&rewound])?;
+        Ok(())
+    }).await.unwrap();
+    let seqs = |v: &Value| v["items"].as_array().unwrap().iter().map(|x| x["seq"].as_i64().unwrap()).collect::<Vec<_>>();
+
+    // 검색어 없음: 내가 보낸 메시지만 최신 순으로
+    let (st, v) = s.get(&format!("/api/v1/sessions/{sid}/find")).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(seqs(&v), [3, 1]);
+    assert_eq!(v["total"], 2);
+    assert_eq!(v["items"][1]["snippet"], "첫 질문 FindNeedle 위치");
+    assert_eq!(v["items"][1]["role"], "user");
+    // 검색어: 질문·답변 모두, 대소문자 무시. 다른 대화와 되감은 행은 제외
+    let (_, v) = s.get(&format!("/api/v1/sessions/{sid}/find?q=FINDNEEDLE")).await;
+    assert_eq!(seqs(&v), [2, 1]);
+    assert_eq!(v["total"], 2);
+    assert_eq!(v["items"][0]["role"], "assistant");
+    assert!(v["items"][0]["snippet"].as_str().unwrap().contains("findneedle"));
+    // 세 글자 미만은 색인 없이 부분 일치로 찾는다
+    let (_, v) = s.get(&format!("/api/v1/sessions/{sid}/find?q=%EB%91%98%EC%A7%B8")).await; // "둘째"
+    assert_eq!(seqs(&v), [3]);
+    // 페이지
+    let (_, v) = s.get(&format!("/api/v1/sessions/{sid}/find?q=findneedle&limit=1&offset=1")).await;
+    assert_eq!(seqs(&v), [1]);
+    assert_eq!(v["total"], 2);
+    // 잘못된 입력과 없는 대화
+    let (st, _) = s.get(&format!("/api/v1/sessions/{sid}/find?offset=-1")).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let (st, _) = s.get(&format!("/api/v1/sessions/{sid}/find?q={}", "x".repeat(201))).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let (st, _) = s.get("/api/v1/sessions/none/find").await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    assert!(grove::CAPABILITIES.contains(&"session_find_v1"));
+}

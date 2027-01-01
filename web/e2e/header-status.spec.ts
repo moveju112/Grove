@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { apiCall, login, state } from "./helpers";
+import { apiCall, freshProject, login, openTool, setWorkspaceTabs, state } from "./helpers";
 import type { ServerUpdateStatus } from "../app/api/updateSettings";
 
 for (const width of [390, 1280]) {
@@ -50,6 +50,34 @@ test("초록점 호버로 메뉴를 열고, 눌렀을 때만 데몬 업데이트
     await page.keyboard.press("Escape");
     await expect(panel).toBeHidden();
     await expect(trigger).toBeFocused();
+});
+
+test("마우스를 움직이지 않았는데 도구 패널이 닫히며 드러난 초록점은 메뉴를 열지 않는다", async ({ page }) => {
+    const project = await freshProject("header-hover-");
+    const session = await apiCall<{ id: string }>("POST", `/projects/${project.id}/sessions`, { title: "초록점 가림" });
+    await setWorkspaceTabs(project.id, { schema: 1, focused_leaf: "main", root: { type: "leaf", id: "main", active_tab: "session",
+        tabs: [{ id: "session", kind: "session", project_id: project.id, resource_id: session.id, title: "초록점 가림" }] } });
+    await login(page);
+    const pane = page.getByTestId("pane").filter({ visible: true });
+    await openTool(pane, "파일");
+    const trigger = page.getByRole("button", { name: "업데이트 확인", exact: true });
+    const panel = page.getByRole("dialog", { name: "업데이트 확인", exact: true });
+    // 창 크기와 상관없이 닫기 버튼 바로 밑에 초록점이 오게 해 겹친 배치를 만든다.
+    const close = pane.getByRole("button", { name: "도구 패널 닫기", exact: true });
+    const [dot, button] = await Promise.all([trigger.boundingBox(), close.boundingBox()]);
+    const x = Math.max(dot!.x, button!.x) + 4;
+    const y = Math.max(dot!.y, button!.y) + 4;
+    expect(x).toBeLessThan(Math.min(dot!.x + dot!.width, button!.x + button!.width));
+    expect(y).toBeLessThan(Math.min(dot!.y + dot!.height, button!.y + button!.height));
+    await page.mouse.click(x, y);
+    await expect.poll(() => trigger.evaluate((node) => node.matches(":hover"))).toBe(true);
+    // hover로 열리는 지연(300ms)이 지나도 닫혀 있어야 한다.
+    await page.waitForTimeout(600);
+    await expect(panel).toBeHidden();
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await page.mouse.move(x, y + 200);
+    await trigger.hover();
+    await expect(panel).toBeVisible();
 });
 
 test("웹 확인은 최신과 새 버전을 구분하며 빈 탭도 새로고침하지 않는다", async ({ page }) => {

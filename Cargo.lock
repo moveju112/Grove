@@ -832,6 +832,7 @@ dependencies = [
  "flate2",
  "futures-util",
  "globset",
+ "heifer",
  "hkdf",
  "iana-time-zone",
  "ignore",
@@ -880,6 +881,35 @@ checksum = "a596f1b20ed2cc5ecac41a164aaebc7258057060f06c0cf7a2ba3991ee7990fb"
 dependencies = [
  "hashbrown",
 ]
+
+[[package]]
+name = "heifer"
+version = "1.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9acba6d0df97de7709ccac3d49b765191f2f1706a5fc2f100b384777905687f8"
+dependencies = [
+ "heifer-core",
+ "heifer-hevc-dec",
+ "heifer-isobmff",
+]
+
+[[package]]
+name = "heifer-core"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69f566f7f2ffc36fd7b038bcef0eccbec2a1175aad786059c39c25ef67244bba"
+
+[[package]]
+name = "heifer-hevc-dec"
+version = "1.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d6448f7c2cd2a7753c34ad2607877676e6271ec4a9fc20ef05ffed6ac95701ca"
+
+[[package]]
+name = "heifer-isobmff"
+version = "1.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2740bc52818f80ac96d600fda537464079201bad0d18bacb58458dee868d9bae"
 
 [[package]]
 name = "hkdf"

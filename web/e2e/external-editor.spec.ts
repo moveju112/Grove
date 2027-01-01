@@ -2,14 +2,14 @@ import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { apiCall, ensureProjects, login, openProjectFiles, selectChoice } from "./helpers";
+import { apiCall, finishSetup, freshProject, login, openProjectFiles, registerBrowser, selectChoice } from "./helpers";
 
-async function openFile(page: Page) {
-    const { a } = await ensureProjects();
+async function openFile(page: Page, signIn: (page: Page) => Promise<unknown> = login) {
+    const a = await freshProject("external-editor-");
     const project = await apiCall<{ root_path: string }>("GET", `/projects/${a.id}`);
     const name = `external-editor-${randomUUID()}.txt`;
     writeFileSync(join(project.root_path, name), "saved text\n");
-    await login(page);
+    await signIn(page);
     await page.getByRole("button", { name: a.name, exact: true }).first().click();
     await openProjectFiles(page);
     const files = page.getByTestId("files-view");
@@ -53,7 +53,13 @@ test("서버가 기능을 알리지 않으면 편집기 UI와 목록 조회를 �
         status: 200, headers: { "content-type": "text/event-stream", "x-grove-protocol": "1" },
         body: `event: hello\ndata: ${JSON.stringify({ cursor: 0, protocol: 1, capabilities: ["trash_v1"] })}\n\n`,
     }));
-    const { files } = await openFile(page);
+    // 가짜 stream은 hello 뒤 바로 끝나므로 연결 상태를 기다리지 않는다.
+    const { files } = await openFile(page, async () => {
+        await registerBrowser(page);
+        await page.goto("/");
+        await page.locator("html[data-hydrated=true]").waitFor({ state: "attached" });
+        await finishSetup(page);
+    });
     await expect(files.getByTestId("external-editor")).toHaveCount(0);
     expect(requests).toBe(0);
 });

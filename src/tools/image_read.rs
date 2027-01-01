@@ -87,7 +87,7 @@ fn execute_verified(
     if !mime.starts_with("image/") {
         return Err(ToolError::new(
             "unsupported_image",
-            "PNG·JPEG·GIF·WebP 이미지만 읽을 수 있습니다",
+            "PNG·JPEG·GIF·WebP·HEIC 이미지만 읽을 수 있습니다",
         ));
     }
     let (image, model_bytes) = attachments::model_image(&bytes)
@@ -171,10 +171,11 @@ fn replace_image(result: &mut Value, root: &Path, total: &mut usize) -> ToolResu
     // 감지는 bounded capability read로 한다. 감지 이후 파일이 교체돼도 execute가 재검사한다.
     use std::io::Read;
     let path = fs::resolve(root, planned.target["path"].as_str().unwrap())?;
+    // HEIC는 대표 brand 뒤의 호환 brand까지 봐야 판별할 수 있다.
     let mut head = vec![];
     fs::project_scope(root)?
         .open_file(&path)
-        .and_then(|file| file.take(16).read_to_end(&mut head))
+        .and_then(|file| file.take(64).read_to_end(&mut head))
         .map_err(|e| ToolError::new("read_failed", e.to_string()))?;
     if !detected && !attachments::sniff(&head).starts_with("image/") {
         return Ok(());

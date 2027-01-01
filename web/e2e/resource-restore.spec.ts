@@ -2,13 +2,13 @@ import { expect, test, type Response, type Route } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { apiCall, ensureProjects, login, openProjectFiles, openProjectTerminal, setWorkspaceTabs, state } from "./helpers";
+import { apiCall, ensureProjects, freshProject, login, openProjectFiles, openProjectTerminal, setWorkspaceTabs, state } from "./helpers";
 import { emptyLayout } from "../app/state/layout";
 import { projectLayoutKey } from "../app/state/projectLayout";
 
 for (const operation of ["rename", "delete"] as const) {
     test(`파일 ${operation} 뒤 파일 탭은 다른 대상을 추측하거나 재생성하지 않고 편집 사본만 복구한다`, async ({ page }) => {
-        const { a } = await ensureProjects();
+        const a = await freshProject("file-restore-");
         const project = await apiCall<{ root_path: string }>("GET", `/projects/${a.id}`);
         const folder = mkdtempSync(join(project.root_path, "restore-"));
         const path = join(folder, "source.txt");

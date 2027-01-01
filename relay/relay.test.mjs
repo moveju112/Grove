@@ -1,6 +1,10 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
+import { once } from "node:events";
+import net from "node:net";
+import { setTimeout as wait } from "node:timers/promises";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 import worker, { GroveRelay, signedMessage } from "./worker.mjs";
 
@@ -340,4 +344,31 @@ test("the shared alarm preserves the earlier pending handshake deadline", async 
     assert.equal(f.sockets[0].closes, 0);
     assert.ok(f.sockets[1].closes > 0);
     assert.equal(f.alarm(), 1_070_000);
+});
+
+test("the delay proxy keeps byte order across millisecond boundaries", async (t) => {
+    const sent = Array.from({ length: 4000 }, (_, index) => `${index},`);
+    const expected = sent.join("");
+    let received = "";
+    const arrived = Promise.withResolvers();
+    const upstream = net.createServer((peer) => peer.on("data", (chunk) => {
+        received += chunk;
+        if (received.length >= expected.length) arrived.resolve();
+    }));
+    upstream.listen(0, "127.0.0.1");
+    await once(upstream, "listening");
+    const proxy = spawn(process.execPath, [new URL("./netem.mjs", import.meta.url).pathname,
+        "--target", `127.0.0.1:${upstream.address().port}`, "--delay", "50"], { stdio: ["ignore", "pipe", "inherit"] });
+    t.after(() => { proxy.kill(); upstream.close(); });
+    const [line] = await once(proxy.stdout, "data");
+    const client = net.connect(JSON.parse(line).proxy, "127.0.0.1");
+    client.setNoDelay(true);
+    await once(client, "connect");
+    for (const [index, chunk] of sent.entries()) {
+        client.write(chunk);
+        await wait(index % 3 ? 0 : 1);
+    }
+    await arrived.promise;
+    client.destroy();
+    assert.equal(received, expected);
 });

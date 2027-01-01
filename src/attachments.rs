@@ -27,9 +27,12 @@ pub const MAX_FILE_BYTES: usize = 32 * 1024 * 1024;
 pub const MAX_UPLOAD_BODY_BYTES: usize = MAX_FILE_BYTES.div_ceil(3) * 4 + 4096;
 pub const MAX_ATTACHMENTS: usize = 8;
 pub(crate) const MAX_MESSAGE_BYTES: i64 = 128 * 1024 * 1024;
+const MAX_DECODE_BYTES: u64 = 128 * 1024 * 1024;
 // 디코딩 중 원문·픽셀 버퍼가 함께 살아 있으므로 큰 이미지의 동시 처리 수를 제한한다.
 static CONTENT_READERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(6);
 static IMAGE_WORKERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+const DISPLAY_SIDE: u32 = 4096;
+const HEIC: &str = "image/heic";
 const UNATTACHED_TTL: Duration = Duration::from_secs(24 * 3600);
 
 
@@ -80,6 +83,14 @@ fn name_valid(name: &str) -> bool {
             .any(|c| c.is_control() || c == '/' || c == '\\')
         && !matches!(name, "." | "..")
 }
+/// HEVC로 압축한 HEIF인지. 대표 brand가 공용 값(mif1·msf1)인 파일은 호환 brand 목록으로 판별한다.
+fn is_heic(bytes: &[u8]) -> bool {
+    let end = bytes.first_chunk::<4>().map_or(0, |size| u32::from_be_bytes(*size) as usize).min(bytes.len());
+    if bytes.get(4..8) != Some(b"ftyp") || end < 12 { return false; }
+    let heic = |brand: &[u8]| matches!(brand, b"heic" | b"heix" | b"heim" | b"heis" | b"hevc" | b"hevx");
+    let major = &bytes[8..12];
+    heic(major) || matches!(major, b"mif1" | b"mif2" | b"msf1") && bytes[..end].get(16..).is_some_and(|rest| rest.chunks_exact(4).any(heic))
+}
 pub(crate) fn sniff(bytes: &[u8]) -> &'static str {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         "image/png"
@@ -89,6 +100,8 @@ pub(crate) fn sniff(bytes: &[u8]) -> &'static str {
         "image/gif"
     } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
         "image/webp"
+    } else if is_heic(bytes) {
+        HEIC
     } else if bytes.get(4..8) == Some(b"ftyp") {
         match bytes.get(8..12) {
             Some(b"qt  ") => "video/quicktime",
@@ -148,9 +161,29 @@ fn read_verified(data: &FsPath, v: &Value) -> ApiResult<Vec<u8>> {
     Ok(bytes)
 }
 
+/// 회전과 색 공간(Display P3 등)은 디코더가 sRGB 기준으로 적용한다.
+/// 24MP가 기본인 iPhone 사진을 받도록 픽셀 수 대신 다른 형식과 같은 메모리 한도로 제한한다.
+fn decode_heic(bytes: &[u8]) -> ApiResult<image::DynamicImage> {
+    let invalid = || ApiError::invalid("HEIC 이미지를 읽을 수 없습니다(최대 8192×8192, 3200만 픽셀)");
+    let info = heifer::read_info(bytes).map_err(|_| invalid())?;
+    if info.width > 8192 || info.height > 8192 {
+        return Err(invalid());
+    }
+    let options = heifer::Options::new()
+        .with_max_threads(4)
+        .with_max_pixels(32_000_000)
+        .with_max_memory_bytes(MAX_DECODE_BYTES)
+        .with_fallback_to_coded_color(true);
+    let img = heifer::decode_srgb_rgba8(bytes, &options).map_err(|_| invalid())?;
+    image::RgbaImage::from_raw(img.width, img.height, img.data)
+        .map(image::DynamicImage::ImageRgba8)
+        .ok_or_else(invalid)
+}
+
 /// 원문은 보존하고, 메모리·해상도를 제한한 첫 프레임만 모델에 보낸다.
 fn decode_image(bytes: &[u8]) -> ApiResult<image::DynamicImage> {
     use image::ImageDecoder;
+    if sniff(bytes) == HEIC { return decode_heic(bytes); }
     let invalid = || ApiError::invalid("이미지를 읽을 수 없습니다(최대 8192×8192, 1600만 픽셀)");
     let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
         .with_guessed_format()
@@ -158,7 +191,7 @@ fn decode_image(bytes: &[u8]) -> ApiResult<image::DynamicImage> {
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(8192);
     limits.max_image_height = Some(8192);
-    limits.max_alloc = Some(128 * 1024 * 1024);
+    limits.max_alloc = Some(MAX_DECODE_BYTES);
     reader.limits(limits);
     let mut decoder = reader.into_decoder().map_err(|_| invalid())?;
     let (w, h) = decoder.dimensions();
@@ -181,7 +214,11 @@ fn model_thumbnail(bytes: &[u8]) -> ApiResult<(Value, image::DynamicImage)> {
 
 pub(crate) fn model_image(bytes: &[u8]) -> ApiResult<(Value, Vec<u8>)> {
     let (meta, thumbnail) = model_thumbnail(bytes)?;
-    let mut rgb = thumbnail.to_rgba8();
+    Ok((meta, encode_jpeg(thumbnail, 80)?))
+}
+
+fn encode_jpeg(img: image::DynamicImage, quality: u8) -> ApiResult<Vec<u8>> {
+    let mut rgb = img.into_rgba8();
     // 투명 픽셀을 흰 배경에 합성해서 JPEG의 검은 배경·숨은 RGB가 모델 입력을 바꾸지 않게 한다.
     for p in rgb.pixels_mut() {
         let a = u32::from(p[3]);
@@ -192,10 +229,10 @@ pub(crate) fn model_image(bytes: &[u8]) -> ApiResult<(Value, Vec<u8>)> {
     }
     let img = image::DynamicImage::ImageRgba8(rgb).to_rgb8();
     let mut encoded = vec![];
-    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut encoded, 80)
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut encoded, quality)
         .encode_image(&img)
         .map_err(|_| ApiError::invalid("이미지를 변환할 수 없습니다"))?;
-    Ok((meta, encoded))
+    Ok(encoded)
 }
 
 /// DB에는 ID·hash만 보관한다. 실제 provider 요청 직전에 검증한 원문에서만 이미지를 만든다.
@@ -413,7 +450,7 @@ pub(crate) fn rewrite_media_manifests<E>(text: &mut String, parts: &mut [String]
     Ok(())
 }
 
-const MEDIA_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "mp4", "m4v", "mov", "webm", "wav", "mp3", "m4a", "ogg", "oga", "opus"];
+const MEDIA_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "mp4", "m4v", "mov", "webm", "wav", "mp3", "m4a", "ogg", "oga", "opus"];
 
 /// 결과 목록에서 미디어로 의도한 파일인지. 첨부 실패 안내는 이 파일에만 띄우고, 나머지는 본문 링크로 남긴다.
 pub(crate) fn media_name(path: &str) -> bool {
@@ -583,7 +620,9 @@ pub async fn content(
     let data = app.cfg.data_dir.clone();
     let v = app.db.call(move |c| authorized(c, &id, &p.root_id)).await?;
     let thumbnail = query.preview.as_deref() == Some("image") && v["mime"].as_str().is_some_and(|m| m.starts_with("image/"));
-    let permit = if thumbnail { Some(IMAGE_WORKERS.acquire().await.map_err(|_| ApiError::internal("image worker"))?) } else { None };
+    // 브라우저 대부분이 HEIC를 표시하지 못하므로 큰 미리보기는 JPEG로 바꿔 준다. 다른 형식은 원문 그대로다.
+    let display = query.preview.as_deref() == Some("display") && v["mime"] == HEIC;
+    let permit = if thumbnail || display { Some(IMAGE_WORKERS.acquire().await.map_err(|_| ApiError::internal("image worker"))?) } else { None };
     let reader = CONTENT_READERS.acquire().await.map_err(|_| ApiError::internal("attachment reader"))?;
     let (bytes, mime) = tokio::task::spawn_blocking(move || -> ApiResult<_> {
         let _reader = reader;
@@ -597,6 +636,12 @@ pub async fn content(
             thumb.write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
                 .map_err(|_| ApiError::internal("thumbnail encoding"))?;
             mime = "image/png";
+        } else if display {
+            let img = decode_image(&bytes)?;
+            let (w, h) = (img.width().min(DISPLAY_SIDE), img.height().min(DISPLAY_SIDE));
+            let img = if (w, h) == (img.width(), img.height()) { img } else { img.thumbnail(w, h) };
+            bytes = encode_jpeg(img, 90)?;
+            mime = "image/jpeg";
         } else if query.preview.as_deref() == Some("text") && mime == "text/plain" {
             let text = std::str::from_utf8(&bytes).map_err(|_| ApiError::gone("첨부 텍스트 인코딩이 다릅니다"))?;
             if let Some((end, _)) = text.char_indices().nth(8192) { bytes = bytes[..end].to_vec(); }
@@ -925,6 +970,35 @@ mod image_tests {
         );
         let decoded = image::load_from_memory(&bytes).unwrap();
         assert_eq!((decoded.width(), decoded.height()), (7, 3));
+    }
+    #[test]
+    fn heic_is_detected_by_brand_and_decoded_with_limits() {
+        let ftyp = |brands: &[&[u8; 4]]| {
+            let mut bytes = ((12 + brands.len() * 4) as u32).to_be_bytes().to_vec();
+            bytes.extend_from_slice(b"ftyp");
+            bytes.extend_from_slice(brands[0]);
+            bytes.extend_from_slice(&[0; 4]);
+            for brand in &brands[1..] { bytes.extend_from_slice(*brand); }
+            bytes.extend_from_slice(b"\0\0\0\x08heic");
+            bytes
+        };
+        for brands in [&[b"heic", b"mif1"][..], &[b"heix", b"mif1"], &[b"mif1", b"heic"], &[b"msf1", b"hevc", b"mif1"]] {
+            assert_eq!(sniff(&ftyp(brands)), "image/heic", "{brands:?}");
+        }
+        // HEVC가 아닌 HEIF와 동영상은 이전 판정을 유지한다.
+        for (brands, mime) in [(&[b"avif", b"mif1"][..], "application/octet-stream"), (&[b"mif1", b"avif"], "application/octet-stream"),
+            (&[b"mif1", b"miaf"], "application/octet-stream"), (&[b"isom", b"heic"], "video/mp4")] {
+            assert_eq!(sniff(&ftyp(brands)), mime, "{brands:?}");
+        }
+        for short in [&b""[..], b"\0\0\0\x08ftyp", b"\0\0\0\x0cftypmif1", b"\xff\xff\xff\xffftypmif1\0\0"] { sniff(short); }
+
+        let heic = include_bytes!("../tests/fixtures/images/photo.heic");
+        let (meta, bytes) = model_image(heic).unwrap();
+        assert_eq!((meta["width"].as_u64(), meta["height"].as_u64()), (Some(320), Some(200)));
+        let decoded = image::load_from_memory(&bytes).unwrap().to_rgb8();
+        let (left, right) = (decoded.get_pixel(40, 100), decoded.get_pixel(280, 100));
+        assert!(left[0] > 180 && left[2] < 80 && right[2] > 180 && right[0] < 80, "{left:?} {right:?}");
+        assert!(model_image(&heic[..heic.len() / 2]).is_err());
     }
     #[test]
     fn gif_uses_first_frame_and_webp_is_supported() {

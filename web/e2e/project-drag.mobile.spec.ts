@@ -96,7 +96,8 @@ for (const width of [390, 844]) {
         if (width === 390) await showSidebar(page);
         const source = row(page, a);
         const target = row(page, b);
-        await target.scrollIntoViewIfNeeded();
+        // 목록 가장자리에서는 자동 스크롤로 행이 움직이므로 두 행을 가운데에 둔다.
+        await target.evaluate((node) => node.scrollIntoView({ block: "center" }));
         const menu = source.getByRole("button", { name: "프로젝트 메뉴" });
         const cdp = await page.context().newCDPSession(page);
         try {

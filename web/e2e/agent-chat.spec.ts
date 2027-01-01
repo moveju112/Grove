@@ -172,7 +172,7 @@ test("등록한 모바일 기기는 암호화 연결로 에이전트와 대화�
         await page.getByTestId("project-row").getByRole("button", { name: project.name, exact: true }).click();
         await expect(page.getByTestId("mobile-drawer-left")).toHaveJSProperty("open", false);
         await startProjectConversation(page.getByTestId("project-view").filter({ visible: true }));
-        await page.getByLabel("메시지 입력").fill("encrypted-agent-chat-first");
+        await page.getByLabel("메시지 입력").filter({ visible: true }).fill("encrypted-agent-chat-first");
         await page.getByRole("button", { name: "보내기", exact: true }).click();
         const sessions = () => apiCall<{ items: { id: string }[] }>("GET", `/projects/${project.id}/sessions`);
         await expect.poll(async () => (await sessions()).items.length).toBe(1);
@@ -182,7 +182,7 @@ test("등록한 모바일 기기는 암호화 연결로 에이전트와 대화�
         await expect(page.getByTestId("msg-assistant").last()).toContainText("에이전트 답변 1");
         await page.reload();
         await expect(page.getByTestId("conn")).toHaveText("연결됨");
-        await page.getByLabel("메시지 입력").fill("encrypted-agent-chat-second");
+        await page.getByLabel("메시지 입력").filter({ visible: true }).fill("encrypted-agent-chat-second");
         await page.getByRole("button", { name: "보내기", exact: true }).click();
         await expect(page.getByTestId("msg-assistant").last()).toContainText("에이전트 답변 2");
         expect(plaintext).toEqual([]);

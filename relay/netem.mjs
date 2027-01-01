@@ -16,16 +16,27 @@ if (!targetHost || !targetPort) { console.error("--target host:port가 필요합
 const state = { delay: Number(arg("delay", "0")), blackhole: false, opened: 0 };
 const sockets = new Set();
 
-// 지연을 넣어도 바이트 순서는 바꾸지 않는다. 직전 chunk보다 먼저 쓰지 않는다.
+// 지연을 넣어도 바이트 순서는 바꾸지 않는다. chunk마다 타이머를 걸면 남은 시간이 1ms만 달라도 뒤 chunk가 먼저 나가므로
+// 방향마다 대기열 하나에서 차례로 내보낸다.
 function pipe(from, to) {
-    let last = 0;
+    const queue = [];
+    let timer = null;
+    const flush = () => {
+        timer = null;
+        while (queue.length) {
+            const wait = queue[0].due - performance.now();
+            if (wait > 0) { timer = setTimeout(flush, wait); return; }
+            queue.shift().deliver();
+        }
+    };
+    const push = (deliver) => {
+        queue.push({ due: performance.now() + state.delay, deliver });
+        if (timer === null) flush();
+    };
     from.on("data", (chunk) => {
-        if (state.blackhole) return;
-        const due = Math.max(Date.now() + state.delay, last);
-        last = due;
-        setTimeout(() => { if (!to.destroyed) to.write(chunk); }, due - Date.now());
+        if (!state.blackhole) push(() => { if (!to.destroyed) to.write(chunk); });
     });
-    from.on("end", () => setTimeout(() => to.end(), Math.max(0, last - Date.now())));
+    from.on("end", () => push(() => to.end()));
 }
 
 const proxy = net.createServer((client) => {

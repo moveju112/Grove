@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { apiCall, login, openSettings, registerBrowser, state } from "./helpers";
@@ -12,6 +12,21 @@ test.afterEach(() => {
     for (const name of ["claude-auth", "codex-auth"]) writeFileSync(cli(name), "in");
     rmSync(cli("claude-expires"), { force: true });
 });
+
+// 놓아줄 때까지 끝나지 않는 Claude 대화를 실행해 둔다.
+async function holdClaudeTurn() {
+    const marker = randomUUID();
+    const project = await apiCall<{ id: string }>("POST", "/projects", { root_path: mkdtempSync(join(state().projA, "claude-login-")) });
+    const profile = await apiCall<{ id: string }>("POST", "/agent-backends/claude_code/connect");
+    const send = async (text: string) => {
+        const session = await apiCall<{ id: string }>("POST", `/projects/${project.id}/sessions`, { title: text });
+        const { turn } = await apiCall<{ turn: { id: string } }>("POST", `/sessions/${session.id}/turns`, { text, profile_id: profile.id, tools: false });
+        return async () => (await apiCall<{ status: string }>("GET", `/turns/${turn.id}`)).status;
+    };
+    const status = await send(`fixture-followup-${marker}`);
+    await expect.poll(() => existsSync(cli(`followup-ready-${marker}`))).toBe(true);
+    return { send, status, release: () => writeFileSync(cli(`followup-release-${marker}`), "") };
+}
 
 // 설정의 계정 로그인 칸을 연다.
 async function openLogin(page: Page) {
@@ -231,5 +246,54 @@ test("만료가 가까운 Claude 로그인은 상단 알림의 로그인으로 �
         await expect.poll(claudeAlerts).toEqual([]);
     } finally {
         await apiCall("DELETE", `/model-profiles/${profile.id}`);
+    }
+});
+
+test("Claude 대화가 실행 중이어도 폰에서 다시 로그인하고 대화는 이어진다", async ({ page }, info) => {
+    writeFileSync(cli("claude-auth"), "in");
+    writeFileSync(cli("claude-expires"), new Date(Date.now() + 36 * 3_600_000).toISOString());
+    const held = await holdClaudeTurn();
+    try {
+        await apiCall("GET", "/agent-backends/claude_code/auth");
+        await page.setViewportSize({ width: 390, height: 844 });
+        await login(page);
+        await page.getByTestId("account-notice").filter({ hasText: "Claude Code" }).getByRole("button", { name: "로그인", exact: true }).click();
+        const dialog = page.getByRole("dialog", { name: "Claude Code 로그인", exact: true });
+        await expect(dialog.getByRole("link", { name: /^Claude 인증 페이지 열기/ })).toBeVisible();
+        await page.screenshot({ path: info.outputPath("login-while-running-mobile.png") });
+        // 인증을 기다리는 동안에도 기존 로그인으로 새 요청을 실행한다.
+        const during = await held.send("login pending");
+        await expect.poll(during).toBe("completed");
+        await dialog.getByLabel("일회용 인증 코드").fill("fixture-code");
+        await dialog.getByRole("button", { name: "인증 완료", exact: true }).click();
+        await expect(dialog.getByRole("status").filter({ hasText: /\S/ })).toHaveText("로그인됨");
+        expect(await held.status()).toBe("running");
+        held.release();
+        await expect.poll(held.status).toBe("completed");
+    } finally {
+        held.release();
+    }
+});
+
+test("거절된 계정 요청의 이유는 상태를 다시 읽은 뒤에도 남는다", async ({ page }) => {
+    writeFileSync(cli("claude-auth"), "in");
+    const held = await holdClaudeTurn();
+    try {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await login(page);
+        await openLogin(page);
+        const claude = page.getByRole("region", { name: "Claude Code 계정", exact: true });
+        page.on("dialog", (dialog) => void dialog.accept());
+        const reread = page.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/claude_code/logout"))
+            .then(() => page.waitForResponse((response) => response.request().method() === "GET" && response.url().endsWith("/claude_code/auth")))
+            .then((response) => response.finished());
+        await claude.getByRole("button", { name: "로그아웃", exact: true }).click();
+        await reread;
+        // 다시 읽은 상태가 화면에 반영될 때까지 기다린 뒤 확인한다.
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await expect(claude.getByRole("alert")).toHaveText("진행 중인 인증이나 대화를 먼저 끝내 주세요");
+    } finally {
+        held.release();
+        await expect.poll(held.status).toBe("completed");
     }
 });

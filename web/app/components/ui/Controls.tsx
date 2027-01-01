@@ -14,6 +14,7 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Card, type CardVariant } from "@astryxdesign/core/Card";
 import { controlStyles } from "./controls.stylex";
 import { chatLayout } from "../chat-layout.stylex";
+import { mobilePanelStyles } from "../mobile-panels.stylex";
 
 // 제목은 제목으로만 쓰고, 보조 정보는 명시적인 버튼으로 연다.
 export function Panel({ title, children, ...props }: Omit<HTMLAttributes<HTMLElement>, "title"> & { title: ReactNode }) {
@@ -75,7 +76,7 @@ export function ActionMenu({ label, trigger, children, xstyle, ...props }: {
     </Stack>;
 }
 
-export type DockTool = { id: string; label: string; icon?: "changes" | "file" | "terminal"; activity?: number; lazy?: boolean; content: ReactNode | ((close: () => void) => ReactNode) };
+export type DockTool = { id: string; label: string; activity?: number; lazy?: boolean; content: ReactNode | ((close: () => void) => ReactNode) };
 
 type WorkbenchState = { open: boolean; toggle: () => void; activity: number };
 const WorkbenchContext = createContext<WorkbenchState | null>(null);
@@ -117,17 +118,20 @@ export function Workbench({ children, tools, label }: { children: ReactNode; too
         <Stack gap={3} xstyle={chatLayout.main} data-ui="workbench-main">{children}</Stack>
         <Drawer label={label} isOpen={opened} onOpenChange={(open) => { if (!open) close(); }}
             hasScrim={compact} width={compact ? "100%" : 480} padding={3}
-            experimental={{ isFullWidthOnMobile: true }} data-testid="tool-dock">
+            experimental={{ isFullWidthOnMobile: true }} xstyle={mobilePanelStyles.ease} data-testid="tool-dock">
             <Stack gap={3}>
             <Stack direction="horizontal" align="center" gap={1}>
-                <TabList value={active ?? tools[0]!.id} onChange={select} role="tablist" aria-label={label} size={compact ? "lg" : "md"}>
+                {/* 탭은 글자만 둔다. 넓은 화면은 한 줄, 좁은 화면은 가로로 넘기지 않고 4칸씩 줄바꿈한다(칸 배치는 global.css). */}
+                <TabList value={active ?? tools[0]!.id} onChange={select} role="tablist" aria-label={label} size={compact ? "lg" : "md"}
+                    overflow={compact ? "visible" : "auto"} data-tool-tabs={compact ? "rows" : "row"}
+                    xstyle={compact ? controlStyles.toolTabRows : undefined}>
                     {tools.map((tool) => <Tab key={tool.id} value={tool.id} id={`${id}-${tool.id}-tab`}
                         onFocus={() => select(tool.id)}
-                        panelId={`${id}-${tool.id}`} label={tool.label}
-                        icon={tool.icon && <Icon name={tool.icon} size={16} />}
+                        panelId={`${id}-${tool.id}`} label={tool.label} xstyle={compact ? controlStyles.toolTabCell : undefined}
                         endContent={!!tool.activity && <Badge label={String(tool.activity)} aria-label={`진행 중 ${tool.activity}개`} />} />)}
                 </TabList>
-                {active && <Button type="button" variant="secondary" appearance="icon" aria-label="도구 패널 닫기" onClick={close}><Icon name="close" size={16} /></Button>}
+                {active && <Button type="button" variant="secondary" appearance="icon" aria-label="도구 패널 닫기" onClick={close}
+                    xstyle={compact ? controlStyles.toolCloseRows : controlStyles.toolClose}><Icon name="close" size={16} /></Button>}
             </Stack>
             {tools.map((tool) => <Stack gap={0} key={tool.id} id={`${id}-${tool.id}`} role="tabpanel" aria-labelledby={`${id}-${tool.id}-tab`}
                 hidden={active !== tool.id} maxWidth="100%">

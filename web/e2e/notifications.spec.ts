@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { frames } from "./fixture";
-import { apiCall, ensureProfile, ensureProjects, login, state } from "./helpers";
+import { apiCall, ensureProfile, ensureProjects, login, script, state } from "./helpers";
 
 type Note = { id: string; title: string; delivered_at: string | null; read_at: string | null };
 type Run = { id: string; status: string; session_id: string | null };
@@ -11,9 +11,7 @@ async function remoteCommand(name: string) {
     const schedule = await apiCall<{ id: string }>("POST", `/projects/${a.id}/schedules`, {
         name, prompt: "한 번 결과를 저장해", profile_id: profile, kind: "interval", interval_minutes: 600,
     });
-    await fetch(`http://127.0.0.1:${state().fixturePort}/script`, {
-        method: "POST", body: JSON.stringify({ frames: frames.text(["원격 명령 결과"]), delayMs: 100 }),
-    });
+    await script({ frames: frames.text(["원격 명령 결과"]), delayMs: 100 });
     const response = await fetch(`http://127.0.0.1:17741/api/v1/schedules/${schedule.id}/run`, {
         method: "POST", headers: { authorization: `Bearer ${state().token}`, "idempotency-key": `remote-${schedule.id}` },
     });

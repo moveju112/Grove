@@ -14,7 +14,12 @@ import { Suspense, lazy, memo, useEffect, useLayoutEffect, useRef, useState, use
 import { FileLinkContext, FileRefContext, Markdown } from "./Markdown";
 import { usePrefs } from "../state/device";
 import { When } from "./When";
-import { useFocusRequest } from "../state/focus";
+import { requestFocus, useFocusRequest } from "../state/focus";
+import { appendQuote } from "../state/quote";
+import { useComposerMemoryStore } from "../state/useComposerMemory";
+import { useCapability } from "../state/capabilities";
+import { SessionFind } from "./SessionFind";
+import { QuoteSelection } from "./QuoteSelection";
 import { queueText } from "../state/queue";
 import { ApiError, api, isLoggedIn, isTransportError } from "../api/client";
 import { readConversation } from "../state/workspaceStartup";
@@ -126,6 +131,27 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
 
     // 자동 스크롤(UI-009): 맨 아래 근처를 보고 있을 때만 새 내용을 따라 내려간다. 위를 읽는 중이면 위치를 그대로 두고 알림만 띄운다.
     const msgsRef = useRef<HTMLDivElement>(null);
+    // 찾기 API가 없는 이전 서버에서는 눌러야 실패하는 탭을 보이지 않는다.
+    const canFind = useCapability("session_find_v1") === true;
+    const composerMemory = useComposerMemoryStore();
+    // 입력창이 만든 초안 칸에 덧붙인다. 여기서 칸을 구독하면 입력창의 복구 초깃값보다 먼저 만들어지므로 누를 때만 찾는다.
+    const quote = (text: string) => {
+        composerMemory.cell<string>(`session:${sessionId}`, tabId, "text", () => "").set((draft) => appendQuote(draft, text));
+        const input = composerElement()?.querySelector<HTMLElement>("[data-composer-input]");
+        if (!input) return;
+        input.focus();
+        // 바뀐 초안이 그려진 뒤 이어 쓸 자리(끝)에 커서를 둔다.
+        requestAnimationFrame(() => {
+            if (input instanceof HTMLTextAreaElement) {
+                input.setSelectionRange(input.value.length, input.value.length);
+                input.scrollTop = input.scrollHeight;
+            } else {
+                const selection = document.getSelection();
+                selection?.selectAllChildren(input);
+                selection?.collapseToEnd();
+            }
+        });
+    };
     const [savedPosition] = useState(() => loadScrollPosition(tabId, sessionId));
     const pendingPosition = useRef(savedPosition?.atBottom ? null : savedPosition);
     const [, restoredPosition] = useState(0);
@@ -527,14 +553,21 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
     return (
         <Stack as="section" gap={2} xstyle={chatLayout.view} data-testid="session-view" data-session={sessionId}>
             <Workbench label="대화 도구" tools={[
-                { id: "changes", label: "변경", icon: "changes", content: <ChangesPanel key={`changes:${sessionId}`} sessionId={sessionId} projectId={projectId} open={open} disabled={archived} /> },
-                { id: "files", label: "파일", icon: "file", lazy: true, content: <FilesView tabId={`${tabId}:files`} projectId={projectId} /> },
-                { id: "tasks", label: "작업", icon: "terminal", activity: background.data?.tasks.filter((t) => t.status === "running").length, content: <TasksPanel key={`tasks:${sessionId}`} sessionId={sessionId} disabled={archived} /> },
+                { id: "changes", label: "변경", content: <ChangesPanel key={`changes:${sessionId}`} sessionId={sessionId} projectId={projectId} open={open} disabled={archived} /> },
+                { id: "files", label: "파일", lazy: true, content: <FilesView tabId={`${tabId}:files`} projectId={projectId} /> },
+                { id: "tasks", label: "작업", activity: background.data?.tasks.filter((t) => t.status === "running").length, content: <TasksPanel key={`tasks:${sessionId}`} sessionId={sessionId} disabled={archived} /> },
                 { id: "goals", label: "Goal", content: <Suspense fallback={<LoadingBar label="Goal 불러오는 중…" />}>
                     <GoalsPanel sessionId={sessionId} disabled={archived} />
                 </Suspense> },
                 { id: "agents", label: "에이전트", activity: delegated.data?.runs.filter((r) => r.status === "running").length, content: <AgentRunsPanel sessionId={sessionId} projectId={projectId} open={open} onError={setErr} /> },
                 { id: "watches", label: "원격 감시", content: <RemoteWatchesPanel key={`remote-watches:${sessionId}`} sessionId={sessionId} disabled={archived} /> },
+                ...(canFind ? [{ id: "find", label: "찾기", content: (close: () => void) => <SessionFind key={`find:${sessionId}`} sessionId={sessionId}
+                    onPick={(seq) => {
+                        requestFocus(sessionId, seq);
+                        // 패널이 대화를 덮는 폭이면(모바일 전체 화면 포함) 닫아 이동한 메시지를 보여 준다.
+                        const dock = msgsRef.current?.closest('[data-ui="workbench"]')?.querySelector('[data-testid="tool-dock"]');
+                        if (dock && msgsRef.current && dock.getBoundingClientRect().left < msgsRef.current.getBoundingClientRect().right) close();
+                    }} /> }] : []),
                 { id: "session", label: "대화", content: <Panel title="대화 관리">
                     <Select label="워크플로우" value={s.workflow_id ?? "default"}
                         disabled={archived || !!serverBlocked} disabledMessage={serverBlocked ?? undefined}
@@ -770,6 +803,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                 </Stack>}
                 sendAccessory={<ContextMeter sessionId={sessionId} profileId={active?.profile_id ?? lastTurn?.profile_id ?? null} activeTurnId={active?.id} busy={!!active || archived || !!serverBlocked} onError={setErr} />} />
             </Stack>
+            {!archived && <QuoteSelection within={msgsRef} onQuote={quote} />}
             </Workbench>
         </Stack>
     );

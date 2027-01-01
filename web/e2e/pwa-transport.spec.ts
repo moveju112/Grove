@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { apiCall, ensureProjects, login, openDetails } from "./helpers";
+import { apiCall, freshProject, login, openDetails } from "./helpers";
 
 // 보조키는 좁은 터치 화면에 표시된다. 실제 입력 UI와 같은 조건에서 검사한다.
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -13,7 +13,8 @@ async function paste(textarea: Locator, value: string) {
 }
 
 async function openTerminal(page: Page) {
-    const { a } = await ensureProjects();
+    // 공용 프로젝트는 앞 시험이 연 대화로 복원될 수 있다. 터미널 목록은 프로젝트 화면에만 있다.
+    const a = await freshProject("pwa-transport-");
     const name = `PWA transport ${Date.now()}`;
     const terminal = await apiCall<{ id: string }>("POST", `/projects/${a.id}/terminals`, { name });
     await login(page);

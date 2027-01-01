@@ -146,6 +146,7 @@ pub const CAPABILITIES: &[&str] = &[
     "terminal_capture_v1",
     "device_activity_v1",
     "voice_input_v1",
+    "session_find_v1",
 ];
 
 #[derive(Clone)]
@@ -389,6 +390,7 @@ pub fn router(app: App) -> Router {
         .route("/projects/{id}/git/commits/{rev}", get(git::show_commit))
         .route("/projects/{id}/git/compare", get(git::compare))
         .route("/sessions/search", get(sessions::search))
+        .route("/sessions/{id}/find", get(sessions::find))
         .route("/recall", get(recall::get))
         .route("/memory", get(memory::list))
         .route("/sessions/{id}/delete", post(sessions::delete_permanently))

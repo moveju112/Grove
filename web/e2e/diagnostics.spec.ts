@@ -38,6 +38,7 @@ test("진단 묶음은 범위 확인 뒤에만 만들고 미리 보기·다운�
     await panel.getByRole("button", { name: "진단 묶음 지우기", exact: true }).click();
     await expect(panel.getByRole("link", { name: "진단 묶음 다운로드", exact: true })).toHaveCount(0);
     await page.reload();
+    await openSettings(page);
     await page.getByLabel("설정 검색", { exact: true }).fill("진단");
     await expect(page.getByTestId("diagnostics-bundle")).toBeVisible();
     await expect(page.getByRole("link", { name: "진단 묶음 다운로드", exact: true })).toHaveCount(0);

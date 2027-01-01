@@ -97,6 +97,22 @@ fn supported_formats_are_detected_without_upscaling() {
 }
 
 #[test]
+fn heic_with_a_generic_major_brand_is_read_as_an_image() {
+    let root = tempdir().unwrap();
+    let mut bytes = include_bytes!("../fixtures/images/photo.heic").to_vec();
+    for major in [b"heic", b"mif1"] {
+        bytes[8..12].copy_from_slice(major);
+        std::fs::write(root.path().join("photo.heic"), &bytes).unwrap();
+        let args = json!({"path": "photo.heic"});
+        let planned = image_read::plan(&args, root.path()).unwrap();
+        let result = image_read::read(&args, &planned, root.path()).unwrap();
+        assert_eq!(result["model_input"], "project_image", "{result}");
+        assert_eq!(result["mime"], "image/heic");
+        assert_eq!(result["image"]["model_width"], 320);
+    }
+}
+
+#[test]
 fn jpeg_orientation_and_gif_first_frame_use_attachment_conversion() {
     let root = tempdir().unwrap();
     let mut jpeg = vec![];

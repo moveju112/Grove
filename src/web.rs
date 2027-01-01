@@ -198,6 +198,16 @@ pub fn normalize_base(input: &str) -> Result<String, String> {
     Ok(if parts.is_empty() { "/".into() } else { format!("/{}/", parts.join("/")) })
 }
 
+/// 문서·service worker·manifest는 수정 시각으로 재검증하지 않는다. 같은 초에 바뀌었거나 더 먼저 빌드한 판으로 되돌린
+/// 배포에 304를 보내면 브라우저가 이전 화면에 머문다. 크고 내용이 바뀌지 않는 글꼴·이미지만 재검증한다.
+async fn always_send_shell(mut req: Request) -> Request {
+    let extension = req.uri().path().rsplit('/').next().and_then(|name| name.rsplit_once('.')).map(|(_, ext)| ext);
+    if !matches!(extension, Some("woff2" | "png" | "svg")) {
+        req.headers_mut().remove(header::IF_MODIFIED_SINCE);
+    }
+    req
+}
+
 pub fn static_routes(app: &App) -> Router<App> {
     let Some(dir) = app.cfg.web_dir.clone() else {
         return Router::new();
@@ -212,6 +222,7 @@ pub fn static_routes(app: &App) -> Router<App> {
     let rest = Router::new()
         .route_service("/", files.clone())
         .route_service("/{*path}", files)
+        .layer(axum::middleware::map_request(always_send_shell))
         .layer(SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static("no-cache")));
     let routes = Router::new()
         .route("/api", axum::routing::any(|| async { crate::error::ApiError::not_found("요청한 API가 없습니다") }))

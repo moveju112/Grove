@@ -13,6 +13,8 @@ pub(crate) struct Sessions(Mutex<State>);
 #[derive(Default)]
 struct State {
     idle: HashMap<String, Idle>,
+    /// 계정이 바뀔 수 있는 로그인·로그아웃마다 늘어난다. 그 전에 시작한 턴의 프로세스는 반납받지 않는다.
+    account_epoch: u64,
     closed: bool,
 }
 
@@ -48,9 +50,11 @@ impl std::fmt::Debug for Handle {
 }
 
 impl Sessions {
-    /// 로그인·로그아웃 전에 이전 계정으로 열린 대기 프로세스를 버린다. 실행 중인 턴은 끝난 뒤 반납하지 않는다.
+    /// 로그인·로그아웃 때 이전 계정으로 열린 대기 프로세스를 버린다. 실행 중인 턴은 끝난 뒤 반납하지 않는다.
     pub(crate) fn clear(&self) {
-        self.0.lock().expect("Claude sessions").idle.clear();
+        let mut state = self.0.lock().expect("Claude sessions");
+        state.account_epoch += 1;
+        state.idle.clear();
     }
 
     pub(crate) fn close(&self) {
@@ -79,9 +83,13 @@ impl Handle {
             .and_then(|mut process| process.child.try_wait().ok().filter(Option::is_none).map(|_| process)))
     }
 
-    fn park(&self, key: Key, process: Process) {
+    fn account_epoch(&self) -> u64 {
+        self.sessions.0.lock().expect("Claude sessions").account_epoch
+    }
+
+    fn park(&self, key: Key, process: Process, account_epoch: u64) {
         let mut state = self.sessions.0.lock().expect("Claude sessions");
-        if state.closed { return; }
+        if state.closed || state.account_epoch != account_epoch { return; }
         if state.idle.len() >= MAX_IDLE
             && let Some(oldest) = state.idle.iter().min_by_key(|(_, idle)| idle.at).map(|(id, _)| id.clone())
         {
@@ -193,6 +201,7 @@ pub(super) async fn run(
         effort: req.effort.clone().or_else(|| (tier == Some(super::STANDARD_SERVICE_TIER)).then(|| "auto".into())),
         service_tier: tier.map(str::to_owned), bridge: ctx.continuations.is_some(),
     };
+    let account_epoch = handle.account_epoch();
     let mut process = match handle.checkout(&key, ctx.resume.as_deref())? {
         Some(process) => process,
         None => {
@@ -330,7 +339,7 @@ pub(super) async fn run(
         && out.native_session.as_deref() == Some(process.native_id.as_str());
     usage_turn.finish().await;
     if clean && (!key.bridge || process.mcp(json!({}), idle.min(Duration::from_secs(5))).await.is_ok()) {
-        handle.park(key, process);
+        handle.park(key, process, account_epoch);
     }
     Ok(out)
 }

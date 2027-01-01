@@ -42,9 +42,9 @@ export function ProjectView({ tabId, projectId, open, openCreated = open }: { ta
     return (
         <Stack as="section" data-testid="project-view" gap={2} xstyle={chatLayout.view}>
             <Workbench label="프로젝트 도구" tools={[
-                { id: "git", label: "변경", icon: "changes", content: <GitPanel projectId={projectId} /> },
-                { id: "terminals", label: "터미널", icon: "terminal", content: <TerminalList projectId={projectId} open={open} /> },
-                { id: "files", label: "파일", icon: "file", lazy: true, content: <Stack gap={2}>
+                { id: "git", label: "변경", content: <GitPanel projectId={projectId} /> },
+                { id: "terminals", label: "터미널", content: <TerminalList projectId={projectId} open={open} /> },
+                { id: "files", label: "파일", lazy: true, content: <Stack gap={2}>
                     <GroveButton variant="secondary" density="compact" onClick={() => open({ kind: "file", project_id: projectId, title: `파일 · ${project.data?.name ?? ""}` })}>
                         파일 탭으로 열기
                     </GroveButton>

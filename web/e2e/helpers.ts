@@ -1,5 +1,5 @@
-import { type Locator, type Page, expect } from "@playwright/test";
-import type { Layout } from "../app/state/layout";
+import { type Locator, type Page, expect, test } from "@playwright/test";
+import { allTabs, emptyLayout, type Layout } from "../app/state/layout";
 import { projectLayout } from "../app/state/projectLayout";
 import { workspaceTabs, workspaceTabsKey } from "../app/state/workspaceTabs";
 
@@ -150,6 +150,33 @@ export async function openTool(scope: Locator | Page, name: string) {
     await expect(tab).toHaveAttribute("aria-selected", "true");
 }
 
+/// 열린 도구 패널의 탭이 가로로 넘치거나 잘리지 않고 모두 보이는지 확인한다.
+/// 좁은 화면은 4칸씩 줄바꿈하고 칸마다 44px 터치 영역을 갖는다.
+export async function expectToolTabsFit(scope: Locator | Page, narrow: boolean) {
+    const strip = scope.getByTestId("tool-dock").filter({ visible: true }).getByRole("tablist", { name: /도구$/ });
+    const shape = await strip.evaluate((node) => {
+        const dock = node.closest('[data-testid="tool-dock"]')!.getBoundingClientRect();
+        return {
+            overflow: node.scrollWidth - node.clientWidth,
+            tabs: [...node.querySelectorAll<HTMLElement>('[role="tab"]')].map((tab) => {
+                const box = tab.getBoundingClientRect();
+                return { name: tab.textContent ?? "", inside: box.left >= dock.left - 0.5 && box.right <= dock.right + 0.5,
+                    clipped: tab.scrollWidth - tab.clientWidth, width: box.width, height: box.height, top: Math.round(box.top) };
+            }),
+        };
+    });
+    expect(shape.overflow, JSON.stringify(shape)).toBeLessThanOrEqual(1);
+    for (const tab of shape.tabs) {
+        expect(tab.inside, `${tab.name} 탭이 패널 밖으로 나감`).toBe(true);
+        expect(tab.clipped, `${tab.name} 탭의 글자·배지가 칸을 넘침`).toBeLessThanOrEqual(0);
+        if (narrow) {
+            expect(tab.width, tab.name).toBeGreaterThanOrEqual(44);
+            expect(tab.height, tab.name).toBeGreaterThanOrEqual(44);
+        }
+    }
+    expect(new Set(shape.tabs.map((tab) => tab.top)).size).toBe(narrow ? Math.ceil(shape.tabs.length / 4) : 1);
+}
+
 export async function openContext(view: Locator) {
     await view.getByRole("button", { name: "context 사용량", exact: true }).click();
     const panel = view.page().getByRole("dialog", { name: "context 사용량", exact: true });
@@ -173,6 +200,9 @@ export async function openProjectFiles(page: Page) {
     const head = await showProjectView(page);
     await openTool(head, "파일");
     await page.getByRole("button", { name: "파일 탭으로 열기", exact: true }).filter({ visible: true }).click();
+    // 닫히는 중인 도구 패널의 파일 화면에 조작하지 않도록 파일 탭만 남을 때까지 기다린다.
+    await expect(page.getByTestId("project-view").getByTestId("files-view").filter({ visible: true })).toHaveCount(0);
+    await expect(page.getByTestId("files-view").filter({ visible: true })).toHaveCount(1);
 }
 
 export async function openProjectTerminal(page: Page, projectName: string, terminalName: string) {
@@ -286,7 +316,8 @@ export async function profileAction(row: Locator, label: string) {
     const popup = row.page().locator(`[id=${JSON.stringify(await menu.getAttribute("aria-controls"))}]`);
     await popup.getByRole("button", { name: label, exact: true }).click();
 }
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { ISSUANCE_PASSWORD, STATE } from "./global-setup";
 
 export type E2EState = { work: string; token: string; projA: string; projB: string; fixturePort: number; cliDir?: string };
@@ -303,7 +334,35 @@ export async function apiCall<T>(method: string, path: string, body?: unknown, t
     return apiCallAt<T>(BASE, token, method, path, body);
 }
 
+// 시험 서버 하나를 모든 시험이 이어서 쓴다. 앞 시험이 남긴 대화 탭은 새 화면에 이어서 열리고,
+// 남긴 CLI 연결은 기본 모델이 되므로 시험마다 첫 호출 전에 비운다.
+let preparedFor = "";
+let prepared = Promise.resolve();
+
+async function clearLeftovers() {
+    // apiCall은 이 정리가 끝나기를 기다리므로 바로 요청한다.
+    const local: typeof apiCall = (method, path, body) => request(BASE, state().token, method, path, body);
+    for (;;) {
+        const { layout } = await local<{ layout: Layout | null }>("GET", "/layouts/workspace-resume");
+        const project = layout && allTabs(layout)[0]?.project_id;
+        if (!project) break;
+        await saveWorkspaceTabs(local, project, emptyLayout());
+    }
+    const profiles = await local<{ id: string; name: string }[]>("GET", "/model-profiles");
+    for (const profile of profiles) if (profile.name !== "fixture") await local("DELETE", `/model-profiles/${profile.id}`);
+}
+
 async function apiCallAt<T>(base: string, token: string, method: string, path: string, body?: unknown): Promise<T> {
+    const current = `${test.info().testId}:${test.info().retry}:${test.info().repeatEachIndex}`;
+    if (base === BASE && preparedFor !== current) {
+        preparedFor = current;
+        prepared = clearLeftovers();
+    }
+    await prepared;
+    return request<T>(base, token, method, path, body);
+}
+
+async function request<T>(base: string, token: string, method: string, path: string, body?: unknown): Promise<T> {
     const r = await fetch(new URL("/api/v1" + path, base), {
         method,
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json", "idempotency-key": `e2e-${Date.now()}-${n++}` },
@@ -333,7 +392,14 @@ export async function apiText(path: string): Promise<string> {
 }
 
 export async function script(step: { frames: string[]; delayMs?: number; hang?: boolean; marker?: string; status?: number; error?: string }) {
-    await fetch(`http://127.0.0.1:${state().fixturePort}/script`, { method: "POST", body: JSON.stringify(step) });
+    await fetch(`http://127.0.0.1:${state().fixturePort}/script`, {
+        method: "POST", body: JSON.stringify({ ...step, owner: `${test.info().testId}:${test.info().retry}` }),
+    });
+}
+
+/// `hang`으로 멈춰 둔 응답을 정상 완료한다.
+export async function releaseScript() {
+    await fetch(`http://127.0.0.1:${state().fixturePort}/release`, { method: "POST" });
 }
 
 export async function ensureProjects(): Promise<{ a: { id: string; name: string }; b: { id: string; name: string } }> {
@@ -343,15 +409,22 @@ export async function ensureProjects(): Promise<{ a: { id: string; name: string 
     return { a: await find(s.projA), b: await find(s.projB) };
 }
 
+/// 이 시험만 쓰는 프로젝트. 공용 프로젝트는 앞선 시험의 파일이 쌓여 찾는 파일이 다음 페이지로 밀릴 수 있다.
+export async function freshProject(prefix: string): Promise<{ id: string; name: string; root_path: string }> {
+    return apiCall("POST", "/projects", { root_path: mkdtempSync(join(dirname(state().projA), prefix)) });
+}
+
 /// 프로젝트의 공유 대화 탭을 이 시험의 배치로 맞춘다. 같은 프로젝트를 쓴 앞 시험의 탭이 기기 배치에 합쳐지지 않게 한다.
 /// 서버는 마지막에 저장한 공유 탭의 프로젝트에서 이어가므로, 처음 보일 프로젝트를 마지막에 맞춘다.
-export async function setWorkspaceTabs(projectId: string, layout: Layout) {
+export const setWorkspaceTabs = (projectId: string, layout: Layout) => saveWorkspaceTabs(apiCall, projectId, layout);
+
+async function saveWorkspaceTabs(call: typeof apiCall, projectId: string, layout: Layout) {
     const path = `/layouts/${workspaceTabsKey(projectId)}`;
     const tabs = workspaceTabs(projectLayout(layout, projectId));
     for (let attempt = 0; ; attempt++) {
-        const { revision } = await apiCall<{ revision: number }>("GET", path);
+        const { revision } = await call<{ revision: number }>("GET", path);
         try {
-            await apiCall("PUT", path, { expected_revision: revision, layout: tabs });
+            await call("PUT", path, { expected_revision: revision, layout: tabs });
             return;
         } catch (error) {
             // 닫히는 화면이 보낸 마지막 저장이 조회와 저장 사이에 도착하면 최신 revision으로 다시 맞춘다.

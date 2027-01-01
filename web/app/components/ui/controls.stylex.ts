@@ -13,4 +13,10 @@ export const controlStyles = stylex.create({
         borderRadius: "var(--radius-element)",
         backgroundColor: "var(--panel)",
     },
+    // 넓은 화면의 도구 탭은 한 줄이고 닫기는 오른쪽 끝에 둔다(탭 좌우 여백은 global.css).
+    toolClose: { marginInlineStart: "auto", flexShrink: 0 },
+    // 좁은 화면의 도구 탭: 탭 줄이 남은 폭을 모두 쓰고, 칸마다 44px 터치 영역을 둔다.
+    toolTabRows: { flexGrow: 1, flexBasis: 0, minWidth: 0, gap: 0 },
+    toolTabCell: { width: "100%", minHeight: 44 },
+    toolCloseRows: { alignSelf: "flex-start", marginTop: 6, flexShrink: 0 },
 });

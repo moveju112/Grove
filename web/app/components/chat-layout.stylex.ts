@@ -2,6 +2,8 @@ import * as stylex from "@stylexjs/stylex";
 
 export const CHAT_COLUMN_WIDTH = "48em";
 
+const quoteIn = stylex.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
+
 // Stack/Grid의 크기·간격 속성으로 표현할 수 없는 스크롤 소유권과 고정 위치만 둔다.
 export const chatLayout = stylex.create({
     view: { flexGrow: 1, minHeight: "100%", containerType: "inline-size" },
@@ -76,6 +78,14 @@ export const chatLayout = stylex.create({
     },
     actions: { alignSelf: "flex-end", minHeight: 28 },
     focusHit: { outline: "2px solid var(--focus)", outlineOffset: 2 },
+    // 선택한 글 가까이에 뜨는 인용 버튼. 화면 좌표는 선택 영역에서 계산해 넘긴다.
+    quoteFloat: (top: number, left: number) => ({
+        position: "fixed", top, left, zIndex: 20, transform: "translateX(-50%)",
+        borderRadius: "var(--radius-element)", backgroundColor: "var(--panel)", boxShadow: "var(--shadow-float)",
+        animationName: { default: "none", "@media (prefers-reduced-motion: no-preference)": quoteIn },
+        animationDuration: "var(--duration-fast)",
+    }),
+    quoteButton: { minHeight: { default: 28, "@media (pointer: coarse)": 44 }, minWidth: { default: 0, "@media (pointer: coarse)": 44 } },
     // 높이 0인 sticky 자리 위로 버튼을 띄운다. 버튼이 나타나고 사라져도 대화 높이가 바뀌지 않아야
     // 위치 보정이 다시 버튼 상태를 바꾸는 순환이 생기지 않는다.
     below: { position: "sticky", bottom: "9em", alignSelf: "center", zIndex: 3, height: 0, display: "flex", alignItems: "flex-end", overflow: "visible" },

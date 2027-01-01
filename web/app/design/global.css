@@ -47,6 +47,12 @@ body > [data-astryx-theme] { min-height: 100%; }
 }
 [data-usage-quota-bar] .astryx-progress-bar-fill[data-variant="warning"] { background-color: var(--warn); }
 [data-usage-quota-bar] .astryx-progress-bar-fill[data-variant="error"] { background-color: var(--err); }
+/* 도구 패널 탭은 Tab의 좌우 여백과 선택 밑줄이 함께 읽는 간격을 줄인다. 넓은 화면은 8개와 진행 중 배지를 한 줄에 담고,
+   좁은 화면은 칸을 거의 채워 긴 이름에서도 밑줄이 글자보다 짧아지지 않게 한다. */
+[data-tool-tabs="row"] { --spacing-3: 8px; }
+[data-tool-tabs="rows"] { --spacing-3: 4px; }
+/* 좁은 화면의 도구 패널 탭은 4칸씩 줄바꿈한다. 탭 줄은 Astryx 내부 요소라 TabList의 xstyle이 닿지 않는다. */
+[data-tool-tabs="rows"] > .astryx-tab-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 /* Astryx의 바깥 제어 상자가 아니라 실제 입력 요소의 브라우저 크기 조절을 끈다. */
 [data-ui="composer"] textarea { resize: none; }
 /* 메시지 입력은 캐럿으로 위치를 표시한다. 입력 카드 안에 초점 테두리를 중복해서 그리지 않는다. */

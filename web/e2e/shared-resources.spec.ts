@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-import { apiCall, ensureProjects, login, openProjectFiles } from "./helpers";
+import { apiCall, freshProject, login, openProjectFiles } from "./helpers";
 
 test("백그라운드 작업과 충돌한 파일 저장은 내 편집을 남기고 작업 종료 뒤 저장된다", async ({ page }) => {
-    const { a } = await ensureProjects();
+    const a = await freshProject("shared-resources-");
     const project = await apiCall<{ root_path: string }>("GET", `/projects/${a.id}`);
     const name = `resource-${Date.now()}.txt`;
     const path = join(project.root_path, name);

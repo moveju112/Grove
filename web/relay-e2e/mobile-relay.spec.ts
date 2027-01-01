@@ -152,6 +152,67 @@ test("터미널은 입력을 왕복하고 다른 탭에 다녀와도 같은 연�
     }
 });
 
+test("지연이 있는 터미널은 친 글자를 에코보다 먼저 보이고 비밀번호는 보이지 않는다", async ({ page }, info) => {
+    test.skip(!local(), "격리된 로컬 스택에 지연을 넣어 검사한다");
+    const p = await project("relay-predict");
+    const name = "예측 터미널";
+    const terminal = await api<{ id: string }>("POST", `/projects/${p.id}/terminals`, { name });
+    try {
+        await enter(page);
+        await openProject(page, p.name);
+        await page.getByRole("button", { name: "열린 세션", exact: true }).tap();
+        await page.getByTestId("mobile-drawer-right").getByRole("region", { name: "터미널", exact: true }).getByRole("button", { name, exact: true }).tap();
+        const view = page.getByTestId("terminal-view").filter({ visible: true });
+        await expect(view).toHaveAttribute("data-conn", "open");
+        const output = view.locator(".xterm-rows");
+        const prediction = view.getByTestId("terminal-prediction");
+        await view.locator(".xterm").tap();
+        await page.keyboard.type("PS1='> '; clear; echo ready-$((40+2))");
+        await page.keyboard.press("Enter");
+        await expect(output).toContainText("ready-42");
+        await net("delay", 300);
+
+        await page.keyboard.type(": a");
+        await expect(output).toContainText("> : a");
+        await page.keyboard.type("bcdef");
+        // 왕복 600ms 이상이 걸리는 에코보다 먼저 겹쳐 보인다.
+        await expect(prediction).toHaveText("bcdef", { timeout: 400 });
+        expect(await output.textContent()).not.toContain("abcdef");
+        // 조합 중인 한글은 아직 앞에 있는 실제 커서가 아니라 예측한 글자 뒤에 놓인다.
+        const composing = await view.locator("textarea.xterm-helper-textarea").evaluate((element) => {
+            element.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+            element.dispatchEvent(new CompositionEvent("compositionupdate", { bubbles: true, data: "하" }));
+            const layer = document.querySelector('[data-testid="terminal-prediction"]')!;
+            return { left: document.querySelector(".composition-view")!.getBoundingClientRect().left, cursor: layer.lastElementChild!.getBoundingClientRect().left };
+        });
+        await page.screenshot({ path: info.outputPath("relay-prediction-390.png") });
+        expect(Math.abs(composing.left - composing.cursor)).toBeLessThan(2);
+        await view.locator("textarea.xterm-helper-textarea").evaluate((element) => element.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "" })));
+        await expect(output).toContainText("> : abcdef");
+        await expect(prediction).toBeHidden();
+        expect((await output.textContent())!.split("abcdef")).toHaveLength(2);
+
+        await page.keyboard.press("Enter");
+        await page.keyboard.type("read -s secret; echo got-$secret");
+        await page.keyboard.press("Enter");
+        await expect(output).toContainText("read -s secret; echo got-$secret");
+        await expect(prediction).toBeHidden();
+        await page.evaluate(() => {
+            const state = window as unknown as { predicted: string };
+            state.predicted = "";
+            const layer = document.querySelector('[data-testid="terminal-prediction"]')!;
+            new MutationObserver(() => { state.predicted += layer.textContent; }).observe(layer, { childList: true, subtree: true });
+        });
+        await page.keyboard.type("hunter2", { delay: 150 });
+        await page.keyboard.press("Enter");
+        await expect(output).toContainText("got-hunter2");
+        expect(await page.evaluate(() => (window as unknown as { predicted: string }).predicted)).toBe("");
+        await expectNoConnectionNoise(page);
+    } finally {
+        await api("POST", `/terminals/${terminal.id}/kill`);
+    }
+});
+
 test("백그라운드 중 소켓이 정리돼도 복귀 후 오류 없이 다시 연결한다", async ({ page }) => {
     const p = await project("relay-resume");
     const sockets = countRelaySockets(page);

@@ -84,8 +84,11 @@ test("대화 범위를 보존하고 다른 프로젝트 선택·reload 후에도
     const panel = page.getByTestId("agent-overview");
     await expect(panel.getByRole("article", { name: "역할 worker", exact: true })).toContainText("위임 금지");
     await page.getByRole("button", { name: "설정 닫기", exact: true }).click();
+    // 열어 둔 도구 패널은 옆 영역의 버튼을 덮으므로 닫고 이동한다.
+    await page.getByRole("button", { name: "도구 패널 닫기", exact: true }).click();
     await splitRecentItem(page.getByTestId("recent-item").filter({ hasText: "overview other session" }));
-    await expect(page.getByTestId("pane")).toHaveCount(2);
+    // 앞서 열었던 다른 프로젝트의 영역은 숨은 채 함께 유지된다.
+    await expect(page.getByTestId("pane").filter({ visible: true })).toHaveCount(2);
     await expect(sessionView(page, other.id)).toBeVisible();
     await page.getByTestId("project-row").getByRole("button", { name: b.name, exact: true }).click();
     await openTool(sessionView(page, other.id), "대화");
@@ -95,7 +98,9 @@ test("대화 범위를 보존하고 다른 프로젝트 선택·reload 후에도
     await expect(panel.getByRole("article", { name: "역할 worker", exact: true })).toContainText("위임 금지");
     await expect(page.getByTestId("settings-origin")).toContainText("overview other session");
     await page.getByRole("button", { name: "설정 닫기", exact: true }).click();
-    await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: /overview scoped session/ }).click();
+    // 열어 둔 도구 패널은 옆 영역의 버튼을 덮으므로 닫고 이동한다.
+    await page.getByRole("button", { name: "도구 패널 닫기", exact: true }).click();
+    await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: /^overview scoped session/ }).click();
     await openTool(sessionView(page, session.id), "대화");
     await sessionView(page, session.id).getByRole("button", { name: "대화 설정", exact: true }).click();
     await expect(page.getByTestId("settings-origin")).toContainText("overview scoped session");

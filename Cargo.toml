@@ -29,6 +29,8 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 rand = "0.9"
 base64 = "0.22"
 image = { version = "=0.25.9", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+# HEIC(iPhone 사진) 디코딩 전용. C 라이브러리가 없어 모든 배포 대상이 같은 방식으로 빌드된다.
+heifer = { version = "=1.12.1", default-features = false, features = ["heic"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json"] }
 bytes = "1"
 regex = "1"

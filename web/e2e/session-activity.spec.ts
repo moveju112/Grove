@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { frames } from "./fixture";
-import { apiCall, ensureProfile, ensureProjects, expectChoice, login, openSettings, script, selectChoice, sessionView, splitNewConversation } from "./helpers";
+import { apiCall, ensureProfile, ensureProjects, expectChoice, login, openSettings, releaseScript, script, selectChoice, sessionView, splitNewConversation } from "./helpers";
 
 test.afterEach(async ({ page }, info) => {
     if (info.status !== info.expectedStatus) await page.screenshot({ path: info.outputPath("failure.png") });
@@ -234,25 +234,32 @@ for (const width of [390, 1400]) {
         });
 
         test("응답이 완료되면 줄기와 잎을 함께 서서히 흐리게 한 뒤 없앤다", async ({ page }) => {
-            const { profile, session, indicator } = await openSession(page, `새싹 완료 ${width}`);
+            const { profile, session, view, indicator } = await openSession(page, `새싹 완료 ${width}`);
             const question = `vine-finish-${width}`;
-            await script({ frames: frames.text(["완료 답변"]), delayMs: 500, marker: question });
+            await script({ frames: frames.text(["완료 답변"]).slice(0, 1), hang: true, marker: question });
             const turn = await apiCall<{ turn: { id: string } }>("POST", `/sessions/${session.id}/turns`, { text: question, profile_id: profile });
             await expect(indicator).toBeVisible();
             await expect(indicator).toHaveCSS("opacity", "1");
+            // 0.6초 뒤 사라지는 퇴장을 시작하자마자 멈춰 두고, 확인이 끝나면 이어서 재생한다.
+            await indicator.evaluate((node) => {
+                const observer = new MutationObserver(() => {
+                    if (node.getAttribute("data-state") !== "leaving") return;
+                    observer.disconnect();
+                    node.getAnimations()[0]!.pause();
+                });
+                observer.observe(node, { attributeFilter: ["data-state"] });
+            });
+            await expect(view.getByText("완료 답변", { exact: true })).toBeVisible();
+            await releaseScript();
             await expect(indicator).toHaveAttribute("data-state", "leaving");
             const fade = await indicator.evaluate(async (node) => {
                 const animation = node.getAnimations()[0]!;
-                const time = animation.currentTime;
-                animation.pause();
                 const opacity = [];
                 for (const progress of [0, .5, .95]) {
                     animation.currentTime = progress * 600;
                     await new Promise(requestAnimationFrame);
                     opacity.push(Number(getComputedStyle(node).opacity));
                 }
-                animation.currentTime = time;
-                animation.play();
                 return opacity;
             });
             expect(fade[0]).toBe(1);
@@ -264,9 +271,7 @@ for (const width of [390, 1400]) {
                 // 퇴장 도중 재시작해도 같은 요소를 현재 농도에서 다시 나타내고 이전 퇴장이 제거하지 않는다.
                 const element = await indicator.elementHandle();
                 await indicator.evaluate(async (node) => {
-                    const animation = node.getAnimations()[0]!;
-                    animation.pause();
-                    animation.currentTime = 300;
+                    node.getAnimations()[0]!.currentTime = 300;
                     await new Promise(requestAnimationFrame);
                 });
                 const nextQuestion = "vine-restart";
@@ -284,7 +289,7 @@ for (const width of [390, 1400]) {
                     await apiCall("POST", `/turns/${next.turn.id}/cancel`);
                 }
                 await element!.dispose();
-            }
+            } else await indicator.evaluate((node) => node.getAnimations()[0]!.play());
             await expect(indicator).toHaveCount(0);
         });
 

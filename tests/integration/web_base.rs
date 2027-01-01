@@ -42,3 +42,26 @@ async fn static_mount_preserves_api_and_asset_boundaries() {
         }
     }
 }
+
+/// 수정 시각이 더 이르거나 같은 초에 바뀐 배포(되돌리기 포함)도 브라우저가 새 화면으로 받아야 한다.
+#[tokio::test]
+async fn shell_documents_ignore_modification_time_validators() {
+    let dir = tempfile::tempdir().unwrap();
+    let web = dir.path().join("web");
+    std::fs::create_dir_all(web.join("fonts")).unwrap();
+    for file in ["index.html", "sw.js", "manifest.webmanifest", "fonts/a.woff2"] {
+        std::fs::write(web.join(file), "fixture").unwrap();
+    }
+    let mut cfg = config(&dir.path().join("data"));
+    cfg.web_dir = Some(web);
+    let server = TestServer::start_with(dir, cfg).await;
+    let get = async |path: &str| {
+        let later = "Fri, 01 Jan 2100 00:00:00 GMT";
+        reqwest::Client::new().get(format!("{}{path}", server.base)).header("if-modified-since", later).send().await.unwrap().status()
+    };
+    for path in ["/", "/nested/path", "/index.html", "/sw.js", "/manifest.webmanifest"] {
+        assert_eq!(get(path).await, StatusCode::OK, "{path}");
+    }
+    // 내용이 바뀌지 않는 큰 글꼴은 다시 받지 않는다.
+    assert_eq!(get("/fonts/a.woff2").await, StatusCode::NOT_MODIFIED);
+}

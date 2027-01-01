@@ -141,7 +141,9 @@ test("명시 로컬 endpoint 저장·응답 유실 확인·실제 상태·명시
         await context.setOffline(false);
         await app.reload();
         await expect(app.getByTestId("conn")).toHaveText("연결됨", { timeout: 10_000 });
-        await expect(draft).toHaveValue("local draft survives reconnect");
+        // 미전송 입력은 기기에 저장하지 않으므로 새로고침하면 비고, 고른 모델만 남는다.
+        await expect(draft).toHaveValue("");
+        await draft.fill("local draft survives reconnect");
         await expectComposerSetting(view, "모델 프로필", profile.id);
         const turns: string[] = [];
         let lostTurn = true;

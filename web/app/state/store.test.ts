@@ -376,6 +376,30 @@ describe("이벤트 payload로 대화 cache를 갱신", () => {
         } finally { off(); clearServerCache(); }
     });
 
+    it("미리 읽어 둔 대화 정보도 새 메시지 번호를 반영해, 열면 마지막 메시지까지 읽음으로 보낸다", async () => {
+        let finish!: (session: unknown) => void;
+        const fetcher = vi.fn(async (): Promise<unknown> => ({ id: "s", last_message_seq: 1 }));
+        subscribeQuery("session:s", fetcher, () => undefined)();
+        const last = () => querySnapshot<{ last_message_seq: number }>("session:s").data?.last_message_seq;
+        try {
+            await settle();
+            created(message(2));
+            expect(last()).toBe(2);
+            created(message(1));
+            expect(last()).toBe(2);
+            expect(fetcher).toHaveBeenCalledTimes(1);
+            // 첫 조회가 끝나기 전에 온 메시지는 그 응답에 없을 수 있어 다시 읽는다.
+            clearServerCache();
+            fetcher.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; })).mockResolvedValue({ id: "s", last_message_seq: 3 });
+            const off = subscribeQuery("session:s", fetcher, () => undefined);
+            created(message(3));
+            finish({ id: "s", last_message_seq: 2 });
+            await settle();
+            expect(last()).toBe(3);
+            off();
+        } finally { clearServerCache(); }
+    });
+
     it.each([
         ["경계를 바꿀 수 있는 note", () => message(3, "note", { type: "compaction" }), page([1, 2])],
         ["형태를 알 수 없는 payload", () => ({}), page([1, 2])],

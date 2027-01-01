@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import type { Layout, Node } from "../app/state/layout";
-import { apiCall, composerOption, ensureProfile, ensureProjects, login, script, setWorkspaceTabs, state } from "./helpers";
+import { apiCall, composerOption, ensureProfile, freshProject, login, script, setWorkspaceTabs, state } from "./helpers";
 import { frames } from "./fixture";
 
 // UI-008의 pane당 80행 한도와 서버의 최대 16 pane에서 지킬 브라우저 회귀 예산.
@@ -11,7 +11,8 @@ const MAX_DOM_NODES_PER_PANE = 2000;
 const SHELL_DOM_NODES = 5000;
 
 async function seed(page: Page, count: number, shared = true) {
-    const { a } = await ensureProjects();
+    // 공용 프로젝트에는 앞 시험의 대화가 쌓여 사이드바 노드가 늘어난다.
+    const a = await freshProject("pane-budget-");
     const title = `pane-budget-${randomUUID()}`;
     const sessions: { id: string }[] = [];
     for (let index = 0; index < (shared ? 1 : count); index++) {
@@ -30,15 +31,20 @@ async function seed(page: Page, count: number, shared = true) {
     const device = `budget-${randomUUID()}`;
     const layout: Layout = { schema: 1, focused_leaf: "pane-0", root: tree(0, count) };
     await apiCall("PUT", `/layouts/${device}`, { expected_revision: 0, layout });
-    // 공유 프로젝트에 앞 시험이 남긴 탭 대신 이 시험의 탭에서 시작한다.
     await setWorkspaceTabs(a.id, layout);
     await page.addInitScript((id) => localStorage.setItem("grove.device.id", id), device);
-    return { session: sessions[0]!, sessions, title };
+    return { project: a, session: sessions[0]!, sessions, title };
 }
 
 async function checkBudget(page: Page, count: number, shared: boolean) {
     await page.setViewportSize({ width: 1920, height: 1080 });
-    const { sessions } = await seed(page, count, shared);
+    const { project, sessions } = await seed(page, count, shared);
+    // 앞 시험들이 만든 프로젝트 수가 pane 예산에 섞이지 않게 사이드바에는 이 시험의 프로젝트만 둔다.
+    await page.route("**/api/v1/projects?sort=*", async (route) => {
+        const response = await route.fetch();
+        const projects = await response.json() as { id: string }[];
+        await route.fulfill({ response, json: projects.filter(({ id }) => id === project.id) });
+    });
     const ids = sessions.map((session) => session.id).sort();
     const active = new Set<import("@playwright/test").Request>();
     let messageReads = 0;

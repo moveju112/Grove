@@ -378,6 +378,8 @@ test("최근 시간 범위는 느린 재조회 중에도 목록·높이를 유�
     const { a } = await ensureProjects();
     const session = await apiCall<{ id: string }>("POST", `/projects/${a.id}/sessions`, { title: "필터 전환 중 남아 있는 대화" });
     await apiCall("POST", "/recent/touch", { kind: "session", project_id: a.id, resource_id: session.id });
+    // 잠깐 사이의 재방문은 방금 읽은 목록을 쓴다. 느린 시험 환경에서 그 시간(0.75초)을 넘기지 않게 시계를 멈춘다.
+    await page.clock.setFixedTime(Date.now());
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
     const requests: string[] = [];

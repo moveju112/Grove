@@ -37,8 +37,12 @@ test("인증 만료 뒤 다시 로그인해도 미전송 입력은 저장하거�
     await typeDraft(page, title, "만료돼도 남을 초안");
     await page.route("**/api/v1/auth/refresh", (r) => r.fulfill({ status: 401, body: "" }));
     await page.route("**/api/v1/**", (r) => (r.request().url().includes("/auth/") ? r.fallback() : r.fulfill({ status: 401, body: "" })));
-    await page.getByTestId("sidebar").getByRole("button", { name: "설정", exact: true }).click();
-    await expect(page.getByTestId("auth-expired")).toBeVisible({ timeout: 10_000 });
+    // 누르기 전에 배경 조회가 먼저 만료를 알려 안내가 화면을 덮을 수도 있다.
+    const expired = page.getByTestId("auth-expired");
+    await expect(async () => {
+        if (!await expired.isVisible()) await page.getByTestId("sidebar").getByRole("button", { name: "설정", exact: true }).click({ timeout: 1_000 });
+        await expect(expired).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 10_000 });
     expect(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("grove.scroll.")))).toEqual([]);
     expect((await keys(page)).some((k) => k.startsWith("grove.draft."))).toBe(false);
     await page.unrouteAll();

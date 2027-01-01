@@ -1,10 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { apiCall, ensureProjects, login, openProjectFiles } from "./helpers";
+import { apiCall, freshProject, login, openProjectFiles } from "./helpers";
 
 test("Markdown 파일을 최근에 기록하지 않고 다시 열 때 편집·선택·스크롤 위치를 복원한다", async ({ page }) => {
-    const { a } = await ensureProjects();
+    const a = await freshProject("file-resume-");
     const project = await apiCall<{ root_path: string }>("GET", `/projects/${a.id}`);
     const name = `resume-${Date.now()}.md`;
     const original = Array.from({ length: 150 }, (_, i) => `원문 ${i}`).join("\n");
@@ -39,6 +39,8 @@ test("Markdown 파일을 최근에 기록하지 않고 다시 열 때 편집·�
     await expect(files.getByText("● 저장 안 됨", { exact: true })).toBeVisible();
     expect(readFileSync(join(project.root_path, name), "utf8")).toBe(original);
     await page.getByRole("tab", { selected: true }).getByRole("button", { name: "탭 닫기", exact: true }).click();
+    // 빈 새 대화는 떠날 때 닫히므로 남은 탭이 없다. 프로젝트를 다시 골라 연다.
+    await page.getByTestId("project-row").getByRole("button", { name: a.name, exact: true }).click();
     await openProjectFiles(page);
     await files.getByRole("button", { name, exact: true }).click();
     await expect(area).toHaveValue(edited);
@@ -53,7 +55,7 @@ test("Markdown 파일을 최근에 기록하지 않고 다시 열 때 편집·�
 });
 
 async function openFixture(page: Page, prefix: string) {
-    const { a } = await ensureProjects();
+    const a = await freshProject("file-resume-");
     const project = await apiCall<{ root_path: string }>("GET", `/projects/${a.id}`);
     const name = `${prefix}-${Date.now()}.txt`;
     const path = join(project.root_path, name);
@@ -111,6 +113,8 @@ test("저장 응답이 유실된 뒤 탭을 다시 열어도 자동 전송 없�
     const retry = files.getByRole("button", { name: "같은 요청 결과 확인", exact: true });
     await expect(retry).toBeVisible();
     await page.getByRole("tab", { selected: true }).getByRole("button", { name: "탭 닫기", exact: true }).click();
+    // 빈 새 대화는 떠날 때 닫히므로 남은 탭이 없다. 프로젝트를 다시 골라 연다.
+    await page.getByTestId("project-row").getByRole("button", { name: project.name, exact: true }).click();
     await openProjectFiles(page);
     await files.getByRole("button", { name, exact: true }).click();
     await expect(retry).toBeVisible();
@@ -142,7 +146,7 @@ test("로그아웃은 파일 편집·위치·보류 요청 사본을 정리한�
 });
 
 test("파일 이름 끝의 콜론과 숫자를 줄 번호로 해석하지 않는다", async ({ page }) => {
-    const { a } = await ensureProjects();
+    const a = await freshProject("file-resume-");
     const project = await apiCall<{ root_path: string }>("GET", `/projects/${a.id}`);
     const name = `literal-${Date.now()}:42`;
     writeFileSync(join(project.root_path, name), "literal colon filename fixture");

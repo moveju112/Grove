@@ -10,7 +10,11 @@ for (const width of [390, 1280]) {
                 const { a, b } = await ensureProjects();
                 await login(page);
                 await page.evaluate(() => document.fonts.ready);
-                if (width === 390) await page.getByRole("button", { name: "사이드바", exact: true }).click();
+                if (width === 390) {
+                    await page.getByRole("button", { name: "사이드바", exact: true }).click();
+                    // 서랍이 미끄러지는 동안에는 행 좌표가 계속 바뀐다.
+                    await expect(page.getByTestId("mobile-drawer-left")).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
+                }
                 const projects = page.getByTestId("sidebar").getByTestId("projects");
                 const row = projects.getByTestId("project-row").filter({ hasText: a.name });
                 const next = projects.getByTestId("project-row").filter({ hasText: b.name });

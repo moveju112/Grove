@@ -39,6 +39,22 @@ function daemonResult(check: UpdateCheck): string {
     return check.error === "manifest_check_failed" ? "데몬 릴리스 정보를 검증하지 못했어요." : "데몬 업데이트 소스가 준비되지 않았어요.";
 }
 
+/// 위를 덮던 패널이 닫히면 마우스가 가만히 있어도 mouseenter가 생긴다. 직접 옮겨 들어온 경우에만 hover로 전달한다.
+function ignoreUnmovedMouse(node: HTMLElement | null) {
+    if (!node) return;
+    let last: { x: number; y: number } | null = null;
+    const moved = (event: MouseEvent) => { last = { x: event.screenX, y: event.screenY }; };
+    const entered = (event: MouseEvent) => {
+        if (last?.x === event.screenX && last.y === event.screenY) event.stopPropagation();
+    };
+    document.addEventListener("mousemove", moved, { capture: true, passive: true });
+    node.addEventListener("mouseenter", entered, true);
+    return () => {
+        document.removeEventListener("mousemove", moved, true);
+        node.removeEventListener("mouseenter", entered, true);
+    };
+}
+
 type CheckRequest = { revision: number; key: string };
 
 export function HeaderUpdates({ connected, online }: { connected: boolean; online: boolean }) {
@@ -96,7 +112,7 @@ export function HeaderUpdates({ connected, online }: { connected: boolean; onlin
     const data = query.data;
     const lastCheck = check ?? data?.last_check;
     return <>
-        <Stack as="span" role="status" aria-description="서버 연결 상태: 연결됨" data-testid="conn">
+        <Stack as="span" ref={ignoreUnmovedMouse} role="status" aria-description="서버 연결 상태: 연결됨" data-testid="conn">
             <Button ref={card.ref} type="button" appearance="icon" density="compact" width={28}
                 aria-label="업데이트 확인" aria-haspopup="dialog" aria-expanded={card.isOpen} aria-controls={card.isOpen ? card.id : undefined}
                 onClick={(event) => {

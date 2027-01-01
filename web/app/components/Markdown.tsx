@@ -101,8 +101,8 @@ function InlineCode({ v, cell }: { v: string; cell: boolean }) {
     const onRef = useContext(FileRefContext);
     const project = useContext(FileLinkContext);
     const r = onRef ? codeFileRef(v, project?.rootPath) : null;
-    if (!r || !onRef) return <Code size="inherit" xstyle={cell && contentStyles.markdownCellCode}>{cell ? breakable(v) : v}</Code>;
-    const label = <Code size="inherit" color="inherit" xstyle={[contentStyles.fileCode, cell && contentStyles.markdownCellCode]}>{cell ? breakable(v) : v}</Code>;
+    if (!r || !onRef) return <Code size="inherit" xstyle={[contentStyles.inlineCode, cell && contentStyles.markdownCellCode]}>{cell ? breakable(v) : v}</Code>;
+    const label = <Code size="inherit" color="inherit" xstyle={[contentStyles.inlineCode, contentStyles.fileCode, cell && contentStyles.markdownCellCode]}>{cell ? breakable(v) : v}</Code>;
     if (project) return <FileLink href={v.trim()} code>{label}</FileLink>;
     return (
         <GroveButton appearance="link" xstyle={contentStyles.inlineFileButton} data-testid="file-ref" title="파일 열기" onClick={() => onRef(r.path, r.line)}>

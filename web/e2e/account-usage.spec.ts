@@ -165,6 +165,7 @@ for (const width of [390, 1280]) for (const theme of ["light", "dark"] as const)
             expect(mutations).toEqual([]);
             const usagePanel = await openUsage(page);
             const claude = usagePanel.getByRole("button", { name: "Claude 인증 설정 열기", exact: true });
+            await expect(claude).toBeVisible();
             const button = (await claude.boundingBox())!;
             expect(button.height).toBeGreaterThanOrEqual(32);
             await claude.click();

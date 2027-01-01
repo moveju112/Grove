@@ -78,6 +78,25 @@ async fn reuses_one_process_and_replaces_turn_mcp_then_resumes_with_changed_effo
 }
 
 #[tokio::test]
+async fn login_during_a_turn_keeps_the_turn_and_drops_its_old_account_process() {
+    let root = tempfile::tempdir().unwrap();
+    let cli = fixture(root.path());
+    let handle = handle();
+    let profile = profile(Duration::from_secs(3));
+    let sessions = handle.sessions.clone();
+    // 도구 이벤트를 내는 입력이라 턴이 실행되는 중에 로그인이 끝난다.
+    let mut logged_in = false;
+    let first = run(&handle, &profile, &request(root.path(), None, "large-write"), &mut |_| { sessions.clear(); logged_in = true; }, Some(&cli)).await.unwrap();
+    assert!(logged_in);
+    assert_eq!(first.text, "large-write");
+    let second = run(&handle, &profile, &request(root.path(), first.native_session.clone(), "second"), &mut |_| {}, Some(&cli)).await.unwrap();
+    assert_eq!(second.native_session, first.native_session);
+    let spawns: Vec<_> = records(root.path()).into_iter().filter(|row| row["event"] == "spawn").collect();
+    assert_eq!(spawns.len(), 2);
+    assert_eq!(spawns[1]["resumed"], true);
+}
+
+#[tokio::test]
 async fn large_write_event_does_not_interrupt_the_turn() {
     let root = tempfile::tempdir().unwrap();
     let cli = fixture(root.path());

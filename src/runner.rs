@@ -1060,7 +1060,9 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
             if left.is_some_and(|remaining| remaining.is_zero()) {
                 return Err(provider::ProviderError::new("time_budget_exceeded", "요청 시간 예산을 넘었습니다"));
             }
-            if (provider::cli::is_cli(&input.profile.protocol) || crate::model_capabilities::is_codex(&input.profile.protocol))
+            // Claude는 로그인을 마칠 때까지 기존 자격으로 실행할 수 있어 막지 않는다.
+            if input.profile.protocol != "claude_code"
+                && (provider::cli::is_cli(&input.profile.protocol) || crate::model_capabilities::is_codex(&input.profile.protocol))
                 && app.agent_logins.active(&input.profile.protocol).await {
                 return Err(provider::ProviderError::new("authentication_in_progress", "에이전트 로그인을 완료한 뒤 다시 보내 주세요"));
             }

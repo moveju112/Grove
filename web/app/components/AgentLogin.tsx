@@ -62,7 +62,10 @@ function fetchStatus(protocol: string) {
 /// 같은 CLI 계정을 보여 주는 여러 화면(계정 로그인·모델 프로필 행)이 로그인·로그아웃 결과를 함께 다시 읽는다.
 function useAgentAuth(protocol: string, name: string, disabled: boolean) {
     const [status, setStatus] = useState<AgentAuthStatus | null>(null);
-    const [error, setError] = useState<string | null>(null);
+    const [loadError, setLoadError] = useState<string | null>(null);
+    // 거절된 요청의 이유는 이어지는 상태 조회가 성공해도 남기고, 다음 요청이나 사용자의 상태 확인 때 지운다.
+    const [actionError, setActionError] = useState<string | null>(null);
+    const error = actionError ?? loadError;
     const [busy, setBusy] = useState(false);
     const [refresh, setRefresh] = useState(0);
     const pending = useRef<{ id: string; previous_id: string | null } | null>(null);
@@ -72,7 +75,8 @@ function useAgentAuth(protocol: string, name: string, disabled: boolean) {
     const relay = useCapability("claude_login_v1");
     const terminalOnly = protocol === "claude_code" && relay === false;
     const requirements = { requires: protocol === "claude_code" ? ["agent_auth_v1", "claude_login_v1"] : ["agent_auth_v1"] };
-    const recheck = () => setRefresh((n) => n + 1);
+    const reload = () => setRefresh((n) => n + 1);
+    const recheck = () => { setActionError(null); reload(); };
     useEffect(() => {
         if (status && !active(status)) invalidate("usage:accounts");
     }, [status?.authenticated, status?.attempt?.state]);
@@ -90,10 +94,10 @@ function useAgentAuth(protocol: string, name: string, disabled: boolean) {
                 const value = await fetchStatus(protocol);
                 if (controller.signal.aborted) return;
                 setStatus(value);
-                setError(null);
+                setLoadError(null);
                 if (active(value)) timer = setTimeout(load, 1000);
             } catch (cause) {
-                if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "인증 상태 확인 실패");
+                if (!controller.signal.aborted) setLoadError(cause instanceof Error ? cause.message : "인증 상태 확인 실패");
             }
         };
         void load();
@@ -104,7 +108,7 @@ function useAgentAuth(protocol: string, name: string, disabled: boolean) {
         if (busy || disabled || terminalOnly) return false;
         if (action === "logout" && !confirm(`${name}의 서버 계정에서 로그아웃할까요? 같은 OS 계정을 사용하는 CLI와 모든 기기의 새 대화에 영향을 줍니다.`)) return false;
         setBusy(true);
-        setError(null);
+        setActionError(null);
         let body: unknown = {};
         if (action === "login") {
             pending.current ??= { id: newKey(), previous_id: status?.attempt?.id ?? null };
@@ -122,9 +126,9 @@ function useAgentAuth(protocol: string, name: string, disabled: boolean) {
         } catch (cause) {
             if (cause instanceof ApiError && (cause.status === 400 || cause.status === 409)) {
                 pending.current = null;
-                if (mounted.current) recheck();
+                if (mounted.current) reload();
             }
-            if (mounted.current) setError(cause instanceof Error ? cause.message : "인증 요청 실패");
+            if (mounted.current) setActionError(cause instanceof Error ? cause.message : "인증 요청 실패");
             return false;
         } finally {
             if (mounted.current) setBusy(false);

@@ -1,14 +1,14 @@
 import { expect, test } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { apiCall, closeMobileSidebar, composerOption, ensureProfile, ensureProjects, login, openTool, startProjectConversation, toolTrigger } from "./helpers";
+import { apiCall, closeMobileSidebar, composerOption, ensureProfile, ensureProjects, expectToolTabsFit, freshProject, login, openTool, startProjectConversation, toolTrigger } from "./helpers";
 
 for (const width of [390, 1528]) {
     test.describe(`${width}px 작업 화면`, () => {
         test.use({ viewport: { width, height: 900 }, isMobile: width < 760, hasTouch: width < 760, colorScheme: "dark" });
 
         test("프로젝트 도구를 탭으로 전환해도 초안과 편집 중인 스크립트를 유지한다", async ({ page }, info) => {
-            const { a } = await ensureProjects();
+            const a = await freshProject("workbench-");
             await ensureProfile();
             const projectData = await apiCall<{ root_path: string }>("GET", `/projects/${a.id}`);
             const filename = `dock-buffer-${width}.txt`;
@@ -70,6 +70,7 @@ for (const width of [390, 1528]) {
             await project.getByRole("button", { name: "도구 패널 닫기", exact: true }).click();
             await page.screenshot({ path: info.outputPath("project.png") });
             await openTool(project, "변경");
+            await expectToolTabsFit(project, width < 760);
             await page.screenshot({ path: info.outputPath("project-tools.png") });
             const geometry = await project.evaluate((el) => ({
                 width: el.closest('[data-testid="pane-body"]')!.clientWidth,

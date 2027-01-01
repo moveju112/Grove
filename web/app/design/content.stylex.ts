@@ -13,6 +13,8 @@ export const contentStyles = stylex.create({
     markdownCell: { maxWidth: "none", whiteSpace: "normal", wordBreak: "keep-all", overflowWrap: "break-word" },
     // Astryx Code의 word-break:break-word는 열의 최소 폭을 한 글자로 만들어, 옆 열이 길면 코드가 세로로 쪼개진다.
     markdownCellCode: { wordBreak: "keep-all" },
+    // 코드 글꼴은 본문과 기준선 위치가 달라, 본문 행간을 그대로 쓰면 코드가 든 줄만 높아진다.
+    inlineCode: { lineHeight: 1 },
     inlineFileButton: {
         minHeight: 0,
         maxWidth: "100%",

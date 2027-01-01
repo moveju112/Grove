@@ -26,7 +26,11 @@ type Pending = DraftFile;
 const MAX_FILE = 32 * 1024 * 1024;
 const MAX_TOTAL = 128 * 1024 * 1024;
 const MAX_PARALLEL_UPLOADS = 3;
-const IMAGE_MIMES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+const HEIC = "image/heic";
+const IMAGE_MIMES = ["image/png", "image/jpeg", "image/gif", "image/webp", HEIC];
+// 기기에 따라 HEIC 파일의 형식을 비워 두거나 image/heif로 알려 준다.
+const fileMime = (file: File) => /^image\/hei[cf]$/.test(file.type) || (!file.type && /\.hei[cf]$/i.test(file.name)) ? HEIC : file.type;
+const draftMime = (i: DraftFile) => i.attachment?.mime ?? (i.file ? fileMime(i.file) : "");
 
 const thumbnails = createContentCache<Blob>({ maxBytes: 4 * 1024 * 1024, maxEntries: 80, size: (blob) => blob.size });
 const thumbnailReads = new Map<string, Promise<Blob>>();
@@ -88,7 +92,7 @@ export function useAttachments(projectId: string, resourceKey: string, copyId: s
             const data = await fileBase64(entry.file!, signal);
             if (signal.aborted || authGeneration() !== owner) return entry;
             const attachment = await api.post<Attachment>(`/projects/${projectId}/attachments`, { name: entry.file!.name, data_base64: data }, { key: entry.key, signal });
-            if (authGeneration() === owner && IMAGE_MIMES.includes(attachment.mime)) rememberSentFile(attachment.id, entry.file!);
+            if (authGeneration() === owner && attachment.mime !== HEIC && IMAGE_MIMES.includes(attachment.mime)) rememberSentFile(attachment.id, entry.file!);
             return { key: entry.key, file: entry.file, attachment };
         } catch (e) {
             return { ...entry, error: e instanceof ApiError ? e.message : "업로드 응답을 받지 못했습니다. 같은 요청으로 다시 시도하세요" };
@@ -211,7 +215,7 @@ export function AttachmentPicker({ draft, disabled, onIssue }: { draft: ReturnTy
 
 export function AttachmentSelection({ draft, disabled }: { draft: ReturnType<typeof useAttachments>; disabled: boolean }) {
     if (!draft.items.length && !draft.error) return null;
-    const images = draft.items.filter((i) => IMAGE_MIMES.includes(i.attachment?.mime ?? i.file?.type ?? ""));
+    const images = draft.items.filter((i) => IMAGE_MIMES.includes(draftMime(i)));
     const files = draft.items.filter((i) => !images.includes(i));
     const remove = (i: Pending, image = false) => <GroveButton type="button" appearance="icon"
         xstyle={image && attachmentStyles.removeImage} aria-label={`${i.attachment?.name ?? i.file?.name ?? i.missing?.name} 첨부 제거`}
@@ -249,7 +253,7 @@ export function AttachmentList({ attachments, gallery = false }: { attachments: 
 
 /// 보내는 중인 메시지의 첨부. 올리는 중인 파일도 고른 즉시 보인다.
 export function OutgoingAttachments({ files }: { files: DraftFile[] }) {
-    const images = files.filter((i) => IMAGE_MIMES.includes(i.attachment?.mime ?? i.file?.type ?? ""));
+    const images = files.filter((i) => IMAGE_MIMES.includes(draftMime(i)));
     const rest = files.filter((i) => !images.includes(i));
     return <GroveStack gap={1} xstyle={attachmentStyles.row} role="group" aria-label="메시지 첨부파일">
         {!!images.length && <GroveStack direction="horizontal" gap={2} xstyle={attachmentStyles.strip} role="list" aria-label="첨부 이미지" data-swipe-blocked>
@@ -278,7 +282,7 @@ function AnswerImageGallery({ images }: { images: Attachment[] }) {
     return <>
         {images.map((image) => <ImageAttachment key={image.id} name={image.name} attachment={image} selected={selected === image.id} onSelect={select} onSource={publish} />)}
         {current && <ImagePreviewDialog name={current.name} source={source} onClose={() => select(null)}
-            onDownload={source?.url && source.original !== false ? () => saveFile(source.url!, current.name) : undefined}
+            onDownload={source?.url && source.original !== false ? () => saveImage(current, source.url!, (error) => publish(current.id, { ...source, error })) : undefined}
             gallery={{ images, sources, index, select }} />}
     </>;
 }
@@ -288,8 +292,11 @@ export function ImageAttachment({ name, file, attachment, trailing, projectFile,
     selected?: boolean; onSelect?: (id: string) => void; onSource?: (id: string, source: PreviewSource | null) => void;
     projectFile?: { projectId: string; path: string; mime: string }; inline?: boolean;
 }) {
+    // 브라우저 대부분이 HEIC를 표시하지 못하므로 서버가 변환한 이미지를 쓴다. 올리는 동안에는 파일 아이콘을 보인다.
+    const heic = (attachment?.mime ?? (file && fileMime(file))) === HEIC;
+    const uploading = heic && !attachment;
     // 방금 올린 사진은 서버에서 다시 받지 않고 고른 파일로 보인다.
-    const local = file ?? (attachment ? sentFile(attachment.id) : undefined);
+    const local = heic ? undefined : file ?? (attachment ? sentFile(attachment.id) : undefined);
     const [url, setUrl] = useState<string | null>(() => local ? fileUrl(local) : null);
     const [error, setError] = useState<string | null>(null);
     const [open, setOpen] = useState(false);
@@ -307,7 +314,7 @@ export function ImageAttachment({ name, file, attachment, trailing, projectFile,
     const projectId = projectFile?.projectId;
     const path = projectFile?.path;
     const previewSupport = useCapability("attachment_previews_v1");
-    const thumbnail = previewSupport !== false && !local && !!attachment && attachment.size > 256 * 1024;
+    const thumbnail = !local && !!attachment && (heic || previewSupport !== false && attachment.size > 256 * 1024);
     const full = thumbnail && (open || selected);
     const [original, setOriginal] = useState<{ id: string; url: string } | null>(null);
     useEffect(() => {
@@ -315,13 +322,13 @@ export function ImageAttachment({ name, file, attachment, trailing, projectFile,
         const controller = new AbortController();
         let objectUrl: string | undefined;
         setError(null);
-        void rawGet(`/attachments/${id}/content`, { signal: controller.signal }).then((data) => {
+        void rawGet(`/attachments/${id}/content${heic ? "?preview=display" : ""}`, { signal: controller.signal }).then((data) => {
             if (controller.signal.aborted) return;
-            objectUrl = URL.createObjectURL(new Blob([data], { type: mime }));
+            objectUrl = URL.createObjectURL(new Blob([data], { type: heic ? "image/jpeg" : mime }));
             setOriginal({ id, url: objectUrl });
         }).catch((e) => { if (!controller.signal.aborted) setError(e instanceof ApiError ? e.message : "원문을 불러오지 못했어요."); });
         return () => { controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); setOriginal(null); };
-    }, [full, stored, id, mime, attempt]);
+    }, [full, stored, id, mime, heic, attempt]);
     const fullUrl = original?.id === id ? original?.url : undefined;
     const display = fullUrl ?? url;
     useEffect(() => {
@@ -330,6 +337,7 @@ export function ImageAttachment({ name, file, attachment, trailing, projectFile,
         setError(null);
         if (local) { setUrl(fileUrl(local)); return; }
         setUrl(null);
+        if (uploading) return;
         const show = (blob: Blob) => {
             if (controller.signal.aborted) return;
             objectUrl = URL.createObjectURL(blob);
@@ -345,7 +353,7 @@ export function ImageAttachment({ name, file, attachment, trailing, projectFile,
         }
         else setError("원문이 누락되었습니다");
         return () => { controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
-    }, [local, id, stored, mime, projectId, path, attempt, thumbnail]);
+    }, [local, uploading, id, stored, mime, projectId, path, attempt, thumbnail]);
     const retry = useCallback(() => setAttempt((n) => n + 1), []);
     const retryRead = stored || projectId ? retry : undefined;
     useLayoutEffect(() => {
@@ -363,7 +371,7 @@ export function ImageAttachment({ name, file, attachment, trailing, projectFile,
         {trailing}
         {error && <GroveText as="span" type="supporting" color="error" role="alert">{error}</GroveText>}
         {open && <ImagePreviewDialog name={name} source={{ url: display, error, retry: retryRead }} onClose={() => setOpen(false)}
-            onDownload={attachment && display && (!thumbnail || fullUrl) ? () => saveFile(display, name) : undefined} />}
+            onDownload={attachment && display && (!thumbnail || fullUrl) ? () => saveImage(attachment, display, setError) : undefined} />}
     </GroveStack>;
 }
 
@@ -380,6 +388,16 @@ function AttachmentRow({ name, detail, actions }: {
         </GroveStack>
         <GroveStack direction="horizontal" align="center" gap={1} xstyle={attachmentStyles.actions}>{actions}</GroveStack>
     </GroveStack>;
+}
+
+/// HEIC는 화면에 변환본을 쓰므로 내려받을 때 원문을 따로 읽는다.
+function saveImage(attachment: Attachment, url: string, fail: (message: string) => void) {
+    if (attachment.mime !== HEIC) { saveFile(url, attachment.name); return; }
+    void rawGet(`/attachments/${attachment.id}/content`).then((data) => {
+        const original = URL.createObjectURL(new Blob([data], { type: HEIC }));
+        saveFile(original, attachment.name);
+        setTimeout(() => URL.revokeObjectURL(original), 60_000);
+    }).catch((e) => fail(e instanceof ApiError ? e.message : "원문을 내려받지 못했어요."));
 }
 
 function saveFile(url: string, name: string) {

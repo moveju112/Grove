@@ -156,7 +156,7 @@ for (const key of [advancedKey, "runs.budget.max_minutes"]) {
         const workTabs = page.getByRole("tablist", { name: "열린 대화와 화면", exact: true }).getByRole("tab");
         const tabCount = await workTabs.count();
         await openTool(left, "대화");
-        await left.getByRole("button", { name: "대화 설정" }).click();
+        await left.getByRole("button", { name: "대화 설정", exact: true }).click();
         const leftRow = page.getByTestId("settings").getByTestId(`setting-${key}`);
         await expect(leftRow).toBeInViewport();
         const draft = String(Number(await leftRow.locator("input").filter({ visible: true }).inputValue()) + 7);
@@ -169,7 +169,7 @@ for (const key of [advancedKey, "runs.budget.max_minutes"]) {
         const gate = await holdEffective(page, rightSession.id);
         try {
             await openTool(right, "대화");
-            await right.getByRole("button", { name: "대화 설정" }).click();
+            await right.getByRole("button", { name: "대화 설정", exact: true }).click();
             await gate.seen;
             const settings = page.getByTestId("settings");
             await expect(settings.getByText("링크한 설정을 불러오는 중…", { exact: true })).toBeVisible();

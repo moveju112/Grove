@@ -2,12 +2,12 @@ import { expect, test } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { apiCall, ensureProjects, login, openProjectFiles, state } from "./helpers";
+import { apiCall, freshProject, login, openProjectFiles, state } from "./helpers";
 
 for (const operation of ["save", "mkdir"] as const) {
     for (const phase of ["before", "after", "commit"] as const) {
         test(`파일 ${operation} ${phase} 실패는 같은 키로 확인하고 새 작업을 잠근다`, async ({ page }) => {
-            const { a } = await ensureProjects();
+            const a = await freshProject("file-recovery-");
             const project = await apiCall<{ root_path: string }>("GET", `/projects/${a.id}`);
             const name = `receipt-${operation}-${phase}-${Date.now()}`;
             const target = join(project.root_path, name);
@@ -101,7 +101,7 @@ c.close()
 
 // FILEUI-005: 업로드 원문은 기기에 남기지 않고, 응답을 잃은 뒤 새로고침해도 같은 키로 결과만 확인한다.
 test("파일 올리기 응답을 잃고 새로고침해도 원문 없이 같은 요청의 결과를 확인하고 덮어쓰지 않는다", async ({ page }) => {
-    const { a } = await ensureProjects();
+    const a = await freshProject("file-recovery-");
     const project = await apiCall<{ root_path: string }>("GET", `/projects/${a.id}`);
     const name = `upload-${Date.now()}.bin`;
     const bytes = Buffer.from(Array.from({ length: 300_000 }, (_, i) => (i * 13) % 256));

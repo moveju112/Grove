@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { apiCall, composerOption, ensureProfile, ensureProjects, login, runningSendMode, script, selectChoice, sessionView, startProjectConversation, state } from "./helpers";
 import { frames } from "./fixture";
@@ -49,7 +50,7 @@ test("첨부 업로드와 전송 응답 유실 뒤 같은 요청으로 원문을
     await expect(session.getByTestId("attachment-selection")).toContainText(name);
     loseSend = false;
     await session.getByRole("button", { name: "같은 요청 확인", exact: true }).click();
-    const sent = page.getByTestId("session-view").getByLabel("메시지 첨부파일");
+    const sent = session.getByLabel("메시지 첨부파일");
     await expect(sent).toContainText(name);
     expect(sendKeys).toHaveLength(2);
     expect(sendKeys[1]).toBe(sendKeys[0]);
@@ -61,7 +62,7 @@ test("첨부 업로드와 전송 응답 유실 뒤 같은 요청으로 원문을
     const chunks: Buffer[] = [];
     for await (const chunk of (await download.createReadStream())!) chunks.push(Buffer.from(chunk));
     expect(Buffer.concat(chunks).toString()).toBe(content);
-    const sid = await page.getByTestId("session-view").getAttribute("data-session");
+    const sid = await session.getAttribute("data-session");
     const history = await apiCall<{ items: { role: string; content: { attachments?: unknown[] } }[] }>("GET", `/sessions/${sid}/messages`);
     expect(history.items.filter((m) => m.role === "user")).toHaveLength(1);
     expect(history.items[0]!.content.attachments).toHaveLength(1);
@@ -151,6 +152,45 @@ test("실행 중 첨부를 대기열에 넣고 취소 뒤 직접 이어서 보�
     await expect(view.getByTestId("followups")).toHaveCount(0);
     await expect(view.getByTestId("msg-assistant").filter({ hasText: "첨부 대기열 완료" })).toBeVisible();
     await expect(view.getByLabel("메시지 첨부파일").getByRole("img", { name: "queued.png", exact: true })).toBeVisible();
+});
+
+test("HEIC 사진은 브라우저가 읽지 못해도 전송 전후에 이미지로 보이고 원문을 내려받는다", async ({ page }, testInfo) => {
+    const { b } = await ensureProjects();
+    const profile = await ensureProfile();
+    const heic = readFileSync(new URL("../../tests/fixtures/images/photo.heic", import.meta.url));
+    const name = "IMG_0001.HEIC";
+    const width = (node: HTMLImageElement) => node.naturalWidth;
+    await login(page);
+    await page.getByTestId("sidebar").getByTestId("projects").getByRole("button", { name: new RegExp(b.name) }).first().click();
+    const project = page.getByTestId("project-view");
+    await startProjectConversation(project);
+    // 형식을 알려 주지 않는 기기도 확장자로 이미지 자리에 놓는다.
+    await project.getByLabel("메시지 입력").evaluate((el, { data, name }) => {
+        const dt = new DataTransfer();
+        dt.items.add(new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], name, { type: "" }));
+        el.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
+    }, { data: heic.toString("base64"), name });
+    await expect.poll(() => project.getByRole("img", { name, exact: true }).evaluate(width)).toBe(160);
+    await expect(project.getByRole("alert")).toHaveCount(0);
+    await composerOption(project, "보내기 방식", "model");
+    await page.keyboard.press("Escape");
+    await composerOption(project, "모델 프로필", profile);
+    const marker = `heic-ui-${Date.now()}`;
+    await project.getByLabel("메시지 입력").fill(marker);
+    await script({ frames: frames.text(["HEIC fixture 완료"]), marker });
+    await project.getByRole("button", { name: "보내기", exact: true }).click();
+    const view = page.getByTestId("session-view");
+    await expect(view.getByTestId("msg-assistant").filter({ hasText: "HEIC fixture 완료" })).toBeVisible();
+    await expect.poll(() => view.getByRole("img", { name, exact: true }).evaluate(width)).toBe(160);
+    await view.getByRole("button", { name: `${name} 미리보기`, exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: `${name} 미리보기`, exact: true });
+    await expect.poll(() => dialog.getByRole("img", { name, exact: true }).evaluate(width)).toBe(320);
+    const waiting = page.waitForEvent("download");
+    await dialog.getByRole("button", { name: "원문 다운로드" }).click();
+    const download = await waiting;
+    expect(download.suggestedFilename()).toBe(name);
+    expect(readFileSync(await download.path())).toEqual(heic);
+    await page.screenshot({ path: testInfo.outputPath("heic.png") });
 });
 
 test("큰 사진은 작은 미리보기로 열고 확대할 때만 원문을 받는다", async ({ page }) => {

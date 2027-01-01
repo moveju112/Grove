@@ -2,10 +2,12 @@ import { expect, test } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { deploymentPaths } from "../app/deployment/base";
+import { state } from "./helpers";
 
 // base마다 다시 빌드해서 실행한다. 같은 산출물을 다른 base에 mount하는 시험이 아니다.
 const paths = deploymentPaths(process.env.GROVE_WEB_BASE);
-const swFile = join(process.cwd(), "build/client/sw.js");
+// 서버는 실행마다 만든 격리 복사본을 제공하므로 새 버전도 그 복사본에 발행한다.
+const swFile = join(state().work, "web", "sw.js");
 
 test(`deployment ${paths.base}: direct entry, deep-link refresh, assets, manifest, API exclusion`, async ({ page, request }) => {
     const failedAssets: string[] = [];

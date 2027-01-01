@@ -67,6 +67,47 @@ async fn previews_preserve_originals_and_check_access() {
 }
 
 #[tokio::test]
+async fn heic_is_an_image_for_the_browser_and_model_while_the_original_is_kept() {
+    let s = TestServer::start().await;
+    let f = Fixture::start().await;
+    let profile = s.fixture_profile(&f.base).await;
+    let project = s.create_project("heic").await;
+    let pid = project["id"].as_str().unwrap();
+    let session = s.create_session(pid).await;
+    let sid = session["id"].as_str().unwrap();
+    let heic = include_bytes!("../fixtures/images/photo.heic");
+    let a = upload(&s, pid, "IMG_0001.HEIC", heic).await;
+    assert_eq!((a["mime"].as_str(), a["image"]["width"].as_u64(), a["image"]["model_mime"].as_str()),
+        (Some("image/heic"), Some(320), Some("image/jpeg")), "{a}");
+    let url = format!("/api/v1/attachments/{}/content", a["id"].as_str().unwrap());
+    for (query, mime, size) in [("?preview=image", "image/png", (160, 100)), ("?preview=display", "image/jpeg", (320, 200))] {
+        let r = s.raw(Method::GET, &format!("{url}{query}"), None, None, None).await;
+        assert_eq!(r.headers()["content-type"], mime);
+        let img = image::load_from_memory(&r.bytes().await.unwrap()).unwrap();
+        assert_eq!((img.width(), img.height()), size);
+    }
+    let r = s.raw(Method::GET, &url, None, None, None).await;
+    assert_eq!(r.headers()["content-type"], "image/heic");
+    assert_eq!(r.bytes().await.unwrap().as_ref(), heic);
+
+    // 읽을 수 없는 HEIC는 다른 이미지처럼 올릴 때 이유와 함께 거절한다.
+    let (st, e) = s.post(&format!("/api/v1/projects/{pid}/attachments"),
+        json!({"name":"broken.heic","data_base64":STANDARD.encode(&heic[..200])})).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{e}");
+    assert!(e.to_string().contains("HEIC"), "{e}");
+
+    f.push(fixture::text("heic fixture complete"));
+    let (st, v) = s.post(&format!("/api/v1/sessions/{sid}/turns"),
+        json!({"text":"사진","profile_id":profile,"attachments":[a["id"]]})).await;
+    assert_eq!(st, StatusCode::ACCEPTED, "{v}");
+    s.wait_status(v["turn"]["id"].as_str().unwrap(), "completed").await;
+    let request = f.requests()[0].to_string();
+    let data = request.split_once("data:image/jpeg;base64,").expect("모델은 JPEG로 받는다").1.split_once('"').unwrap().0;
+    let sent = image::load_from_memory(&STANDARD.decode(data).unwrap()).unwrap();
+    assert_eq!((sent.width(), sent.height()), (320, 200));
+}
+
+#[tokio::test]
 async fn final_media_is_snapshotted_and_never_reads_outside_the_project_or_past_policy() {
     let s = TestServer::start().await;
     let f = Fixture::start().await;

@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { frames } from "./fixture";
-import { splitRecentItem, apiCall, composerOption, ensureProfile, ensureProjects, expectChoice, login, openUsage, openContext, openDetails, openProjectFiles, openTool, requireToolApproval, script, selectChoice, sessionView, settingsGroupHeader, startProjectConversation, state } from "./helpers";
+import { splitRecentItem, apiCall, composerOption, ensureProfile, ensureProjects, expectChoice, freshProject, login, openUsage, openContext, openDetails, openProjectFiles, openTool, requireToolApproval, script, selectChoice, sessionView, settingsGroupHeader, startProjectConversation, state } from "./helpers";
 
 test("CSP·보안 헤더와 PWA manifest를 제공한다", async ({ request }) => {
     const r = await request.get("/");
@@ -374,7 +374,7 @@ test("설정 검색은 항목과 적용 범위를 보여 주고 기본 에이전
 });
 
 test("파일 화면에서 열고 고쳐 저장하며, 외부 변경은 충돌로 알리고 내 편집을 지키며, 이미지는 티켓으로 미리 본다", async ({ page }, info) => {
-    const { a } = await ensureProjects();
+    const a = await freshProject("files-view-");
     const proj = await apiCall<{ root_path: string }>("GET", `/projects/${a.id}`);
     writeFileSync(join(proj.root_path, "note.md"), "처음\n");
     // 1x1 PNG
