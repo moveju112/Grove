@@ -4,7 +4,7 @@ import { Card } from "@astryxdesign/core/Card";
 import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
 import { Text as GroveText } from "@astryxdesign/core/Text";
 import * as stylex from "@stylexjs/stylex";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { ApiError, api, isTransportError } from "../api/client";
 import type { RecentItem, RecentPage } from "../api/generated";
@@ -90,6 +90,13 @@ function useRecentWatch(key: string, items: readonly RecentItem[] | undefined, v
 function hideRecent(it: RecentItem, hides: RecentHides) {
     const request = prepareRecentPatch(it, { hidden: true });
     hides.hide(it, async () => { await request(); return it.id; });
+}
+
+/// 최근 행과 접은 사이드바의 최근 아이콘이 함께 쓰는 우클릭 메뉴.
+function openRecentMenu(event: MouseEvent<HTMLElement>, it: RecentItem, hides: RecentHides, blocked: boolean) {
+    openContextMenu(event, `${it.title} 메뉴`, [
+        { label: "최근에서 숨기기", isDisabled: blocked, onClick: () => hideRecent(it, hides) },
+    ]);
 }
 
 /// 최근 대화를 열고 접근 기록을 남긴다. 열기는 바로 끝나며, 기록 실패만 accessError로 돌려준다.
@@ -231,9 +238,7 @@ export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS,
                         running && runningMotion && workspaceStyles.recentRunningPhase(...runningPhase(it.id))]}
                         data-testid={presentation === "home" ? "home-recent-item" : "recent-item"}
                         data-recent-state={recentState(it)}
-                        onContextMenu={(event) => openContextMenu(event, `${it.title} 메뉴`, [
-                            { label: "최근에서 숨기기", isDisabled: Boolean(serverBlocked), onClick: () => hideRecent(it, hides) },
-                        ])}
+                        onContextMenu={(event) => openRecentMenu(event, it, hides, Boolean(serverBlocked))}
                         data-session={it.resource_id} label={
                         <Button type="button" appearance="navigation" density={presentation === "home" ? "touch" : undefined}
                             xstyle={compact && [workspaceStyles.recentRowControl, dock && dockStyles.recentRowControl, workspaceStyles.recentTitle]}
@@ -279,7 +284,8 @@ export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS,
     function inkRow(it: RecentItem, linkedTo?: string) {
         const state = recentState(it);
         const word = state ? INK_STATE[state] : STATUS[it.status];
-        return <GroveListItem key={it.id} data-testid="recent-item" data-recent-state={state} data-session={it.resource_id} label={
+        return <GroveListItem key={it.id} data-testid="recent-item" data-recent-state={state} data-session={it.resource_id}
+            onContextMenu={(event) => openRecentMenu(event, it, hides, Boolean(serverBlocked))} label={
             <Button type="button" appearance="navigation" aria-current={it.resource_id === currentSession ? "page" : undefined}
                 aria-description={[word, it.project_name].filter(Boolean).join(" · ")}
                 onPointerDown={() => warmProject?.(it.project_id)} onFocus={() => warmProject?.(it.project_id)}
@@ -308,10 +314,7 @@ export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS,
             </Button>
         } endContent={
             <ServerActionButton appearance="icon" density="compact" aria-label="최근에서 숨기기" title="최근에서 숨기기"
-                onClick={() => {
-                    const request = prepareRecentPatch(it, { hidden: true });
-                    hides.hide(it, async () => { await request(); return it.id; });
-                }}>
+                onClick={() => hideRecent(it, hides)}>
                 <Icon name="close" size={12} />
             </ServerActionButton>
         } />;
@@ -361,9 +364,7 @@ export function RecentRail({ hides, open, warmProject }: { hides: RecentHides; o
                     const label = state ? RAIL_STATE[state].label : STATUS[it.status];
                     const spin = state === "running" && spinning;
                     return <Button key={it.id} type="button" appearance="icon" xstyle={railStyles.control}
-                        onContextMenu={(event) => openContextMenu(event, `${it.title} 메뉴`, [
-                            { label: "최근에서 숨기기", isDisabled: Boolean(serverBlocked), onClick: () => hideRecent(it, hides) },
-                        ])}
+                        onContextMenu={(event) => openRecentMenu(event, it, hides, Boolean(serverBlocked))}
                         data-testid="rail-recent-item" data-recent-state={state} data-session={it.resource_id}
                         aria-label={`${it.project_name} · ${it.title}`} aria-description={label}
                         title={`${it.project_name} · ${it.title}${label ? ` · ${label}` : ""}`}

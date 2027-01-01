@@ -12,7 +12,7 @@ export const BROWSER_MENU = { "data-browser-menu": "" } as const;
 
 const NATIVE = "input, textarea, [contenteditable]:not([contenteditable=false]), a[href], img:not([alt='']), video, audio, canvas, iframe, [data-browser-menu]";
 const CONTROL = "button, select, summary, [role=button], [role=tab], [role=menu], [role=toolbar]";
-const NAVIGATION = "nav, [role=navigation], [role=complementary], [role=banner], [role=tablist]";
+const NAVIGATION = "nav, [role=navigation], [role=complementary], [role=banner], [role=tablist], [data-mobile-drawer]";
 
 let show: ((request: ContextMenuRequest) => void) | null = null;
 
