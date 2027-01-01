@@ -60,7 +60,7 @@ test("모바일 입력창은 화면 키보드 Enter가 줄바꿈이고 보내기
     const s = await apiCall<{ id: string }>("POST", `/projects/${a.id}/sessions`, { title: "폰 입력 대화" });
     await apiCall("POST", "/recent/touch", { kind: "session", project_id: a.id, resource_id: s.id });
     await login(page);
-    await page.evaluate(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ enterToSend: true })));
+    await page.evaluate(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", enterToSend: true })));
     await page.reload();
     await page.getByRole("button", { name: "사이드바" }).click();
     await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: /폰 입력 대화/ }).first().click();

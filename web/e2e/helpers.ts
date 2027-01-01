@@ -50,6 +50,11 @@ export async function startProjectConversation(view: Locator) {
         if (await back.isVisible()) await back.click();
         await view.getByLabel("메시지 입력", { exact: true }).click();
     }
+    else if (await view.page().locator("html").getAttribute("data-design") === "ink") {
+        // 먹의 모바일은 만들기를 탐색 서랍에 둔다.
+        await view.page().getByRole("button", { name: "사이드바", exact: true }).click();
+        await view.page().getByRole("complementary", { name: "탐색" }).getByRole("button", { name: "새 대화", exact: true }).click();
+    }
     else await view.page().getByRole("banner").getByRole("button", { name: "새 대화", exact: true }).click();
     await expect(view.getByLabel("메시지 입력", { exact: true })).toBeFocused();
 }
@@ -122,14 +127,21 @@ async function openToolDock(tab: Locator) {
     if (await tab.isVisible()) return;
     const workbench = tab.locator("xpath=ancestor::*[@data-ui='workbench'][1]");
     await focusToolPane(workbench);
-    await workbench.locator("xpath=ancestor::*[@data-testid='pane'][1]").getByRole("button", { name: "도구 패널", exact: true }).click();
+    await paneTrigger(workbench).click();
     await expect(tab).toBeVisible();
 }
 
 /// 데스크톱 탭 줄과 모바일 본문 헤더에서 같은 pane의 패널 버튼을 찾는다.
 export function toolTrigger(scope: Locator | Page) {
     const bench = scope.locator('[data-ui="workbench"]').filter({ visible: true }).first();
-    return bench.locator("xpath=ancestor::*[@data-testid='pane'][1]").getByRole("button", { name: "도구 패널", exact: true });
+    return paneTrigger(bench);
+}
+
+/// 먹의 모바일은 같은 버튼을 상단 바에 둔다.
+function paneTrigger(bench: Locator) {
+    const named = { name: "도구 패널", exact: true } as const;
+    return bench.locator("xpath=ancestor::*[@data-testid='pane'][1]").getByRole("button", named)
+        .or(bench.page().locator('html[data-design="ink"]').getByRole("banner").getByRole("button", named));
 }
 
 async function focusToolPane(bench: Locator) {

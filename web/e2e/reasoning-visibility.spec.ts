@@ -9,7 +9,7 @@ for (const theme of ["light", "dark"] as const) {
     test(`390px ${theme}: 추론은 숨기고 진행 설명은 턴이 끝나면 접는다`, async ({ page }, info) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
-        await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ progressVisibility: "collapse" })));
+        await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", progressVisibility: "collapse" })));
         const { a } = await ensureProjects();
         const profile = await apiCall<{ id: string }>("POST", "/agent-backends/codex_cli/connect");
         const title = `진행 설명 구분 ${theme}`;

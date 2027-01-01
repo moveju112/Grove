@@ -6,7 +6,7 @@ import { PaneVisibility, usePaneVisible } from "../../state/paneVisibility";
 import { Stack, type StackProps } from "@astryxdesign/core/Stack";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { Button, type ButtonProps } from "../../design/Button";
-import { isNarrow, subscribeNarrow } from "../../state/device";
+import { isNarrow, subscribeNarrow, usePrefs } from "../../state/device";
 import { Popover } from "@astryxdesign/core/Popover";
 import { Drawer } from "@astryxdesign/core/Drawer";
 import { TabList, Tab } from "@astryxdesign/core/TabList";
@@ -86,10 +86,12 @@ export const PaneToolsTarget = createContext<HTMLElement | null | false>(null);
 export function ToolsTrigger({ inlineHeader = false }: { inlineHeader?: boolean }) {
     const state = useContext(WorkbenchContext);
     const target = useContext(PaneToolsTarget);
+    const ink = usePrefs("design").design === "ink";
     if (!state || target === false) return null;
     const button = <Button type="button" variant="secondary" appearance="icon" xstyle={controlStyles.toolTrigger} aria-label="도구 패널" title="도구 패널"
         aria-expanded={state.open} onClick={state.toggle}>
-        <Icon name="panel" />
+        {/* 먹의 모바일 상단 바에는 열린 세션 버튼이 나란히 있어 다른 그림으로 구분한다. */}
+        <Icon name={ink ? "sliders" : "panel"} />
         {state.activity > 0 && <Badge label={String(state.activity)} xstyle={controlStyles.toolActivity} aria-label={`진행 중 ${state.activity}개`} />}
     </Button>;
     if (target) return createPortal(button, target);

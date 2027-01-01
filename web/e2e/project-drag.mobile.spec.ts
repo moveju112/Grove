@@ -37,7 +37,7 @@ async function move(cdp: CDPSession, target: Locator, after = false) {
 for (const theme of ["light", "dark"] as const) {
     test(`${theme}: 길게 눌러 프로젝트를 위·아래로 옮기고 놓아도 대화·초안을 유지하며 새로고침 후 순서를 복원한다`, async ({ page }, info) => {
         await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
-        await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ theme })), theme);
+        await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme })), theme);
         const projects = await create(3);
         const [a, b, c] = projects as [Project, Project, Project];
         const title = `터치 정렬 ${theme}`;

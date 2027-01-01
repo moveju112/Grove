@@ -11,7 +11,7 @@ for (const width of [390, 1400]) {
         test(`${width}px 기존 ${legacyMode}: 진행 설명의 실제 경계를 순서 번호로 구분한다`, async ({ page }, info) => {
             await page.setViewportSize({ width, height: 844 });
             await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
-            await page.addInitScript((reasoning) => localStorage.setItem("grove.device.prefs", JSON.stringify({ reasoning, progressVisibility: "collapse", clock: "24h" })), legacyMode);
+            await page.addInitScript((reasoning) => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", reasoning, progressVisibility: "collapse", clock: "24h" })), legacyMode);
             const { a } = await ensureProjects();
             const profile = await apiCall<{ id: string }>("POST", "/agent-backends/codex_cli/connect");
             const title = `진행 순서 ${width} ${legacyMode}`;

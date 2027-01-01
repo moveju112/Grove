@@ -18,7 +18,7 @@ async function swipe(page: Page, x: number, y: number, toX: number, toY = y, ste
 for (const theme of ["light", "dark"] as const) {
     test(`${theme}: 양쪽 가장자리 스와이프로 메뉴·현재 프로젝트 세션을 열고 초안을 유지한다`, async ({ page }, info) => {
         await page.emulateMedia({ colorScheme: theme });
-        await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ theme })), theme);
+        await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme })), theme);
         // 다른 시험에서 프로젝트 모드를 바꿔도 단일 모드 탐색을 독립적으로 확인한다.
         const createProject = () => apiCall<{ id: string; name: string }>("POST", "/projects", {
             root_path: mkdtempSync(join(dirname(state().projA), "000-drawers-")),

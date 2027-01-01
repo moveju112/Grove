@@ -30,7 +30,7 @@ for (const theme of ["light", "dark"] as const) {
         await setWorkspaceTabs(a.id, layout);
         await page.addInitScript(({ device, theme }) => {
             localStorage.setItem("grove.device.id", device);
-            localStorage.setItem("grove.device.prefs", JSON.stringify({ theme }));
+            localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme }));
         }, { device, theme });
         await page.setViewportSize({ width: 1180, height: 800 });
         await login(page);

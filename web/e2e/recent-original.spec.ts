@@ -47,7 +47,7 @@ test("시간 범위 밖 항목은 기본 4시간에서 빠지고 고정해도 �
 
 test("모바일에서 기존 전체 선택은 4시간으로 돌아오고 시간 범위만 보인다", async ({ page }, info) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ recentWindow: "all" })));
+    await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", recentWindow: "all" })));
     await login(page);
     await page.getByRole("button", { name: "사이드바", exact: true }).click();
     const ranges = page.getByRole("region", { name: "최근", exact: true }).getByRole("group", { name: "시간 범위" });
@@ -92,7 +92,7 @@ test("다른 기기가 먼저 고정해도 이 기기의 숨김은 오류 없이
 for (const theme of ["light", "dark", "soft"] as const) {
 test(`${theme}: 숨긴 대화는 새 메시지로 복원하고 분할 묶음에는 파란 왼쪽 선만 남긴다`, async ({ page }, info) => {
     await page.emulateMedia({ colorScheme: theme === "dark" ? "dark" : "light", reducedMotion: "reduce" });
-    await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ theme })), theme);
+    await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme })), theme);
     const { a, b } = await ensureProjects();
     await ensureProfile();
     const make = async (title: string) => {

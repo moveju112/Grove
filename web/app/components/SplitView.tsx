@@ -4,7 +4,7 @@ import { Divider } from "@astryxdesign/core/Divider";
 import { Text as GroveText } from "@astryxdesign/core/Text";
 import { Button as GroveButton } from "../design/Button";
 import * as stylex from "@stylexjs/stylex";
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { Project, RecentPage } from "../api/generated";
 import { api } from "../api/client";
 import { useQuery } from "../state/store";
@@ -175,6 +175,9 @@ function PaneView(p: ViewProps & { leaf: L.Leaf }) {
     };
     const [zone, setZone] = useState<L.DropEdge | null>(null);
     const [toolsTarget, setToolsTarget] = useState<HTMLElement | null>(null);
+    // 먹의 모바일은 보이는 화면의 도구 버튼을 상단 바에 둔다. 가려진 화면은 버튼을 내보내지 않는다.
+    const headerTools = useContext(PaneToolsTarget);
+    const narrowTools = headerTools === null ? null : visible && headerTools;
     const tabRow = useRef<HTMLDivElement>(null);
     const tabList = useRef<HTMLDivElement>(null);
     const viewport = useRef<HTMLDivElement>(null);
@@ -238,7 +241,7 @@ function PaneView(p: ViewProps & { leaf: L.Leaf }) {
     };
     return (
         <PaneVisibility.Provider value={visible}>
-        <PaneToolsTarget.Provider value={p.narrow ? null : p.toolLeaf === leaf.id && (toolsTarget ?? false)}>
+        <PaneToolsTarget.Provider value={p.narrow ? narrowTools : p.toolLeaf === leaf.id && (toolsTarget ?? false)}>
         <Stack as="section" gap={0} xstyle={splitStyles.pane} data-focused={focused} data-testid="pane" data-leaf={leaf.id}
             // pointer뿐 아니라 키보드(Tab) 포커스 진입도 현재 pane으로 삼아, 사이드바에서 여는 항목이 입력 중인 pane에 열리게 한다(PANE-006).
             onPointerDownCapture={() => {

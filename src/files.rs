@@ -538,7 +538,7 @@ fn prepare_mutation(root: &FsPath, mutation: &FileMutation, copy_id: &str) -> Ap
             if cur != b.expected_sha256 {
                 return Err(ApiError::conflict(
                     if cur.is_none() { "file_missing" } else if b.expected_sha256.is_none() { "already_exists" } else { "file_changed" },
-                    "편집을 시작한 뒤 파일이 바뀌었습니다. 현재 내용을 확인하세요",
+                    if cur.is_none() { "편집을 시작한 뒤 파일이 사라졌습니다. 입력한 내용은 저장하지 않았습니다" } else { "편집을 시작한 뒤 파일이 바뀌었습니다. 현재 내용을 확인하세요" },
                 ).with_details(json!({"current_sha256":cur})));
             }
             if p.parent().is_none_or(|d| scope.metadata(d).map_or(true, |m| !m.is_dir())) {

@@ -46,7 +46,7 @@ const contrast = (a: string, b: string) => {
 };
 
 async function setTheme(page: Page, theme: string) {
-    await page.evaluate((t) => localStorage.setItem("grove.device.prefs", JSON.stringify({ theme: t })), theme);
+    await page.evaluate((t) => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme: t })), theme);
     await page.reload();
     await page.locator("html[data-hydrated=true]").waitFor({ state: "attached" });
 }

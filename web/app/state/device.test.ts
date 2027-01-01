@@ -33,6 +33,19 @@ describe("탐색 영역 사용량 표시의 기기 설정", () => {
     });
 });
 
+describe("디자인의 기기 설정", () => {
+    it("기존 기기와 알 수 없는 저장값은 먹으로 읽고 고른 현재만 보존한다", () => {
+        saved({ theme: "dark" });
+        expect(loadPrefs()).toMatchObject({ design: "ink", theme: "dark" });
+        saved({ design: "current" });
+        expect(loadPrefs().design).toBe("current");
+        for (const design of [null, true, "forest", {}]) {
+            saved({ design });
+            expect(loadPrefs().design).toBe("ink");
+        }
+    });
+});
+
 describe("화면 배치의 기기 설정", () => {
     it("기존 기기와 알 수 없는 저장값은 가로 모드로 읽고 고른 세로 모드만 보존한다", () => {
         saved({ theme: "dark" });
