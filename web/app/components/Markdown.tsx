@@ -22,6 +22,7 @@ import { Icon } from "./icons";
 import { FilePreviewDialog } from "./files/FilePreviewDialog";
 import { ImageAttachment } from "./Attachments";
 import { attachmentStyles } from "./attachments.stylex";
+import { BROWSER_MENU } from "../state/contextMenu";
 
 /// 답 안의 `경로:줄` 참조를 눌렀을 때(UI-011). 없으면 평범한 코드로 보인다.
 export const FileRefContext = createContext<((path: string, line?: number) => void) | null>(null);
@@ -79,7 +80,7 @@ function FileLink({ href, children, code = false }: { href: string; children: Re
         setExpanded(true);
     };
     return <>
-        <GroveButton appearance="link" xstyle={[contentStyles.inlineFileButton, !code && contentStyles.namedFileButton]} title={`${ref.path} 열기`}
+        <GroveButton {...BROWSER_MENU} appearance="link" xstyle={[contentStyles.inlineFileButton, !code && contentStyles.namedFileButton]} title={`${ref.path} 열기`}
             aria-haspopup="dialog" aria-expanded={expanded} aria-busy={busy || undefined} data-testid={code ? "file-ref" : "file-link"} onClick={() => void activate()}>
             <FileLinkLabel>{label}</FileLinkLabel>
         </GroveButton>

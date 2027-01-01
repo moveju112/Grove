@@ -17,6 +17,7 @@ import { ProfileContextPolicy } from "../ProfileContextPolicy";
 import { fallbackOptions, ProfileFallback } from "../ProfileFallback";
 import { progressStyles as progress } from "../panel-progress.stylex";
 import { ProviderMark } from "../usage/ProviderMark";
+import { CONTEXT_ROW } from "../../state/contextMenu";
 
 const AgentAccount = lazy(async () => ({ default: (await import("../AgentLogin")).AgentAccount }));
 
@@ -116,7 +117,7 @@ export function ProfileRow({ profile: p, profiles, secrets, run }: {
     const failed = p.last_check?.ok === false;
     return <Card width="100%" padding={5} data-testid="model-profile">
         <Stack gap={2} xstyle={styles.body}>
-            <Grid align="center" columnGap={4} rowGap={2} xstyle={styles.heading} data-testid="profile-heading">
+            <Grid align="center" columnGap={4} rowGap={2} xstyle={styles.heading} {...CONTEXT_ROW} data-testid="profile-heading">
                 <Stack direction="horizontal" align="center" gap={2} xstyle={styles.identity}>
                     <StatusDot aria-hidden="true" label="" variant={failed ? "error" : p.last_check?.ok ? "success" : "neutral"}
                         xstyle={[styles.dot, p.last_check?.ok && styles.ok, failed && styles.failed]} />

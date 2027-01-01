@@ -35,6 +35,7 @@ import { ComposerMemory } from "../state/composerMemory";
 import { useComposerMemory, useComposerMemoryStore } from "../state/useComposerMemory";
 import { createContentCache, textBytes } from "../state/contentCache";
 import { serverStorage } from "../state/serverStorage";
+import { CONTEXT_ROW } from "../state/contextMenu";
 
 const enc = encodeURIComponent;
 
@@ -245,7 +246,7 @@ export function FilesView({ tabId, projectId, initial: start }: { tabId: string;
                 {listing.loading && (!listing.data || listing.isPreviousData) && <LoadingBar label="폴더 목록 불러오는 중…" />}
                 <GroveList density="compact" edge="flush" hasDividers>
                     {entries.map((e) => (
-                        <GroveListItem key={e.path} data-testid="file-row" label={<>
+                        <GroveListItem key={e.path} {...CONTEXT_ROW} data-testid="file-row" label={<>
                             <GroveButton
                                 appearance="navigation" density="compact"
                                 disabled={(editorLocked && e.kind !== "dir") || e.kind === "link_outside" || e.kind === "other"}

@@ -402,6 +402,14 @@ export async function releaseScript() {
     await fetch(`http://127.0.0.1:${state().fixturePort}/release`, { method: "POST" });
 }
 
+/// 접은 사이드바는 상태가 있는 대화부터 여섯 개만 보인다. 앞선 시험이 남긴 대화가 자리를 모두 차지하지 않게 숨긴다.
+export async function hideOtherRecents(sessionId: string) {
+    const { items } = await apiCall<{ items: { id: string; revision: number; resource_id: string }[] }>("GET", "/recent?filter=all&limit=200");
+    for (const item of items) {
+        if (item.resource_id !== sessionId) await apiCall("PATCH", `/recent/${item.id}`, { expected_revision: item.revision, hidden: true });
+    }
+}
+
 export async function ensureProjects(): Promise<{ a: { id: string; name: string }; b: { id: string; name: string } }> {
     const s = state();
     const list = await apiCall<{ id: string; root_path: string; name: string }[]>("GET", "/projects");
