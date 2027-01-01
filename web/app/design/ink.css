@@ -1,0 +1,175 @@
+/* 먹 디자인. 기기 설정 `디자인`이 `먹`일 때만 html[data-design="ink"] 아래에서 적용되며, `현재` 디자인에는 한 줄도 닿지 않는다.
+   색은 각 테마의 토큰에서 끌어 쓰고, 기본 테마(밝게·어둡게·시스템)만 바탕색을 따로 정한다.
+   테마와 StyleX는 모두 @layer 안에 있어 이 파일의 규칙이 우선한다. */
+html[data-design="ink"][data-astryx-theme="grove"], html[data-design="ink"] [data-astryx-theme="grove"] {
+    --bg: light-dark(#ebebe8, #101010);
+    --panel: light-dark(#ffffff, #1a1a19);
+    --raised: light-dark(#f4f4f1, #242423);
+    --hover: light-dark(#e3e3df, #2a2a28);
+    --sel: light-dark(#dededa, #333331);
+    --line: light-dark(#e5e5e1, #2c2c2a);
+    --line-strong: light-dark(#d5d5d0, #3c3c39);
+    --text: light-dark(#161616, #f2f2ef);
+    --text-2: light-dark(#40403d, #d2d2cd);
+    --muted: light-dark(#5f5f5b, #a6a6a0);
+    --bubble: light-dark(#f0f0ed, #2a2a28);
+    --accent: light-dark(#161616, #ededea);
+    --accent-weak: light-dark(#e6e6e2, #333331);
+    --accent-ink: light-dark(#2b2b29, #d2d2cd);
+    --on-accent: light-dark(#ffffff, #161616);
+}
+html[data-design="ink"], html[data-design="ink"] [data-astryx-theme] {
+    --ink-surface: var(--panel);
+    --ink-row: light-dark(var(--panel), var(--sel));
+    --ink-me: light-dark(var(--accent), var(--sel));
+    --ink-me-text: light-dark(var(--on-accent), var(--text));
+    --ink-code: color-mix(in srgb, var(--bg) 45%, var(--panel));
+    --ink-shadow: 0 6px 24px light-dark(rgb(0 0 0 / 0.07), rgb(0 0 0 / 0.3));
+}
+
+html[data-design="ink"] {
+    /* 탐색 */
+    & :is([data-testid="sidebar"], [data-testid="sidebar-rail"], [data-testid="mobile-drawer-left"]) { background: var(--bg); border: 0; }
+    & [data-ui="ink-navigation"] { --hover: color-mix(in srgb, var(--ink-row) 55%, transparent); }
+    & [data-testid="mobile-drawer-left"] { border-radius: 0 24px 24px 0; overflow: hidden; }
+    & [data-testid="mobile-drawer-right"] { border-radius: 24px 0 0 24px; overflow: hidden; }
+    & [data-testid="mobile-drawer-left"] [data-testid="mobile-drawer-header"] { min-height: 56px; padding-inline: 20px 8px; background: var(--bg); }
+    & [data-testid="mobile-drawer-left"] [data-testid="mobile-drawer-header"] + * { display: none; }
+    & [data-ui="brand"] { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+    & [data-ui="ink-navigation"] div:has(> [data-ui="brand"]) { min-height: 56px; padding-inline: 20px 10px; }
+    & [data-ui="new-chat"] {
+        width: 100%; height: 44px; min-height: 44px; justify-content: center; border: 0; border-radius: 14px;
+        background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 600;
+    }
+    & [data-ui="new-chat"]:disabled { opacity: 0.45; }
+    /* 목록이 길면 최근과 프로젝트가 각자 스크롤한다. */
+    & [data-ui="recent-dock"] { display: flex; flex: 0 1 auto; min-height: 0; max-height: 58%; }
+    & [data-ui="recent-dock"] + * { padding-top: 10px; }
+    & [data-ui="recent-dock"] > section { display: flex; min-height: 0; }
+    & [data-ui="recent-dock"] [data-testid="recent-scroll"] { height: auto; min-height: 72px; flex: 0 1 auto; overflow-y: auto; }
+    & [data-ui="ink-navigation"] h2 { color: var(--muted); font-weight: 600; }
+    & [data-ui="recent-dock"] [role="group"] button { min-width: 0; padding-inline: 7px; background: transparent; }
+    & [data-ui="recent-dock"] [role="group"] button[aria-pressed="true"] { font-weight: 700; }
+    & [data-ui="ink-navigation"] [data-testid="recent-list"] { row-gap: 2px; }
+    & [data-ui="ink-navigation"] [data-testid="recent-item"] { min-height: 54px; padding: 0 4px 0 0; border-radius: 14px; }
+    & [data-ui="ink-navigation"] [data-testid="recent-item"]:hover { background: var(--hover); }
+    & [data-ui="ink-navigation"] [data-testid="recent-item"]:has(button[aria-current="page"]) { background: var(--ink-row); }
+    & [data-ui="ink-navigation"] [data-testid="recent-item"] button[data-variant="navigation"] {
+        height: 54px; min-height: 54px; padding-inline: 8px; background: transparent; border-radius: 14px;
+    }
+    & [data-ui="recent-title"] { font-size: 14px; line-height: 20px; font-weight: 500; }
+    & [data-ui="recent-meta"] { font-size: 12px; line-height: 17px; font-weight: 400; color: var(--muted); }
+    & [data-ui="recent-word"] { margin-inline-end: 6px; font-weight: 600; color: var(--text-2); }
+    & [data-ui="recent-word"]::before {
+        content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-end: 5px; border-radius: 50%;
+        background: currentColor; vertical-align: 1px;
+    }
+    & [data-recent-state="running"] [data-ui="recent-word"] { color: light-dark(color-mix(in srgb, var(--split-line) 72%, #000), var(--split-line)); }
+    & [data-recent-state="completed"] [data-ui="recent-word"] { color: light-dark(color-mix(in srgb, var(--ok) 68%, #000), var(--ok)); }
+    & :is([data-recent-state="question"] [data-ui="recent-word"], [data-status="awaiting_approval"], [data-status="unknown_result"], [data-status="interrupted"]) { color: light-dark(color-mix(in srgb, var(--warn) 85%, #000), var(--warn)); }
+    & [data-ui="recent-word"][data-status="failed"] { color: light-dark(color-mix(in srgb, var(--err) 85%, #000), var(--err)); }
+    /* 숨기기는 마우스에서 가리키거나 초점이 있을 때 드러내고, 터치에서는 옅게 늘 보인다. */
+    & [data-ui="ink-navigation"] [data-testid="recent-item"] button[aria-label="최근에서 숨기기"] { width: 28px; min-width: 28px; height: 32px; opacity: 0.55; }
+    & [data-ui="ink-navigation"] [data-testid="project-row"] { min-height: 40px; border-radius: 12px; }
+    & [data-ui="ink-navigation"] [data-testid="project-row"] button[data-variant="navigation"] {
+        height: 40px; min-height: 40px; font-size: 14px; border-radius: 12px;
+    }
+    & [data-ui="ink-navigation"] [data-testid="project-row"] button[aria-current="page"] { background: transparent; font-weight: 700; }
+    & [data-ui="ink-navigation"] [data-project-menu-trigger] { opacity: 0.6; }
+    & [data-ui="navigation-footer"] { padding-block: 6px calc(8px + env(safe-area-inset-bottom, 0px)); }
+    & [data-ui="navigation-footer"] button { height: 40px; min-height: 40px; padding-inline: 12px; font-size: 13px; color: var(--muted); border-radius: 12px; }
+
+    /* 상단 바 */
+    & [data-ui="workspace-header"] { background: transparent; border: 0; box-shadow: none; }
+    & [data-viewport-mode="narrow"] [data-ui="workspace-header"] { display: flex; align-items: center; height: 56px; background: var(--panel); }
+    & [data-viewport-mode="narrow"] [data-ui="workspace-header"] > * { flex: 1 1 auto; min-width: 0; }
+    & [data-viewport-mode="narrow"] [data-testid="pane"] { border-color: transparent; }
+    & [data-ui="location-title"] { font-size: 16px; line-height: 22px; font-weight: 650; letter-spacing: -0.01em; }
+    & [data-ui="location-project"] {
+        align-self: flex-start; max-width: 100%; height: 18px; min-height: 18px; padding: 0;
+        font-size: 12px; line-height: 18px; font-weight: 400; color: var(--muted); text-decoration: none;
+    }
+
+    /* 본문: 넓은 화면은 바탕 위에 둥근 판으로 띄운다. */
+    & [data-testid="workspace"][data-viewport-mode="wide"] { background: var(--bg); }
+    & [data-viewport-mode="wide"] *:has(> [data-ui="workspace-body"]) { background: var(--bg); }
+    & [data-viewport-mode="wide"] [data-ui="workspace-body"] { padding: 10px 10px 10px 4px; }
+    & [data-viewport-mode="wide"] [data-ui="workspace-header"] + [data-ui="workspace-body"] { padding-top: 0; }
+    & [data-viewport-mode="wide"] [data-testid="pane"] { border-radius: 18px; overflow: clip; box-shadow: 0 1px 3px light-dark(rgb(0 0 0 / 0.06), transparent); }
+    & [data-testid="pane"] > :has(> [role="tablist"]) { background: transparent; border: 0; align-items: center; padding: 7px 8px 3px; }
+    & [data-testid="pane"] [role="tablist"][aria-label="열린 대화와 화면"] { column-gap: 4px; }
+    & [data-testid="pane"] [role="tablist"][aria-label="열린 대화와 화면"] > [role="tab"] { border: 0; border-radius: 10px; }
+    & [data-testid="pane"] [role="tablist"][aria-label="열린 대화와 화면"] > [role="tab"][aria-selected="true"] { background: var(--bubble); }
+
+    /* 대화 */
+    & .astryx-chat-message-bubble[data-sender="user"] {
+        --text: var(--ink-me-text); --muted: color-mix(in srgb, var(--ink-me-text) 72%, var(--ink-me));
+        --color-text-primary: var(--ink-me-text); --color-text-secondary: var(--muted);
+        background: var(--ink-me); color: var(--ink-me-text); border-radius: 20px 20px 6px 20px; padding: 10px 16px;
+    }
+    & [role="article"] time { font-size: 12px; color: var(--muted); }
+    & :is([data-ui="answer-label"], [data-ui="assistant-avatar"]) { display: none; }
+    & [data-testid="markdown"] { line-height: 1.65; row-gap: 12px; }
+    & [data-testid="markdown"] :is(h1, h2, h3, h4, h5, h6) { font-weight: 700; letter-spacing: -0.02em; line-height: 1.4; margin-top: 8px; }
+    & [data-testid="markdown"] :is(h1, h2) { font-size: 1.35em; }
+    & [data-testid="markdown"] h3 { font-size: 1.2em; }
+    & [data-testid="markdown"] :is(h4, h5, h6) { font-size: 1.08em; }
+    & [data-testid="markdown"] code.astryx-code { background: var(--bubble); border-radius: 6px; }
+    & [data-testid="md-code"] { border: 0; border-radius: 14px; background: var(--ink-code); }
+    & [data-testid="md-code"] .astryx-code-block-header { background: transparent; border: 0; }
+    & [data-testid="md-code"] .astryx-code-block-header button { background: transparent; color: var(--muted); font-size: 12px; }
+    & [data-testid="md-table"] { border: 1px solid var(--line); border-radius: 14px; }
+    & [data-testid="md-table"] .astryx-table-header-cell { background: var(--ink-code); color: var(--muted); font-weight: 500; }
+    & [data-testid="md-table"] :is(.astryx-table-header-cell, .astryx-table-cell) { padding: 9px 8px; }
+
+    /* 입력창 */
+    & [data-testid="composer"] { border-color: var(--line); border-radius: 24px; box-shadow: var(--ink-shadow); background: var(--panel); }
+    & [data-testid="composer"] button[data-variant="send"] { background: var(--accent); color: var(--on-accent); }
+
+    /* 설정 */
+    & dialog:has([data-testid="settings"]) { --panel: var(--bg); background: var(--bg); border-radius: 22px; }
+    & dialog:has([data-testid="settings"]) header > h2[data-level="2"]:not([data-type="panel"]) { font-size: 22px; line-height: 30px; font-weight: 700; letter-spacing: -0.02em; }
+    & [data-testid="settings"] [role="tablist"][aria-label="설정 구분"] { background: var(--sel); border: 0; border-radius: 14px; }
+    & [data-testid="settings"] [role="tablist"][aria-label="설정 구분"] [role="tab"] {
+        min-height: 40px; background: transparent; border: 0; border-radius: 11px; color: var(--muted); font-size: 14px;
+    }
+    & [data-testid="settings"] [role="tablist"][aria-label="설정 구분"] [role="tab"][aria-selected="true"] { background: var(--ink-surface); color: var(--text); }
+    & [data-testid="settings"] [role="tablist"][aria-label="설정 구분"] [role="tab"] svg { display: none; }
+    & [data-testid="settings"] .astryx-tab-list { background: var(--sel); border: 0; border-radius: 14px; }
+    & [data-testid="settings"] .astryx-tab-indicator { display: none; }
+    & [data-testid="settings-menu"] button { border-radius: 11px; }
+    & [data-testid="settings-menu"] button[aria-current="page"] { background: var(--accent); color: var(--on-accent); }
+    & [data-testid="settings-body"] { gap: 0; align-self: start; padding-inline: 16px; background: var(--ink-surface); border-radius: 18px; }
+    & [data-ui="settings-group"] {
+        --panel: var(--ink-surface);
+        padding-block: 10px; background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none;
+    }
+    & [data-ui="settings-group"]:last-child { border-bottom: 0; }
+    & [data-ui="settings-group"] > header { min-height: 32px; padding: 0; background: transparent; border: 0; }
+    & [data-ui="settings-group"] > header > svg, & [data-ui="settings-group"] [data-device-scope] { display: none; }
+    & [data-ui="settings-group"] > header + * { padding: 6px 0; background: transparent; }
+    & [data-ui="settings-group"][data-single] { display: flex; flex-direction: row; align-items: center; justify-content: space-between; column-gap: 12px; min-height: 56px; padding-block: 6px; }
+    & [data-ui="settings-group"][data-single] > header { flex: 1 1 auto; min-width: 0; }
+    & [data-ui="settings-group"][data-single] > header h2 { word-break: keep-all; }
+    & [data-ui="settings-group"][data-single] > header + * {
+        display: flex; flex: 0 1 auto; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: flex-end; padding: 0;
+    }
+    & [data-ui="settings-group"] form button { flex-shrink: 0; }
+    /* 이름은 왼쪽, 고른 값은 오른쪽. 제목과 같은 이름은 보조 기술용으로만 남기고 옆의 도움말은 보인다. */
+    & [data-ui="settings-group"][data-single] .astryx-field { display: flex; flex-direction: row-reverse; align-items: center; gap: 0; width: auto; }
+    & [data-ui="settings-group"][data-single] .astryx-field-label { font-size: 0; }
+    & :is(#setting-recent, #setting-time, #setting-leaves, #setting-top-notice, #setting-notify) .astryx-field:has(.astryx-selector) {
+        display: flex; flex-direction: row; align-items: center; justify-content: space-between; column-gap: 12px; min-height: 40px;
+    }
+    & :is(#setting-recent, #setting-time, #setting-leaves, #setting-top-notice, #setting-notify) .astryx-field:has(.astryx-selector) > * { flex: 0 0 auto; max-width: 65%; width: auto; }
+    & #setting-recent fieldset { margin: 0; padding: 0; border: 0; }
+    & #setting-recent legend { font-size: 12px; color: var(--muted); }
+    & #setting-leaves { padding-inline: 0; }
+    /* 글자 크기는 막대와 현재 값으로 충분하다. */
+    & #setting-font .astryx-field:has(input[type="number"]) { display: none; }
+    & #setting-font .astryx-slider { min-width: 130px; }
+}
+
+@media (hover: hover) {
+    html[data-design="ink"] [data-ui="ink-navigation"] [data-testid="recent-item"]:not(:hover, :focus-within) button[aria-label="최근에서 숨기기"] { opacity: 0; }
+}

@@ -44,7 +44,7 @@ const test = base.extend<{}, { remote: Remote }>({
 });
 
 async function openHosts(page: Page) {
-    if (await page.getByRole("banner").count()) {
+    if (await page.getByRole("complementary", { name: "탐색" }).count()) {
         await openSettings(page, "local");
         await page.getByRole("button", { name: "기기·연결", exact: true }).click();
         // 설정은 창을 열지 않고 카드에 목록과 추가 입력을 바로 보여 준다.

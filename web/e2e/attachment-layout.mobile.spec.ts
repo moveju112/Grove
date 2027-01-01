@@ -34,7 +34,7 @@ async function expectInlineActions(row: Locator) {
 for (const theme of ["light", "dark"] as const) {
     test(`${theme}: 여러 이미지는 큰 썸네일만 가로로 나열하고 누르면 미리 본다`, async ({ page }, info) => {
         await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
-        await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ theme })), theme);
+        await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme })), theme);
         const { b } = await ensureProjects();
         const session = await apiCall<{ id: string }>("POST", `/projects/${b.id}/sessions`, { title: `첨부 배치 ${theme}` });
         await apiCall("POST", "/recent/touch", { kind: "session", project_id: b.id, resource_id: session.id });

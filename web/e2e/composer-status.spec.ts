@@ -10,7 +10,7 @@ for (const width of [390, 1280]) {
 
             test("상태·시간·취소가 카드 안에 모이고 시간은 눌러도 상세 창을 열지 않는다", async ({ page }, info) => {
                 await page.emulateMedia({ colorScheme: theme, reducedMotion: width === 390 ? "reduce" : "no-preference" });
-                await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ theme })), theme);
+                await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme })), theme);
                 const profile = await ensureProfile();
                 const { a } = await ensureProjects();
                 const title = `상태줄 ${width} ${theme}`;

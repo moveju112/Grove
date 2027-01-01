@@ -6,7 +6,7 @@ for (const width of [390, 1280]) {
         test(`${width}px ${theme}: 입력에 초점을 둬도 테두리를 강조하지 않고 버튼의 키보드 초점은 유지한다`, async ({ page }, info) => {
             await page.setViewportSize({ width, height: 844 });
             await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
-            await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ theme })), theme);
+            await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme })), theme);
             const { a } = await ensureProjects();
             await ensureProfile();
             const title = `입력 초점 ${width} ${theme}`;

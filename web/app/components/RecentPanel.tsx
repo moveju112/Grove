@@ -113,11 +113,14 @@ function useRecentOpen(hides: RecentHides, open: Opener) {
     return { openItem, accessError, clearAccessError: () => setAccessError(null) };
 }
 
-export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS, presentation = "sidebar", shown = true }: {
+export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS, presentation = "sidebar", shown = true, currentSession }: {
     hides: RecentHides; open: Opener; warmProject?: (id: string) => void; splitGroups?: readonly RecentSplitGroup[]; presentation?: "sidebar" | "dock" | "home"; shown?: boolean;
+    /** 지금 보고 있는 대화. 먹의 목록에서만 배경으로 표시한다. */
+    currentSession?: string;
 }) {
     const compact = presentation !== "home";
     const dock = presentation === "dock";
+    const ink = usePrefs("design").design === "ink" && presentation === "sidebar";
     const [limits, setLimits] = useState<Partial<Record<RecentWindow, number>>>({});
     const { openItem, accessError, clearAccessError } = useRecentOpen(hides, open);
     const serverBlocked = useServerBlockReason();
@@ -215,6 +218,7 @@ export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS,
     function row(it: RecentItem, linkedTo?: string) {
         const running = it.status === "running";
         const completed = it.completion_unread;
+        if (ink) return inkRow(it, linkedTo);
         return (
                     <GroveListItem key={it.id} xstyle={[compact && workspaceStyles.recentRow, dock && dockStyles.recentRow, workspaceStyles.recentState,
                         running && workspaceStyles.recentRunning, running && runningMotion && workspaceStyles.recentRunningMotion,
@@ -264,7 +268,51 @@ export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS,
                     } />
         );
     }
+
+    // 먹의 최근 행: 제목 아래에 상태·프로젝트·시간을 글자로 둔다.
+    function inkRow(it: RecentItem, linkedTo?: string) {
+        const state = recentState(it);
+        const word = state ? INK_STATE[state] : STATUS[it.status];
+        return <GroveListItem key={it.id} data-testid="recent-item" data-recent-state={state} data-session={it.resource_id} label={
+            <Button type="button" appearance="navigation" aria-current={it.resource_id === currentSession ? "page" : undefined}
+                aria-description={[word, it.project_name].filter(Boolean).join(" · ")}
+                onPointerDown={() => warmProject?.(it.project_id)} onFocus={() => warmProject?.(it.project_id)}
+                onClick={() => openItem(it)} title={`${it.project_name} · ${it.title}${linkedTo ? ` · 분할로 함께 열림: ${linkedTo}` : ""}`}
+                draggable
+                onDragStart={(e) => {
+                    e.dataTransfer.setData(DRAG_OPEN, JSON.stringify({ kind: "session", project_id: it.project_id, resource_id: it.resource_id, title: it.title }));
+                    e.dataTransfer.effectAllowed = "copy";
+                }}>
+                <Stack as="span" direction="horizontal" align="center" gap={2} xstyle={workspaceStyles.recentTitleContent} width="100%">
+                    <ProjectIcon size={32} project={{ id: it.project_id, name: it.project_name, icon: it.project_icon ?? null,
+                        icon_color: it.icon_color, icon_photo_sha256: it.icon_photo_sha256 }} />
+                    <Stack as="span" gap={0} xstyle={workspaceStyles.recentTitleContent}>
+                        <GroveText type="inherit" color="inherit" maxLines={1} hasTruncateTooltip={false} data-ui="recent-title">
+                            {it.pinned && <GroveText type="inherit" color="inherit" aria-label="고정됨">★ </GroveText>}
+                            {it.title}
+                            {linkedTo && <GroveText type="supporting" color="secondary" aria-label={`분할로 함께 열림: ${linkedTo}`}> ⧉</GroveText>}
+                        </GroveText>
+                        {/* 상태와 프로젝트는 버튼 설명으로 읽는다. 이름은 제목만 남겨 음성·키보드 탐색을 짧게 유지한다. */}
+                        <GroveText type="inherit" color="inherit" maxLines={1} hasTruncateTooltip={false} aria-hidden="true" data-ui="recent-meta">
+                            {word && <span data-ui="recent-word" data-status={it.status}>{word}</span>}
+                            {it.project_name}{state !== "running" && <> · <span data-testid="recent-time"><When at={it.last_activity_at} relative /></span></>}
+                        </GroveText>
+                    </Stack>
+                </Stack>
+            </Button>
+        } endContent={
+            <ServerActionButton appearance="icon" density="compact" aria-label="최근에서 숨기기" title="최근에서 숨기기"
+                onClick={() => {
+                    const request = prepareRecentPatch(it, { hidden: true });
+                    hides.hide(it, async () => { await request(); return it.id; });
+                }}>
+                <Icon name="close" size={12} />
+            </ServerActionButton>
+        } />;
+    }
 }
+
+const INK_STATE = { running: "작업 중", question: "답변 대기", completed: "완료" } as const;
 
 const RAIL_STATE = {
     running: { ring: railStyles.ringRunning, label: "실행 중" },

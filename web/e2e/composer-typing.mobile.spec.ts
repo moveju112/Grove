@@ -8,7 +8,7 @@ for (const theme of ["light", "dark"] as const) {
         const android = theme === "dark";
         if (android) await page.addInitScript(() => Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (Linux; Android 14) Chrome/157.0.0.0 Mobile Safari/537.36" }));
         await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
-        await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ theme })), theme);
+        await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme })), theme);
         const { a } = await ensureProjects();
         await ensureProfile();
         const title = `입력 흔들림 ${theme}`;

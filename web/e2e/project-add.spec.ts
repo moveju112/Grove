@@ -53,7 +53,7 @@ for (const theme of ["light", "dark"] as const) {
             }
             await page.setViewportSize(viewport);
             await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
-            await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ theme })), theme);
+            await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme })), theme);
             await login(page);
             const dialog = await openAddProject(page);
             await dialog.getByLabel("폴더 경로").fill(root);

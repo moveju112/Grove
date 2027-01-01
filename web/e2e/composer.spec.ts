@@ -36,7 +36,7 @@ test("입력창 키: Enter 줄바꿈·Ctrl+Enter 보내기, Enter 보내기 설�
     await expect(box).toHaveValue("");
 
     // Enter로 보내기 설정
-    await page.evaluate(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ enterToSend: true })));
+    await page.evaluate(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", enterToSend: true })));
     await page.reload();
     await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: /입력 키 대화/ }).first().click();
     await composerOption(view, "보내기 방식", "save");

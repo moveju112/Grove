@@ -31,7 +31,7 @@ for (const width of [390, 1280]) {
             test.use({ viewport: { width, height: 844 }, isMobile: width === 390, hasTouch: width === 390 });
             test("헤더·탐색·입력창의 버튼 아이콘이 잘리지 않는다", async ({ page }, info) => {
                 await page.addInitScript((theme) => {
-                    localStorage.setItem("grove.device.prefs", JSON.stringify({ theme }));
+                    localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme }));
                 }, theme);
                 const { a } = await ensureProjects();
                 await ensureProfile();

@@ -8,7 +8,7 @@ const recentState = async (id: string) => (await apiCall<{ items: Recent[] }>("G
 
 async function setup(page: Page, theme: string, title = `최근 완료 ${theme} ${randomUUID().slice(0, 6)}`) {
     await page.addInitScript((theme) => {
-        localStorage.setItem("grove.device.prefs", JSON.stringify({ theme }));
+        localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme }));
         const state = window as unknown as { __recentHidden: boolean };
         state.__recentHidden = false;
         Object.defineProperty(document, "visibilityState", { get: () => state.__recentHidden ? "hidden" : "visible" });
