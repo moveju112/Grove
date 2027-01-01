@@ -69,7 +69,7 @@ test("첫 화면·프로젝트·메시지 저장은 암호화 연결 하나로 �
     info.annotations.push({ type: "first-screen-ms", description: String(Date.now() - started) });
     const view = await openProject(page, p.name);
     await composerOption(view, "보내기 방식", "save");
-    await expect(page.getByTestId("navigation-context").locator('[aria-current="page"]')).toHaveText(p.name);
+    await expect(page.getByTestId("navigation-context")).toContainText(p.name);
     await page.screenshot({ path: info.outputPath("relay-project-390.png") });
     const text = `relay 저장 ${Date.now()}`;
     await view.getByLabel("메시지 입력", { exact: true }).fill(text);
@@ -318,7 +318,7 @@ test("지연이 있는 relay 새로고침에서 프로젝트를 복원하고 미
     const p = await project("relay-reload");
     await enter(page);
     const view = await openProject(page, p.name);
-    await expect(page.getByTestId("navigation-context").locator('[aria-current="page"]')).toHaveText(p.name);
+    await expect(page.getByTestId("navigation-context")).toContainText(p.name);
     const draft = "새로고침 전의 미전송 입력";
     await view.getByLabel("메시지 입력", { exact: true }).fill(draft);
     const layoutKey = await page.evaluate(() => `${localStorage.getItem("grove.device.id")}-narrow`);

@@ -21,6 +21,8 @@ test("새 데몬의 5단계, 재접속, 추가 브라우저의 로컬 전용 설
     const cliAuth = (value: "in" | "out") => { if (cliDir) for (const name of ["claude-auth", "codex-auth"]) writeFileSync(join(cliDir, name), value); };
     cliAuth("out");
     configurePairing(process.env.GROVE_BIN!, data);
+    // 시작 출력을 놓치지 않도록 기다리는 준비는 서버를 띄우기 전에 끝낸다.
+    const other = await browser.newContext();
     const child = spawn(process.env.GROVE_BIN!, ["serve", "--json", "--listen", "127.0.0.1:0", "--data-dir", data], {
         env: { ...process.env, GROVE_WEB_DIR: join(state().work, "web"), GROVE_LOG: "off",
             ...(cliDir ? { PATH: `${cliDir}:${process.env.PATH}`, CLI_FIXTURE_DIR: cliDir } : {}) },
@@ -28,7 +30,6 @@ test("새 데몬의 5단계, 재접속, 추가 브라우저의 로컬 전용 설
     });
     const exited = once(child, "exit");
     const read = createInterface({ input: child.stdout });
-    const other = await browser.newContext();
     try {
         const [line] = await once(read, "line", { signal: AbortSignal.timeout(15_000) });
         const url = (JSON.parse(line) as { url: string }).url;
