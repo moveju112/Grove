@@ -6,6 +6,7 @@ import "./design/grove.css";
 import "./design/grove-soft.css";
 import "./design/grove-comfort.css";
 import "./design/global.css";
+import "./design/ink.css";
 import { DesignProvider } from "./design/DesignProvider";
 import { Stack, StackItem } from "@astryxdesign/core/Stack";
 import { Heading } from "@astryxdesign/core/Heading";

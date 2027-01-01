@@ -10,7 +10,7 @@ import { HelpTip } from "./HelpTip";
 import { ApiError, PROTOCOL, api, logout } from "../api/client";
 import { ServerActionButton } from "./pwa/ServerActionButton";
 import type { Definition, DefinitionDetail, ModelProfile, SecretInfo } from "../api/generated";
-import { activityDisplayOptions, isActivityAnimated, vineSizeOptions, vineStyleOptions, NOTICE_SECONDS, type NoticeSeconds, type Prefs, loadPrefs, navigationLayoutOptions, progressVisibilityOptions, savePrefs, themeOptions, topNoticeKinds, usePrefs, VINE_GROUPS } from "../state/device";
+import { activityDisplayOptions, designOptions, isActivityAnimated, vineSizeOptions, vineStyleOptions, NOTICE_SECONDS, type NoticeSeconds, type Prefs, loadPrefs, navigationLayoutOptions, progressVisibilityOptions, savePrefs, themeOptions, topNoticeKinds, usePrefs, VINE_GROUPS } from "../state/device";
 import { PushNotifications, PushStatusContext } from "./PushNotifications";
 import { AppNotificationPermission } from "./AppNotificationPermission";
 import { NotificationTests } from "./NotificationTests";
@@ -93,6 +93,7 @@ export const ITEMS: Item[] = [
     { id: "source-settings", menu: "execution", label: "원본 Claude/Codex 설정", keywords: "원본 출처 읽기 전용 claude codex source settings 스킬 skill hook", scope: "전역·프로젝트" },
     { id: "exec-settings", menu: "execution", label: "명령 실행", keywords: "exec shell bash sh 셸 대화", scope: "전역·프로젝트" },
     { id: "theme", menu: "display", label: "테마", keywords: `dark light 다크 라이트 색 ${themeOptions.map(({ label }) => label).join(" ")}`, scope: "이 기기" },
+    { id: "design", menu: "display", label: "디자인", keywords: `design skin look 모양 스킨 화면 ${designOptions.map(({ label }) => label).join(" ")}`, scope: "이 기기" },
     { id: "navigation-layout", menu: "display", label: "화면 배치", keywords: "layout landscape portrait monitor 가로 세로 모드 모니터 사이드바 하단 패널 탐색", scope: "이 기기" },
     { id: "font", menu: "display", label: "글자 크기", keywords: "font size 글꼴", scope: "이 기기" },
     { id: "enter", menu: "display", label: "Enter로 보내기", keywords: "enter send 입력 단축키", scope: "이 기기" },
@@ -216,7 +217,7 @@ export function Settings({ projectId, projectName, sessionId, initialMenu }: {
                     linkedKey={link.key} onLinkReady={onLinkReady}
                     defs={(needle && visible("exec-settings") ? registry.data ?? [] : serverDefs).filter(isExecSetting)} target={target} /></Section>}
                 {visible("source-settings") && <Section item="source-settings"><SourceSettings projectId={projectId} /></Section>}
-                {(["theme", "font", "enter", "terminal-paste", "shortcuts", "running-send", "recent", "sidebar-usage", "notify", "time", "transcript", "leaves"] as const).some(visible)
+                {(["theme", "design", "navigation-layout", "font", "enter", "terminal-paste", "shortcuts", "running-send", "recent", "sidebar-usage", "notify", "top-notice", "time", "transcript", "leaves"] as const).some(visible)
                     && <DisplayPrefs show={visible} />}
                 {visible("devices") && <Section item="devices"><DeviceConnections /></Section>}
                 {visible("hosts") && <Section item="hosts"><HostSettings /></Section>}
@@ -309,6 +310,13 @@ function DisplayPrefs({ show }: {
                     <Select label="테마" hideLabel value={p.theme}
                         onChange={(value) => set({ ...p, theme: value as Prefs["theme"] })}
                         options={[...themeOptions]} />
+                </Section>
+            )}
+            {show("design") && (
+                <Section item="design">
+                    <Select label="디자인" hideLabel value={p.design}
+                        onChange={(value) => set({ ...p, design: value as Prefs["design"] })}
+                        options={[...designOptions]} />
                 </Section>
             )}
             {show("navigation-layout") && (
@@ -418,7 +426,7 @@ function DisplayPrefs({ show }: {
                     aria-label="진행 중 효과" padding={3} xstyle={settingsStyles.group}>
                     <Stack direction="horizontal" justify="between" gap={2}>
                         <Text as="span">진행 중 효과</Text>
-                        <Text as="span" type="supporting" color="secondary">이 기기</Text>
+                        <Text as="span" type="supporting" color="secondary" data-device-scope>이 기기</Text>
                     </Stack>
                     <Stack gap={2} paddingBlockStart={2}>
                         <Select label="진행 중 표시" value={p.activityDisplay} options={[...activityDisplayOptions]}

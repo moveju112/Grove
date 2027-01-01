@@ -52,7 +52,7 @@ async function mockNavigation(page: Page, items = recent, report: () => AccountU
 /** 화면 숨김을 흉내 낼 수 있게 visibilityState를 시험이 정한다. */
 async function controlVisibility(page: Page, prefs: Record<string, unknown> = {}) {
     await page.addInitScript((prefs) => {
-        localStorage.setItem("grove.device.prefs", JSON.stringify(prefs));
+        localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", ...prefs }));
         const state = window as unknown as { __railHidden: boolean };
         state.__railHidden = false;
         Object.defineProperty(document, "visibilityState", { get: () => state.__railHidden ? "hidden" : "visible" });

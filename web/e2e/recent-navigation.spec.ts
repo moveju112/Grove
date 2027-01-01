@@ -185,7 +185,7 @@ test.describe("390px 탐색 더보기", () => {
     for (const theme of ["light", "dark"] as const) {
         test(`${theme}: 최근은 작은 x만 표시하고 세션·프로젝트 메뉴는 동작 명칭을 표시한다`, async ({ page }, info) => {
             await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
-            await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ theme })), theme);
+            await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme })), theme);
             const { prefix, first, project } = await sessions();
             await useWorkspaces(project.id);
             await login(page);

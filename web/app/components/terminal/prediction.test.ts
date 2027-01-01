@@ -137,6 +137,23 @@ describe("입력 글자 미리 표시", () => {
         expect(shown()).toBeNull();
     });
 
+    it("빠르던 연결이 느려져도 첫 에코를 기다려 다시 예측한다", async () => {
+        const { receive, type, shown } = open();
+        await receive("$ ");
+        type("ls");
+        await receive("l", 5);
+        await receive("s", 5);
+        type("\r");
+        await receive("\r\n$ ", 5);
+        type("cd");
+        await receive("cd", 1200);
+        type("ab");
+        expect(shown()).toBe("ab");
+        // 보이는 예측은 측정한 왕복 시간에 맞춰 거둔다.
+        vi.advanceTimersByTime(3000);
+        expect(shown()).toBeNull();
+    });
+
     it("방향키·붙여넣기·줄 중간·줄 끝·전체 화면에서는 예측하지 않는다", async () => {
         const { echo, receive, type, shown } = open();
         await receive("$ ");

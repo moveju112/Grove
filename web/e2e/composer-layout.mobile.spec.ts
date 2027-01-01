@@ -6,7 +6,7 @@ test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true
 for (const theme of ["light", "dark"] as const) {
     test(`${theme}: 모바일 모델·전송 조작은 긴 이름·글자 확대·축소 화면에서도 가려지지 않는다`, async ({ page }, info) => {
         await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
-        await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ theme })), theme);
+        await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme })), theme);
         const { a } = await ensureProjects();
         const profiles = [];
         for (const model of ["gpt-6.1-sol", "gpt-6.1-sol-very-long-model-name-for-a-small-mobile-screen"]) {

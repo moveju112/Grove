@@ -22,7 +22,7 @@ async function conversation(page: Page) {
 
 for (const theme of ["light", "dark"] as const) {
     test(`${theme}: 명령 목록을 검색해도 입력창은 움직이지 않고 키보드 선택을 따라간다`, async ({ page }, info) => {
-        await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ theme })), theme);
+        await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme })), theme);
         const { view } = await conversation(page);
         const composer = view.getByTestId("composer");
         const input = view.getByLabel("메시지 입력", { exact: true });

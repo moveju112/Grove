@@ -5,7 +5,7 @@ for (const theme of ["light", "dark"] as const) {
     for (const reducedMotion of ["no-preference", "reduce"] as const) {
         test(`${theme} ${reducedMotion}: 좌측 탐색을 양방향으로 전환하고 상태와 접근성을 유지한다`, async ({ page }, info) => {
             await page.emulateMedia({ colorScheme: theme, reducedMotion });
-            await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ theme })), theme);
+            await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme })), theme);
             await login(page);
             const sidebar = page.getByTestId("sidebar");
             const toggle = page.getByRole("button", { name: "사이드바", exact: true });

@@ -18,7 +18,7 @@ async function setLayout(page: Page, value: "landscape" | "portrait") {
 }
 
 async function usePortrait(page: Page, prefs: Record<string, unknown> = {}) {
-    await page.addInitScript((prefs) => localStorage.setItem("grove.device.prefs", JSON.stringify(prefs)), { navigationLayout: "portrait", ...prefs });
+    await page.addInitScript((prefs) => localStorage.setItem("grove.device.prefs", JSON.stringify(prefs)), { design: "current", navigationLayout: "portrait", ...prefs });
 }
 
 async function expectDockAtBottom(page: Page) {

@@ -1,4 +1,5 @@
 import { usePendingAction } from "../state/usePendingAction";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { ChatMessage, ChatMessageBubble } from "@astryxdesign/core/Chat";
 import { Card } from "@astryxdesign/core/Card";
 import { contentStyles } from "../design/content.stylex";
@@ -72,7 +73,8 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
         return () => document.removeEventListener("visibilitychange", changed);
     }, []);
     const serverBlocked = useServerBlockReason();
-    const prefs = usePrefs("progressVisibility", "timeStyle", "clock", "fontSize", "theme");
+    const prefs = usePrefs("progressVisibility", "timeStyle", "clock", "fontSize", "theme", "design");
+    const ink = prefs.design === "ink";
     const session = useQuery<Session>(`session:${sessionId}`, () => readConversation.session(sessionId));
     useEffect(() => {
         if (session.data) onTitleChange(session.data.title);
@@ -629,7 +631,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                     <FileLinkContext.Provider value={project.data ? { projectId, rootPath: project.data.root_path } : null}>
                     <VirtualMessages key={`${tabId}:${latest.data?.timeline_revision ?? 0}`} messages={[...foldRows(transcript.rows).filter((m) =>
                         !(failedTurn && m.turn_id === failedTurn.id && m.role === "note" && (m.content as { type?: string }).type === "turn_ended")), ...sendingRows]}
-                        targetSeq={groupedSeq(focusSeq ?? position?.anchorSeq ?? null)} presentationKey={JSON.stringify([prefs.progressVisibility, prefs.timeStyle, prefs.clock, prefs.fontSize, prefs.theme])}
+                        targetSeq={groupedSeq(focusSeq ?? position?.anchorSeq ?? null)} presentationKey={JSON.stringify([prefs.progressVisibility, prefs.timeStyle, prefs.clock, prefs.fontSize, prefs.theme, prefs.design])}
                         onTargetReached={(seq) => {
                             if (focusSeq == null) return;
                             setHighlight(seq);
@@ -649,7 +651,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                             if (sending) return <Stack gap={0} key={m.id} data-seq={m.seq}>
                                 <OutgoingMessage message={sending} />
                                 <Stack direction="horizontal" align="center" gap={1} xstyle={chatLayout.actions}>
-                                    <When at={m.created_at} absolute part="time" titlePart="datetime" />
+                                    <When at={m.created_at} absolute part={ink ? "minute" : "time"} titlePart="datetime" />
                                     {!!sending.text && <CopyButton text={sending.text} />}
                                 </Stack>
                             </Stack>;
@@ -663,7 +665,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                                     progressOpen={progressOpen(m.turn_id)} progressActive={isActiveTurn(m.turn_id)} />
                             </ChatMessage>}
                             {m.role === "assistant"
-                                ? <AssistantTurn row={transcript.assistants.get(m.id)!}
+                                ? <AssistantTurn ink={ink} row={transcript.assistants.get(m.id)!}
                                     showProgress={showProgress} showCliActivity={showCliActivity} progressOpen={progressOpen(m.turn_id)} progressActive={isActiveTurn(m.turn_id)}
                                     onFork={archived ? undefined : () => void act(() => fork(transcript.assistants.get(m.id)!.latest.seq, true))} forkBusy={forking.busy} />
                                 : m.id === folding?.id
@@ -673,7 +675,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                                 : <MessageView m={m} />}
                             {m.role === "user" && (
                                 <Stack direction="horizontal" align="center" gap={1} xstyle={chatLayout.actions}>
-                                <When at={m.created_at} absolute part="time" titlePart="datetime" />
+                                <When at={m.created_at} absolute part={ink ? "minute" : "time"} titlePart="datetime" />
                                 {!!(m.content as { text?: string }).text && <CopyButton text={(m.content as { text: string }).text} />}
                                 <ActionMenu label="메시지 작업">
                                 <ServerActionButton
@@ -890,16 +892,18 @@ function LiveIdentity({ content }: { content: ResponseContent }) {
     return <AssistantIdentity name="어시스턴트" detail={liveDetail(content, seconds)} />;
 }
 
-function AssistantTurn({ row, showProgress, showCliActivity, progressOpen, progressActive, onFork, forkBusy = false }: {
-    row: AssistantRow; showProgress: boolean; showCliActivity: boolean; progressOpen: boolean; progressActive: boolean;
+function AssistantTurn({ row, showProgress, showCliActivity, progressOpen, progressActive, onFork, forkBusy = false, ink }: {
+    row: AssistantRow; ink: boolean; showProgress: boolean; showCliActivity: boolean; progressOpen: boolean; progressActive: boolean;
     onFork?: () => void; forkBusy?: boolean;
 }) {
     const { latest, content, prior, attachments, live } = row;
     const meta = latest.content as { model?: string };
     const answer = (showCliActivity ? cliWorkAnswer(content, live) : undefined) ?? splitResponse(content).answer;
     const detail = `모델${meta.model ? " · " + meta.model : ""}${content.pending_work ? " · 중간 응답" : ""}`;
+    // 먹은 모델 이름을 답변 끝의 시각 옆에 둔다. 끝줄이 없는 응답은 기존 이름 줄을 유지한다.
+    const answerFooter = ink && !live && !!answer.trim();
     return <ChatMessage sender="assistant" density="compact" data-testid={live ? "partial" : "msg-assistant"}
-        name={<GroveText type="inherit" color="secondary" data-testid="msg-who">
+        name={answerFooter ? <VisuallyHidden>어시스턴트</VisuallyHidden> : <GroveText type="inherit" color="secondary" data-testid="msg-who">
             {live ? <LiveIdentity content={content} /> : <AssistantIdentity name="어시스턴트" detail={detail} />}
         </GroveText>}>
         <AssistantResponse content={content} prior={prior} live={live} showProgress={showProgress} showCliActivity={showCliActivity} progressOpen={progressOpen}
@@ -909,7 +913,9 @@ function AssistantTurn({ row, showProgress, showCliActivity, progressOpen, progr
             {/* 분기 중에도 자리를 지켜 뒤의 시각이 밀리지 않게 한다. */}
             {onFork && <ServerActionButton variant="secondary" appearance="icon" data-testid="msg-fork" disabled={forkBusy}
                 aria-label="여기에서 채팅 분기" title="여기에서 채팅 분기" onClick={onFork}><Icon name="fork" size={16} /></ServerActionButton>}
-            <When at={latest.created_at} absolute part="time" titlePart="datetime" />
+            {answerFooter ? <GroveText type="supporting" color="secondary" data-testid="msg-who">
+                {meta.model && `${meta.model} · `}{!!content.pending_work && "중간 응답 · "}<When at={latest.created_at} absolute part="minute" titlePart="datetime" />
+            </GroveText> : <When at={latest.created_at} absolute part="time" titlePart="datetime" />}
         </Stack>}
         {attachments.length > 0 && <AttachmentList attachments={attachments} gallery />}
     </ChatMessage>;

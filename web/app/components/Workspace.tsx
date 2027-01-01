@@ -39,7 +39,7 @@ import { SplitView, type RecentPaneReveal } from "./SplitView";
 import { ProjectSplitDividers } from "./ProjectSplitDividers";
 import { PANE_REVEAL_DURATION, splitStyles } from "./split-layout.stylex";
 import { Icon } from "./icons";
-import { ActionMenu } from "./ui/Controls";
+import { ActionMenu, PaneToolsTarget } from "./ui/Controls";
 import { SidebarProject } from "./sidebar";
 import { NavigationDock } from "./sidebar/NavigationDock";
 import { NavigationRail } from "./sidebar/NavigationRail";
@@ -154,9 +154,11 @@ export function Workspace() {
     const narrow = useNarrow();
     const { usageOpen, usageVisited, openUsage, closeUsage, leaveUsage } = useUsageNavigation();
     const serverBlocked = useServerBlockReason();
-    const { keyboardShortcuts, navigationLayout, notifyPush, notifyVibrate, showSidebarUsage } = usePrefs("keyboardShortcuts", "navigationLayout", "notifyPush", "notifyVibrate", "showSidebarUsage");
+    const { design, keyboardShortcuts, navigationLayout, notifyPush, notifyVibrate, showSidebarUsage } = usePrefs("design", "keyboardShortcuts", "navigationLayout", "notifyPush", "notifyVibrate", "showSidebarUsage");
     // 세로 모드는 탐색을 하단 패널로 옮긴다. 좁은 화면은 설정과 관계없이 서랍을 쓴다.
     const portrait = !narrow && navigationLayout === "portrait";
+    const ink = design === "ink";
+    const [headerTools, setHeaderTools] = useState<HTMLElement | null>(null);
     const pushStatus = usePushSync(notifyPush, notifyVibrate, !!serverBlocked);
     const [settingsTarget, setSettingsTarget] = useState<OpenTarget | null>(null);
     const status = useLive((live) => live.status);
@@ -469,6 +471,10 @@ export function Workspace() {
             {!narrow && !portrait && wideSidebar && <GroveText weight="semibold">Grove</GroveText>}
         </Stack>
     );
+    const inkBrand = <Stack as="span" direction="horizontal" align="center" gap={2} data-ui="brand">
+        <GroveText type="inherit" color="brand" aria-hidden="true"><Icon name="sprout" size={20} /></GroveText>
+        <GroveText type="inherit" color="inherit">Grove</GroveText>
+    </Stack>;
     const sidebarName = portrait ? "하단 패널" : "사이드바";
     const sidebarControl = (
         <Button ref={sidebarToggle} variant="secondary" appearance="icon" aria-label={sidebarName}
@@ -486,6 +492,12 @@ export function Workspace() {
             <Icon name="settings" />
         </Button>
     );
+    const startConversation = () => {
+        if (!selectedProject) return;
+        open(projectTarget(selectedProject));
+        requestNewConversation(selectedProject.id);
+        if (narrow) mobile.setPanel(null);
+    };
     const showUsage = () => { openUsage(); if (narrow) mobile.setPanel(null); };
     const usageControl = (
         <Button type="button" appearance="icon"
@@ -662,7 +674,7 @@ export function Workspace() {
                         data-folder-drop={dropFolderId === null || undefined} xstyle={[workspaceStyles.projectListHeading, portrait && dockStyles.projectTitle, dropFolderId === null && workspaceStyles.folderDrop]}>
                         <Heading level={2} type="navigation" color={portrait ? undefined : "secondary"} xstyle={portrait && dockStyles.title}>{showUnfiledDrop ? "폴더 밖으로 이동" : "프로젝트"}</Heading>
                     </StackItem>
-                    {!narrow && create()}
+                    {(!narrow || ink) && create()}
                     <ActionMenu label="프로젝트 목록 옵션">
                         <Stack gap={1}>
                     <Select
@@ -699,6 +711,9 @@ export function Workspace() {
         <ErrorNotice key={op.key} title={op.error!} data-testid="tab-close-error"
             isDismissable dismissLabel="탭 닫기 오류 알림 닫기" onDismiss={() => recentHides.dismiss(op)}
             endContent={op.uncertain && <ServerActionButton variant="secondary" onClick={() => recentHides.retry(op)}>같은 요청 결과 확인</ServerActionButton>} />);
+    const connection = <ConnStatus status={status} retryAt={retryAt} onRetry={() => stream.current?.retryNow()} />;
+    // 먹의 넓은 화면은 상단 바를 없애 본문에 높이를 준다. 하단 패널과 프로젝트 분할은 상단 바의 조작·현재 위치가 필요하다.
+    const header = !ink || narrow || portrait || geometry.panes.length > 1;
     const drawer = narrow ? mobile.panel : null;
     const noticeHost = closeNotices.length && !drawer ? document.getElementById("app-notices") : null;
     // 서랍을 연 동안에는 가려지므로 닫은 뒤 띄운다.
@@ -713,58 +728,80 @@ export function Workspace() {
                 onProjectHistory={(project, trigger) => { projectMenuTrigger.current = trigger; setHistoryProject(project); }}
                 recent={<RecentRail warmProject={warmProject} hides={recentHides} open={openRecent} />}
                 usage={showSidebarUsage ? <RailUsage expanded={usageOpen} onOpen={showUsage} fallback={usageControl} /> : usageControl}
-                controls={<>{settingsControl}<HostSwitcher compact /></>} />}
+                controls={<>{!header && connection}{settingsControl}<HostSwitcher compact /></>} />}
             {!portrait && <MobileDrawer enabled={narrow} side="left" open={mobile.panel === "left"} drag={mobile.drag}
-                label="탐색 메뉴" headerActions={<>{create()}{usageControl}{settingsControl}</>} onClose={() => mobile.setPanel(null)}>
+                label="탐색 메뉴" title={ink ? inkBrand : undefined}
+                headerActions={ink ? undefined : <>{create()}{usageControl}{settingsControl}</>} onClose={() => mobile.setPanel(null)}>
                 <LayoutPanel width={narrow ? "100%" : undefined} resizable={narrow ? undefined : navigation}
                     hasDivider={!narrow} padding={0} isScrollable={false}
                     role="complementary" label="탐색" data-testid="sidebar" xstyle={workspaceStyles.navigation}>
-                    <Stack gap={0} height="100%">
+                    <Stack gap={0} height="100%" data-ui={ink ? "ink-navigation" : undefined}>
                     {drawer === "left" && closeNotices}
                     {!narrow && <Stack direction="horizontal" align="center" justify="between" gap={0} minHeight={40} paddingInline={4}>
-                        {brand}{wideSidebar && <Stack direction="horizontal" align="center" gap={0}>
-                            {usageControl}{settingsControl}{sidebarControl}
+                        {ink ? inkBrand : brand}{wideSidebar && <Stack direction="horizontal" align="center" gap={0}>
+                            {ink ? !header && connection : <>{usageControl}{settingsControl}</>}{sidebarControl}
                         </Stack>}
                     </Stack>}
                     <Stack gap={0} paddingInline={2}><HostSwitcher /></Stack>
+                    {ink && <>
+                        <Stack paddingInline={3} paddingBlock={2}>
+                            <Button type="button" data-ui="new-chat" disabled={!selectedProject?.available} onClick={startConversation}>
+                                <Icon name="plus" />새 대화
+                            </Button>
+                        </Stack>
+                        <Stack gap={0} paddingInline={2} data-ui="recent-dock">
+                            <RecentPanel warmProject={warmProject} hides={recentHides} open={openRecent} splitGroups={splitGroups} shown={sidebar}
+                                currentSession={layout && currentSession(layout)} />
+                        </Stack>
+                    </>}
                     <StackItem size="fill" xstyle={workspaceStyles.projects}>
                     {projectPanel}
                     </StackItem>
-                    <Stack gap={0} paddingInline={2} xstyle={workspaceStyles.recentDock}>
+                    {ink && <Stack gap={0} paddingInline={2} xstyle={workspaceStyles.recentDock}>
+                        {showSidebarUsage && <PaneVisibility value={sidebar}>
+                            <SidebarUsage onOpen={showUsage} onAuthenticate={authenticateUsage} />
+                        </PaneVisibility>}
+                        <Stack direction="horizontal" gap={1} data-ui="navigation-footer">
+                            <Button type="button" appearance="navigation" width="auto" aria-haspopup="dialog" aria-expanded={usageOpen} onClick={showUsage}>
+                                <Icon name="usage" />사용량
+                            </Button>
+                            <Button type="button" appearance="navigation" width="auto" onClick={() => open({ kind: "settings", title: "설정" })}>
+                                <Icon name="settings" />설정
+                            </Button>
+                        </Stack>
+                    </Stack>}
+                    {!ink && <Stack gap={0} paddingInline={2} xstyle={workspaceStyles.recentDock}>
                         <RecentPanel warmProject={warmProject} hides={recentHides} open={openRecent} splitGroups={splitGroups} shown={sidebar} />
                         {showSidebarUsage && <PaneVisibility value={sidebar}>
                             <SidebarUsage onOpen={showUsage} onAuthenticate={authenticateUsage} />
                         </PaneVisibility>}
-                    </Stack>
+                    </Stack>}
                     </Stack>
                 </LayoutPanel>
             </MobileDrawer>}
             {/* 배치를 바꿔도 본문은 같은 자리에 남아 작성 중인 입력과 터미널을 유지한다. */}
             <StackItem size="fill" xstyle={workspaceStyles.mainArea}><Stack gap={0} height="100%" xstyle={workspaceStyles.main}>
-            <LayoutHeader height={40} padding={0} hasDivider role="banner" data-ui="workspace-header">
+            {header && <LayoutHeader height={40} padding={0} hasDivider role="banner" data-ui="workspace-header">
             <Stack direction="horizontal" align="center" height="100%" gap={narrow ? 1 : 2} paddingInline={narrow ? 2 : 4}>
                 {narrow && sidebarControl}
-                {(narrow || portrait || !wideSidebar) && brand}
+                {(narrow ? !ink : portrait || !wideSidebar) && brand}
                 {/* 현재 위치는 별도 줄 대신 상단 바 안에 둔다. */}
                 <NavigationContext layout={layout} projects={projects.data ?? NO_PROJECTS}
                     splitProject={geometry.panes.length > 1 ? selectedProject : undefined}
-                    open={open} onBrowseProjects={() => setSidebar(true)} sidebarOpen={sidebar} />
+                    open={open} onBrowseProjects={() => setSidebar(true)} sidebarOpen={sidebar} narrow={narrow} />
                 {portrait && !wideSidebar && <Stack direction="horizontal" align="center" gap={0} role="group" aria-label="빠른 탐색" data-testid="dock-controls"><HostSwitcher compact />{dockControls}</Stack>}
-                <ConnStatus status={status} retryAt={retryAt} onRetry={() => stream.current?.retryNow()} />
-                {narrow && <Button variant="secondary" appearance="icon" aria-label="새 대화" title="새 대화"
-                    disabled={!selectedProject || !selectedProject.available} onClick={() => {
-                        if (!selectedProject) return;
-                        open(projectTarget(selectedProject));
-                        requestNewConversation(selectedProject.id);
-                    }}><Icon name="plus" /></Button>}
-                {mobileSessionId && <Button variant="secondary" appearance="icon" aria-label="현재 탭 닫기" title={SESSION_CLOSE_HINT}
+                {connection}
+                {ink && narrow && <Stack as="div" ref={setHeaderTools} direction="horizontal" gap={0} data-testid="header-tools" />}
+                {narrow && !ink && <Button variant="secondary" appearance="icon" aria-label="새 대화" title="새 대화"
+                    disabled={!selectedProject || !selectedProject.available} onClick={startConversation}><Icon name="plus" /></Button>}
+                {mobileSessionId && !ink && <Button variant="secondary" appearance="icon" aria-label="현재 탭 닫기" title={SESSION_CLOSE_HINT}
                     onClick={() => closeTab(key, mobileSessionId)}><Icon name="close" /></Button>}
                 {narrow && <Button variant="secondary" appearance="icon" aria-label="열린 세션" title="열린 세션"
                     aria-expanded={mobile.panel === "right"} onClick={() => mobile.setPanel("right")}>
                     <Icon name="panel" />
                 </Button>}
             </Stack>
-            </LayoutHeader>
+            </LayoutHeader>}
             {historyProject && <ProjectHistoryDialog key={historyProject.id} project={historyProject} narrow={narrow} onClose={closeHistory}
                 open={(target, how) => { setHistoryProject(null); open(target, how); }} />}
             {editingProject && <ProjectEditDialog key={editingProject.project.id} {...editingProject} onClose={closeProjectEdit} />}
@@ -793,7 +830,8 @@ export function Workspace() {
                         onAuthenticate={(protocol) => { leaveUsage(); open({ kind: "settings", resource_id: `agent-auth:${protocol}`, title: "설정" }); }} /></PaneVisibility>
                 </Suspense>
             </CreationDialog>}
-            <StackItem size="fill">
+            <StackItem size="fill" data-ui="workspace-body">
+                <PaneToolsTarget.Provider value={ink && narrow ? headerTools ?? false : null}>
                 <Stack as="main" ref={projectContainer} direction="horizontal" gap={0} height="100%" xstyle={splitStyles.projectRoot}>
                     {Object.entries(savedLayouts).map(([id, saved]) => {
                         const rect = placements.get(id);
@@ -816,6 +854,7 @@ export function Workspace() {
                         </Center>)}
                     {!narrow && <ProjectSplitDividers layout={projectGroup} container={projectContainer} update={projectSplits.update} />}
                 </Stack>
+                </PaneToolsTarget.Provider>
             </StackItem>
             </Stack></StackItem>
             <MobileDrawer enabled={narrow} side="right" open={mobile.panel === "right"} drag={mobile.drag}
@@ -853,6 +892,12 @@ export function Workspace() {
                 showUsage={showSidebarUsage} onOpenUsage={showUsage} onAuthenticate={authenticateUsage} />}
         </Stack>
     );
+}
+
+function currentSession(layout: L.Layout): string | undefined {
+    const leaf = L.focusedLeaf(layout);
+    const tab = leaf.tabs.find((item) => item.id === leaf.active_tab);
+    return tab?.kind === "session" ? tab.resource_id ?? undefined : undefined;
 }
 
 /// 서버 연결 상태(UI-027). 끊기면 네트워크 문제인지 서버 문제인지와 다음 재시도까지 남은 시간을 보이고, 바로 재시도할 수 있다.

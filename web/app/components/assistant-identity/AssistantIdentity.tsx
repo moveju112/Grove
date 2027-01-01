@@ -19,7 +19,7 @@ function DefaultIcon() {
 
 function Avatar({ size }: { size: "sm" | "md" | "lg" }) {
     const dimension = size === "sm" ? "1.25rem" : size === "lg" ? "2.5rem" : "1.75rem";
-    return <Center isInline width={dimension} height={dimension} xstyle={styles.avatar} aria-hidden="true">
+    return <Center isInline width={dimension} height={dimension} xstyle={styles.avatar} data-ui="assistant-avatar" aria-hidden="true">
         <DefaultIcon />
     </Center>;
 }

@@ -238,7 +238,7 @@ export function AssistantResponse({ content, prior, live = false, showProgress =
         {ordered ? <OrderedCliWork content={content} prior={prior ?? NO_PRIOR} open={progressOpen} active={progressActive} live={live} />
             : showCliActivity && <CliWork responses={[...(prior ?? NO_PRIOR), content]} open={progressOpen} active={progressActive} />}
         {answer && <Stack gap={1} width="100%" maxWidth="100%" data-testid={`${prefix}-answer`}>
-            <Text display="block" type="supporting" color="secondary">{live ? "응답 중" : "답변"}</Text>
+            <Text display="block" type="supporting" color="secondary" data-ui="answer-label">{live ? "응답 중" : "답변"}</Text>
             <Markdown text={answer} />
         </Stack>}
     </Stack>;
