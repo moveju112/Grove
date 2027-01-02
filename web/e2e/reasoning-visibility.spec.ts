@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { apiCall, ensureProjects, login, openDetails, sessionView, state } from "./helpers";
+import { apiCall, ensureProjects, login, openDetails, sessionView, setServerSetting, state } from "./helpers";
 
 test.skip(process.env.GROVE_E2E_FAKE_CLI !== "1", "전용 CLI fixture로 실행: GROVE_E2E_FAKE_CLI=1");
 
@@ -9,7 +9,7 @@ for (const theme of ["light", "dark"] as const) {
     test(`390px ${theme}: 추론은 숨기고 진행 설명은 턴이 끝나면 접는다`, async ({ page }, info) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
-        await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ progressVisibility: "collapse" })));
+        await setServerSetting("display.progress", "collapse");
         const { a } = await ensureProjects();
         const profile = await apiCall<{ id: string }>("POST", "/agent-backends/codex_cli/connect");
         const title = `진행 설명 구분 ${theme}`;

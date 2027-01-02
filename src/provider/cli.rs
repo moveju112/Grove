@@ -351,6 +351,9 @@ fn codex_failure(message: &str) -> ProviderError {
     ProviderError::new(super::cli_failure_code(message), format!("codex: {message}"))
 }
 
+/// 작업 흐름에 보이는 생각 요약 하나의 길이 상한.
+const MAX_THINKING_SUMMARY_CHARS: usize = 2000;
+
 /// Claude Code가 작업 중 사용자에게 보여 주는 알림 글(순정 화면의 `· summary` 줄).
 /// API는 thinking 블록으로 보내고, CLI가 확정 이벤트의 `narration_block_indexes`에 그 블록의 content 위치를 적는다.
 /// 표시가 없는 thinking 글은 추론 요약일 수 있어 알림으로 보지 않는다. 하위 에이전트의 알림은 사용자에게 한 말이 아니다.
@@ -789,7 +792,12 @@ impl CliStream {
                             if let Some(id) = c["id"].as_str() { self.activity(id, claude_tool_activity(c)); }
                         }
                         Some("text") => self.claude_work_snapshot(parent, CliWorkStep::text(c["text"].as_str().unwrap_or(""))),
-                        Some("thinking" | "redacted_thinking") => self.claude_work_snapshot(parent, CliWorkStep::thinking(true)),
+                        Some("thinking" | "redacted_thinking") => {
+                            // 확정 이벤트에 CLI가 내준 요약만 흐름에 보인다. 최신 모델은 대개 비워 보낸다.
+                            let summary = c["thinking"].as_str().map(str::trim).filter(|text| !text.is_empty() && parent.is_empty())
+                                .map(|text| text.chars().take(MAX_THINKING_SUMMARY_CHARS).collect());
+                            self.claude_work_snapshot(parent, CliWorkStep::Thinking { done: true, summary });
+                        }
                         _ => {}
                     }
                 }
@@ -2007,6 +2015,10 @@ EVENTS"#);
             "message":{"content":[thinking("추론 요약")]}})).unwrap();
         assert!(state.output.response_parts.is_empty());
         assert_eq!(state.output.reasoning, "추론 요약추론 요약추론 요약");
+        // 작업 흐름에는 이 대화가 받은 생각 요약만 보이고 하위 에이전트의 생각은 싣지 않는다.
+        assert_eq!(json!(state.output.cli_work), json!([
+            {"kind":"thinking","done":true,"summary":"추론 요약"}, {"kind":"thinking","done":true,"summary":"추론 요약"}, {"kind":"thinking","done":true},
+        ]));
     }
 
     #[test]

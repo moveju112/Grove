@@ -563,6 +563,20 @@ pub fn registry() -> Vec<SettingDef> {
         keywords: "voice speech microphone stt sensevoice 음성 인식 받아쓰기 마이크 말하기", kind: "bool", options: &[],
         min: None, max: None, default: json!(false), scopes: &["server"], applies: "immediate", advanced: false,
     });
+    // 대화 표시는 같은 서버에 연결한 기기가 공유한다.
+    for (key, label, description, keywords, options, default) in [
+        ("display.progress", "진행사항 보기",
+            "이 서버에 연결한 모든 기기에 같이 적용해요. `생각·코드 수정까지 보기`는 생각과 진행 글, 바뀐 코드를 일어난 순서대로 보여요.",
+            "대화 표시 진행 설명 완료 후 접기 펼치기 생각 코드 수정 작업 progress", &["expanded", "collapse", "detailed", "hidden"][..], "collapse"),
+        ("display.work_flow", "작업 과정 모양",
+            "끝난 작업의 과정을 접어 둘 때의 모양이에요. 이 서버에 연결한 모든 기기에 같이 적용하고, `진행사항 보기`가 `생각·코드 수정까지 보기`일 때 보여요.",
+            "대화 표시 작업 과정 버튼 모양 코드 수정 파일 카드 한 줄 요약 흐름 막대 card timeline", &["files", "summary", "steps"][..], "files"),
+    ] {
+        defs.push(SettingDef {
+            key, menu: "conversation", label, description, keywords, kind: "enum", options,
+            min: None, max: None, default: json!(default), scopes: &["server"], applies: "immediate", advanced: false,
+        });
+    }
     for &(id, key, label) in crate::definitions::ROLE_PROFILES {
         defs.push(SettingDef {
             key, menu: if crate::definitions::execution("agent", id) == "helper" { "workflow" } else { "agents" }, label,

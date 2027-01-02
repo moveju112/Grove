@@ -10,7 +10,7 @@ import { HelpTip } from "./HelpTip";
 import { ApiError, PROTOCOL, api, logout } from "../api/client";
 import { ServerActionButton } from "./pwa/ServerActionButton";
 import type { Definition, DefinitionDetail, ModelProfile, SecretInfo } from "../api/generated";
-import { activityDisplayOptions, isActivityAnimated, vineSizeOptions, vineStyleOptions, NOTICE_SECONDS, type NoticeSeconds, type Prefs, loadPrefs, navigationLayoutOptions, progressVisibilityOptions, savePrefs, themeOptions, usePrefs, VINE_GROUPS } from "../state/device";
+import { activityDisplayOptions, isActivityAnimated, vineSizeOptions, vineStyleOptions, NOTICE_SECONDS, type NoticeSeconds, type Prefs, loadPrefs, navigationLayoutOptions, savePrefs, themeOptions, usePrefs, VINE_GROUPS } from "../state/device";
 import { PushNotifications, PushStatusContext } from "./PushNotifications";
 import { AppNotificationPermission } from "./AppNotificationPermission";
 import { NotificationTests } from "./NotificationTests";
@@ -99,7 +99,6 @@ export const ITEMS: Item[] = [
     { id: "recent", menu: "display", label: "최근 항목 시간 범위", keywords: "recent window 최근 범위 분 시간 오늘", scope: "이 기기" },
     { id: "notify", menu: "notifications", label: "알림·소리", keywords: "notification alert sound 알림 소리 완료 승인 예약 업데이트", scope: "이 기기" },
     { id: "top-notice", menu: "notifications", label: "상단 알림", keywords: "top banner toast notice 상단 알림 배너 카드 오류 에러 질문 답변 완료 표시 시간 초 끄기 자동 닫힘", scope: "이 기기" },
-    { id: "transcript", menu: "display", label: "대화 표시", keywords: "진행사항 보기 진행 설명 완료 시 접기 도구 작업 CLI progress", scope: "이 기기" },
     { id: "leaves", menu: "display", label: "진행 중 효과", keywords: "대기 중 새싹 표시 잎 애니메이션 정지 표시 숨김 상단 탭 링 효과 모양 자라는 줄기 잎 무리 수 잎 무리 길이 잎 크기 잎 회전 속도", scope: "이 기기" },
     { id: "devices", menu: "devices", label: "기기·등록 링크", keywords: "device token pair 등록 기기 토큰 QR 링크 페어링 폐기 분실", scope: "서버 전체" },
     { id: "hosts", menu: "devices", label: "데몬 연결", keywords: "host 서버 연결 주소 별명 데몬", scope: "이 기기" },
@@ -208,7 +207,7 @@ export function Settings({ projectId, projectName, sessionId, initialMenu }: {
                 {(visible("definitions") || agentModelMatches) && <Section item="definitions"><Definitions target={target} kind="agent"
                     defs={registry.data ?? []} modelSearch={needle && agentModelMatches ? needle : undefined} linkedKey={link.key} hasLinkError={Boolean(link.error)} onLinkReady={onLinkReady} /></Section>}
                 {visible("source-settings") && <Section item="source-settings"><SourceSettings projectId={projectId} /></Section>}
-                {(["theme", "design", "navigation-layout", "font", "enter", "terminal-paste", "shortcuts", "running-send", "recent", "notify", "top-notice", "transcript", "leaves"] as const).some(visible)
+                {(["theme", "design", "navigation-layout", "font", "enter", "terminal-paste", "shortcuts", "running-send", "recent", "notify", "top-notice", "leaves"] as const).some(visible)
                     && <DisplayPrefs show={visible} />}
                 {visible("devices") && <Section item="devices"><DeviceConnections /></Section>}
                 {visible("hosts") && <Section item="hosts"><HostSettings /></Section>}
@@ -367,13 +366,6 @@ function DisplayPrefs({ show }: {
                         onChange={(value) => set({ ...p, noticeSeconds: Number(value) as NoticeSeconds })}
                         options={NOTICE_SECONDS.map((seconds) => ({ value: String(seconds),
                             label: seconds === 0 ? "표시 안 함" : seconds === 60 ? "1분 표시" : `${seconds}초 표시` }))} />
-                </Section>
-            )}
-            {show("transcript") && (
-                <Section item="transcript">
-                    <Select label="진행사항 보기" value={p.progressVisibility}
-                        onChange={(value) => set({ ...p, progressVisibility: value as Prefs["progressVisibility"] })}
-                        options={[...progressVisibilityOptions]} />
                 </Section>
             )}
             {show("leaves") && (

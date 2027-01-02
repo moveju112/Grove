@@ -4,7 +4,8 @@ use std::path::{Component, Path, PathBuf};
 
 const MAX_PREVIEW_LINES: usize = 16;
 const MAX_LINE_BYTES: usize = 240;
-const MAX_TURN_BYTES: usize = 24 * 1024;
+// 수정이 많은 턴에서도 뒤쪽 수정이 파일 이름만 남지 않을 만큼 둔다.
+const MAX_TURN_BYTES: usize = 96 * 1024;
 
 #[derive(Serialize, ts_rs::TS)]
 pub struct CliEditLine {

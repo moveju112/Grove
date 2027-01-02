@@ -51,7 +51,11 @@ describe("한 요청의 어시스턴트 화면", () => {
         const projection = assistantTranscript([...messages, other, reasoningOnly, activityOnly]);
         expect(projection.rows.map((m) => m.seq)).toEqual([1, 2, 7]);
         const detailed = assistantTranscript([...messages, other, reasoningOnly, activityOnly], undefined, true, true);
-        expect(detailed.rows.map((m) => m.seq)).toEqual([1, 2, 7, 9]);
+        expect(detailed.rows.map((m) => m.seq)).toEqual([1, 2, 7]);
+        const edited = message(9, "assistant", { cli_activity: [{ kind: "tool", name: "Edit", status: "completed", paths: ["a.ts"] }] }, "edited");
+        const shellEdited = message(10, "assistant", { cli_file_changes: [{ id: "c", path: "b.ts", op: "modified" }] }, "shell-edited");
+        expect(assistantTranscript([...messages, edited, shellEdited], undefined, true, true).rows.map((m) => m.seq)).toEqual([1, 2, 9, 10]);
+        expect(assistantTranscript([...messages, edited, shellEdited]).rows.map((m) => m.seq)).toEqual([1, 2]);
     });
 
     it("진행 설명을 가리면 진행 설명만 있는 카드는 남기지 않는다", () => {
@@ -109,11 +113,14 @@ describe("한 요청의 어시스턴트 화면", () => {
             { kind: "text", phase: "final_answer", text: "끝났어." },
             { kind: "steer", followup_id: "merge" },
         ] as const;
-        const content = { response_parts: ["끝났어."], cli_work: [...work], cli_activity: [{ kind: "tool", name: "Read", status: "completed" }] };
+        const content = { response_parts: ["끝났어."], cli_work: [...work], cli_activity: [{ kind: "tool", name: "Edit", status: "completed" }] };
         const messagesWithReply = [...front, message(3, "assistant", content)];
         const detailed = assistantTranscript(messagesWithReply, undefined, true, true);
         expect(detailed.preceding.get("m2")?.content).toMatchObject({ cli_work: work.slice(0, 2), cli_activity: content.cli_activity });
         expect(detailed.assistants.get("m3")?.content.cli_work).toEqual([work[2]]);
         expect(assistantTranscript(messagesWithReply).preceding.size).toBe(0);
+        // 합치기 앞에 명령과 내용 없는 생각만 있으면 빈 카드를 만들지 않는다.
+        const commandOnly = { ...content, cli_activity: [{ kind: "command", name: "shell", status: "completed" }] };
+        expect(assistantTranscript([...front, message(3, "assistant", commandOnly)], undefined, true, true).preceding.size).toBe(0);
     });
 });

@@ -60,7 +60,7 @@ Fix: 지시문 한 줄만 담은 `agentMessage`는 본문·진행 설명에서 �
 
 Symptom: 합치기로 보낸 질문에 답이 없고 도구 실행만 이어진다. 순정 Claude Code에서는 같은 자리에 `· summary` 줄이 보인다.
 Cause: 모델은 작업 중 알림을 일반 글이 아니라 thinking 블록으로 보내고, CLI가 확정 `assistant` 이벤트의 `narration_block_indexes`에 그 위치를 적는다. thinking을 모두 추론으로 세면 이 글이 버려진다.
-Fix: 표시된 블록만 본문 조각으로 넘겨 진행 설명에 보인다(`claude_narration`). 스트림 delta에는 표시가 없으므로 확정 이벤트에서만 내보내고, 표시 없는 thinking 글은 그대로 숨긴다.
+Fix: 표시된 블록만 본문 조각으로 넘겨 진행 설명에 보인다(`claude_narration`). 스트림 delta에는 표시가 없으므로 확정 이벤트에서만 내보내고, 표시 없는 thinking 글은 본문에 넣지 않고 `생각·코드 수정까지 보기`의 생각 요약으로만 보인다.
 근거: `evidence: src/provider/cli.rs`, `evidence: tests/fixtures/claude_session.py`.
 
 ## 답변 표의 한 줄이 표 전체 열을 밀어냄

@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { FileChange } from "../app/api/generated";
-import { apiCall, ensureProjects, login, openTool, sessionView, state, toolDock } from "./helpers";
+import { apiCall, ensureProjects, login, openTool, sessionView, setServerSetting, state, toolDock } from "./helpers";
 
 test("CLI 활동 목록 없이 Codex 질문에 답하고 파일을 복구한 뒤 같은 프로세스에서 이어간다", async ({ page }) => {
     test.skip(process.env.GROVE_E2E_FAKE_CLI !== "1", "격리된 CLI fixture 필요");
@@ -19,7 +19,7 @@ test("CLI 활동 목록 없이 Codex 질문에 답하고 파일을 복구한 뒤
     const session = await apiCall<{ id: string }>("POST", `/projects/${project.id}/sessions`, { title });
     const sessionApi = `/sessions/${session.id}`;
     await apiCall("POST", "/recent/touch", { kind: "session", project_id: project.id, resource_id: session.id });
-    await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ progressVisibility: "collapse" })));
+    await setServerSetting("display.progress", "collapse");
     await login(page);
     await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(title) }).click();
     const view = sessionView(page, session.id);

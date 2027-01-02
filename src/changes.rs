@@ -202,17 +202,31 @@ pub struct Rec {
     path: String,
     before: Option<FileState>,
     after: Option<FileState>,
+    /// 추가·삭제한 줄 수. 글이 아니거나 크면 없다.
+    lines: Option<(u32, u32)>,
+}
+
+/// 줄 수를 셀 최대 파일 크기.
+const MAX_COUNTED: usize = 512 * 1024;
+
+fn count_lines(before: Option<&FileState>, after: Option<&FileState>) -> Option<(u32, u32)> {
+    let text = |state: Option<&FileState>| match state {
+        None => Some(String::new()),
+        Some(state) => state.bytes.as_ref().filter(|bytes| bytes.len() <= MAX_COUNTED).and_then(|bytes| String::from_utf8(bytes.clone()).ok()),
+    };
+    crate::tools::fs::line_stat(&text(before)?, &text(after)?)
 }
 
 impl Rec {
     fn store(data_dir: &FsPath, path: String, mut before: Option<FileState>, mut after: Option<FileState>) -> Self {
+        let lines = count_lines(before.as_ref(), after.as_ref());
         for state in [&mut before, &mut after].into_iter().flatten() {
             if let Some(bytes) = &state.bytes && put_blob(data_dir, &state.sha, bytes).is_err() {
                 // 파일 변경과 원문 보관 성공은 구분한다.
                 state.bytes = None;
             }
         }
-        Self { path, before, after }
+        Self { path, before, after, lines }
     }
 }
 
@@ -313,6 +327,13 @@ pub struct FileChangeRef {
     pub id: String,
     pub path: String,
     pub op: String,
+    /// 이 턴에서 추가·삭제한 줄 수. 글이 아니거나 큰 파일과 이전 기록에는 없다.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub added: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub removed: Option<u32>,
 }
 
 fn change_op(before: bool, after: bool) -> &'static str {
@@ -358,7 +379,8 @@ pub fn insert(tx: &Connection, now: &str, session_id: &str, turn_id: Option<&str
                 r.after.as_ref().and_then(|s| s.mode),
             ],
         )?;
-        refs.push(FileChangeRef { id, path: r.path.clone(), op: change_op(r.before.is_some(), r.after.is_some()).into() });
+        refs.push(FileChangeRef { id, path: r.path.clone(), op: change_op(r.before.is_some(), r.after.is_some()).into(),
+            added: r.lines.map(|lines| lines.0), removed: r.lines.map(|lines| lines.1) });
     }
     events::append(tx, now, "file_changes.updated", None, Some(session_id), &json!({ "session_id": session_id }))?;
     Ok(refs)

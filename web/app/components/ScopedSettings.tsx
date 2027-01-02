@@ -46,6 +46,8 @@ type Item = SettingItem;
 
 const ENUM_LABEL: Record<string, Record<string, string>> = {
     "output.style": { default: "디폴트", detailed: "디테일", simple: "심플", minimal: "미니멀", "extreme-minimal": "익스트림 미니멀" },
+    "display.progress": { expanded: "항상 펼치기", collapse: "완료 후 접기", detailed: "생각·코드 수정까지 보기", hidden: "안 보기" },
+    "display.work_flow": { files: "파일 카드", summary: "한 줄 요약", steps: "흐름 막대" },
     "tools.mode": { ask: "ask · 승인 요청", bypass: "bypass · 승인 생략" },
 };
 const PROFILE_KEYS = new Set(["model.default_profile", "context.summary_profile", "session.title_profile", "memory.profile"]);
