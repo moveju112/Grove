@@ -53,17 +53,6 @@ describe("화면 배치의 기기 설정", () => {
     });
 });
 
-describe("최근 시간 범위의 기기 설정", () => {
-    it("기존 전체 선택은 기본 시간 범위로 읽고 다른 설정은 보존한다", () => {
-        saved({ recentWindow: "all", recentWindows: ["30m", "12h"], theme: "dark" });
-        expect(loadPrefs()).toMatchObject({ recentWindow: "4h", recentWindows: ["30m", "12h"], theme: "dark" });
-    });
-    it("시간 범위 선택은 유지한다", () => {
-        saved({ recentWindow: "12h" });
-        expect(loadPrefs().recentWindow).toBe("12h");
-    });
-});
-
 describe("키보드 단축키의 기기 설정", () => {
     it("기존 저장값은 기본 프리셋을 사용하고 사용자 지정과 해제를 보존한다", () => {
         saved({ theme: "dark" });
@@ -72,25 +61,6 @@ describe("키보드 단축키의 기기 설정", () => {
         expect(loadPrefs().keyboardShortcuts).toEqual({ preset: "custom", bindings: { newSession: "Alt+KeyK", closeTab: null } });
         saved({ keyboardShortcuts: { preset: "off", bindings: {} } });
         expect(loadPrefs().keyboardShortcuts.preset).toBe("off");
-    });
-});
-
-describe("실행 중 보내기 방식의 기기 설정", () => {
-    it("저장된 방식이 없으면 합치기를 기본으로 쓰고 다른 설정을 보존한다", () => {
-        vi.stubGlobal("localStorage", { getItem: () => null });
-        expect(loadPrefs().runningSendMode).toBe("steer");
-        saved({ theme: "dark", fontSize: 15 });
-        expect(loadPrefs()).toMatchObject({ theme: "dark", fontSize: 15, runningSendMode: "steer" });
-    });
-    it("지원하는 선택을 유지하며 잘못된 값은 합치기로 읽는다", () => {
-        for (const runningSendMode of ["queue", "steer", "interrupt"]) {
-            saved({ runningSendMode });
-            expect(loadPrefs().runningSendMode).toBe(runningSendMode);
-        }
-        for (const runningSendMode of [null, 7, "", "cancel", {}, []]) {
-            saved({ runningSendMode });
-            expect(loadPrefs().runningSendMode).toBe("steer");
-        }
     });
 });
 

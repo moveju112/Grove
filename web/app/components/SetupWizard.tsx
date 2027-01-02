@@ -107,7 +107,10 @@ function SetupWizard({ status, needsLocal, onLocalSaved, onDone, onCheck, confli
     onCheck: () => void; conflict: boolean; onConflict: () => void;
 }) {
     const server: SetupPreferences | null = status.preferences;
-    const steps: Step[] = [...(needsLocal ? ["theme", "enter"] as const : []),
+    // 터치 키보드의 Enter는 항상 줄바꿈이라 그 기기에는 묻지 않는다.
+    const [touch] = useState(() => window.matchMedia("(pointer: coarse)").matches);
+    const localSteps: Step[] = !needsLocal ? [] : touch ? ["theme"] : ["theme", "enter"];
+    const steps: Step[] = [...localSteps,
         ...(server ? ["accounts", "output"] as const : [])];
     const [position, setPosition] = useState(0);
     const step = steps[position];
@@ -125,7 +128,7 @@ function SetupWizard({ status, needsLocal, onLocalSaved, onDone, onCheck, confli
     const next = async () => {
         if (saving) return;
         setError(null);
-        if (step === "enter") {
+        if (local && position === localSteps.length - 1) {
             try {
                 savePrefs({ ...loadPrefs(), theme: prefs.theme, enterToSend: prefs.enterToSend, initialSetupComplete: true });
             } catch {

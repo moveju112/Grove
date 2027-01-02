@@ -1,7 +1,7 @@
 import { expect, test, type CDPSession, type Locator, type Page } from "@playwright/test";
 import { mkdtempSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { apiCall, login, sessionView, state } from "./helpers";
+import { apiCall, login, sessionView, state, sharedChoice } from "./helpers";
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
@@ -169,7 +169,7 @@ test("길게 누르기 전에는 세로 스크롤하고, 들어 올린 뒤에는
         await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
         await expect.poll(() => viewport.evaluate((node) => node.scrollTop)).toBeGreaterThan(before);
         await expect(page.locator('[data-order-dragging="true"]')).toHaveCount(0);
-        expect(await page.evaluate(() => localStorage.getItem("grove.layout.projectOrder"))).toBeNull();
+        expect(await sharedChoice("display.project_order")).toEqual([]);
         await viewport.evaluate((node) => { node.scrollTop = 0; });
         await hold(cdp, row(page, projects[0]!));
         const edge = (await viewport.boundingBox())!;
@@ -178,7 +178,7 @@ test("길게 누르기 전에는 세로 스크롤하고, 들어 올린 뒤에는
         await expect.poll(() => viewport.evaluate((node) => node.scrollTop)).toBeGreaterThan(scrollingFrom + 48);
         await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
         await expect(page.locator('[data-order-dragging="true"]')).toHaveCount(0);
-        expect(await page.evaluate(() => localStorage.getItem("grove.layout.projectOrder"))).toBeNull();
+        expect(await sharedChoice("display.project_order")).toEqual([]);
     } finally {
         await cdp.detach();
     }
@@ -209,7 +209,7 @@ test("다른 폴더의 프로젝트 행·목록 밖 드롭과 Escape 취소는 �
         await expect(row(page, a)).not.toHaveAttribute("data-order-dragging");
         await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
         await expect(page.getByTestId("mobile-drawer-left")).toHaveJSProperty("open", true);
-        expect(await page.evaluate(() => localStorage.getItem("grove.layout.projectOrder"))).toBeNull();
+        expect(await sharedChoice("display.project_order")).toEqual([]);
         expect((await apiCall<Project>("GET", `/projects/${a.id}`)).folder_id).toBe(origin.id);
         expect((await apiCall<Project>("GET", `/projects/${b.id}`)).folder_id).toBe(folder.id);
     } finally {

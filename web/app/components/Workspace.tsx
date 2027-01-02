@@ -30,7 +30,8 @@ import { useProjectSplits } from "../state/useProjectSplits";
 import { activeProjectSplits, placeProject, projectGeometry } from "../state/projectSplits";
 import { projectLayoutKey } from "../state/projectLayout";
 import { readStoredLayout } from "../state/layoutPersistence";
-import { DRAG_PROJECT, PROJECT_ORDER, PROJECT_SORT, loadProjectOrder, moveProject, orderProjects, parseProjectDrag, projectDropFraction, projectFolderDropAt, readProjectSort, type ProjectDrop, type ProjectSort } from "../state/projectOrder";
+import { DRAG_PROJECT, moveProject, orderProjects, parseProjectDrag, projectDropFraction, projectFolderDropAt, type ProjectDrop } from "../state/projectOrder";
+import { setSharedPref, useSharedPrefs, useSharedPrefsSync } from "../state/sharedPrefs";
 import { getWorkspaceProjects, rememberProjectName } from "../state/workspaceStartup";
 import { applyEvent, batchEventQueries, queuePartial, resetStreamPartials, resyncAll, retryWaiting, setLive, useLive, useQuery } from "../state/store";
 import { AddProjectDialog } from "./AddProject";
@@ -254,9 +255,9 @@ export function Workspace() {
     useEffect(() => {
         for (const pane of geometry.panes) ensureProject(baseKey, pane.projectId);
     }, [baseKey, geometry, ensureProject]);
-    // 프로젝트 목록 정렬은 기기별 선택(PROJECT-002): 이름순 또는 최근 활동순.
-    const [projectSort, setProjectSort] = useState<ProjectSort>(() => readProjectSort(serverStorage()));
-    const [projectOrder, setProjectOrder] = useState(() => loadProjectOrder(serverStorage()));
+    // 프로젝트 목록 정렬은 같은 데몬의 기기가 공유한다(PROJECT-002): 이름순·최근 활동순·직접 정렬.
+    const { projectSort, projectOrder } = useSharedPrefs("projectSort", "projectOrder");
+    useSharedPrefsSync(setNotice);
     const [draggingProject, setDraggingProject] = useState<string | null>(null);
     const [desktopDrop, setDesktopDrop] = useState<ProjectDrop | null>(null);
     const projects = useQuery<Project[]>(`projects:${projectSort}`, () => getWorkspaceProjects(projectSort),
@@ -298,13 +299,8 @@ export function Workspace() {
         const all = projects.data ?? NO_PROJECTS;
         const source = all.find((p) => p.id === sourceId), target = all.find((p) => p.id === targetId);
         if (!source || !target || sourceId === targetId || (source.folder_id ?? null) !== (target.folder_id ?? null)) return;
-        const next = moveProject(all, projectSort === "manual" ? projectOrder : [], sourceId, targetId, after);
-        setProjectOrder(next);
-        setProjectSort("manual");
-        try {
-            serverStorage().setItem(PROJECT_ORDER, JSON.stringify(next));
-            serverStorage().setItem(PROJECT_SORT, "manual");
-        } catch { setNotice("이 기기에 프로젝트 순서를 보존하지 못했습니다. 저장 공간을 확인하세요."); }
+        setSharedPref("projectOrder", moveProject(all, projectSort === "manual" ? projectOrder : [], sourceId, targetId, after));
+        setSharedPref("projectSort", "manual");
     };
     const saveFolderMove = async (path: `/projects/${string}`, body: Record<string, unknown>) => {
         if (folderMoveRequest.busy) return;
@@ -703,9 +699,7 @@ export function Workspace() {
                         label="프로젝트 정렬" hideLabel
                         value={projectSort}
                         onChange={(value) => {
-                            const v = value === "manual" || value === "recent" ? value : "name";
-                            serverStorage().setItem(PROJECT_SORT, v);
-                            setProjectSort(v);
+                            setSharedPref("projectSort", value === "manual" || value === "recent" ? value : "name");
                         }}
                         options={[{ value: "name", label: "이름순" }, { value: "recent", label: "최근 활동순" }, { value: "manual", label: "직접 정렬" }]}
                     />

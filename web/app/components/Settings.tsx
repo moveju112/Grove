@@ -11,6 +11,7 @@ import { ApiError, PROTOCOL, api, logout } from "../api/client";
 import { ServerActionButton } from "./pwa/ServerActionButton";
 import type { Definition, DefinitionDetail, ModelProfile, SecretInfo } from "../api/generated";
 import { activityDisplayOptions, isActivityAnimated, vineSizeOptions, vineStyleOptions, NOTICE_SECONDS, type NoticeSeconds, type Prefs, loadPrefs, navigationLayoutOptions, savePrefs, themeOptions, usePrefs, VINE_GROUPS } from "../state/device";
+import { setSharedPref, useSharedPrefs } from "../state/sharedPrefs";
 import { PushNotifications, PushStatusContext } from "./PushNotifications";
 import { AppNotificationPermission } from "./AppNotificationPermission";
 import { NotificationTests } from "./NotificationTests";
@@ -76,7 +77,7 @@ const AREA_MENUS: Record<SettingsArea, Menu[]> = {
     daemon: ["model", "conversation", "workflow", "agents", "permissions", "execution", "devices", "server"],
 };
 const SETTING_MENUS: Record<string, Menu> = {
-    output: "conversation", session: "conversation", sessions: "conversation", context: "conversation", voice: "conversation",
+    output: "conversation", composer: "conversation", session: "conversation", sessions: "conversation", context: "conversation", voice: "conversation",
     tools: "permissions", approval: "permissions",
     exec: "execution", runs: "execution",
     "agents.allowed_roles": "agents", "agents.delegation": "agents",
@@ -95,8 +96,7 @@ export const ITEMS: Item[] = [
     { id: "enter", menu: "display", label: "Enter로 보내기", keywords: "enter send 입력 단축키", scope: "이 기기" },
     { id: "terminal-paste", menu: "display", label: "터미널 여러 줄 붙여넣기 확인", keywords: "terminal clipboard paste 터미널 붙여넣기 복사 여러줄 다시 묻지 않기", scope: "이 기기" },
     { id: "shortcuts", menu: "shortcuts", label: "키보드 단축키", keywords: "keyboard shortcut preset ctrl cmd control 단축키 프리셋 키보드 새 세션 탭 닫기", scope: "이 기기" },
-    { id: "running-send", menu: "display", label: "실행 중 보내기 방식", keywords: "followup queue steer interrupt 채팅 추가 메시지 대기열 합치기 반영 중단", scope: "이 기기" },
-    { id: "recent", menu: "display", label: "최근 항목 시간 범위", keywords: "recent window 최근 범위 분 시간 오늘", scope: "이 기기" },
+    { id: "recent", menu: "conversation", label: "최근 항목 시간 범위", keywords: "recent window 최근 범위 분 시간 오늘", scope: "서버 전체" },
     { id: "notify", menu: "notifications", label: "알림·소리", keywords: "notification alert sound 알림 소리 완료 승인 예약 업데이트", scope: "이 기기" },
     { id: "top-notice", menu: "notifications", label: "상단 알림", keywords: "top banner toast notice 상단 알림 배너 카드 오류 에러 질문 답변 완료 표시 시간 초 끄기 자동 닫힘", scope: "이 기기" },
     { id: "leaves", menu: "display", label: "진행 중 효과", keywords: "대기 중 새싹 표시 잎 애니메이션 정지 표시 숨김 상단 탭 링 효과 모양 자라는 줄기 잎 무리 수 잎 무리 길이 잎 크기 잎 회전 속도", scope: "이 기기" },
@@ -207,8 +207,9 @@ export function Settings({ projectId, projectName, sessionId, initialMenu }: {
                 {(visible("definitions") || agentModelMatches) && <Section item="definitions"><Definitions target={target} kind="agent"
                     defs={registry.data ?? []} modelSearch={needle && agentModelMatches ? needle : undefined} linkedKey={link.key} hasLinkError={Boolean(link.error)} onLinkReady={onLinkReady} /></Section>}
                 {visible("source-settings") && <Section item="source-settings"><SourceSettings projectId={projectId} /></Section>}
-                {(["theme", "design", "navigation-layout", "font", "enter", "terminal-paste", "shortcuts", "running-send", "recent", "notify", "top-notice", "leaves"] as const).some(visible)
+                {(["theme", "design", "navigation-layout", "font", "enter", "terminal-paste", "shortcuts", "notify", "top-notice", "leaves"] as const).some(visible)
                     && <DisplayPrefs show={visible} />}
+                {visible("recent") && <Section item="recent"><RecentWindows /></Section>}
                 {visible("devices") && <Section item="devices"><DeviceConnections /></Section>}
                 {visible("hosts") && <Section item="hosts"><HostSettings /></Section>}
                 {visible("device-name") && <Section item="device-name"><CurrentDeviceName onSaved={() => invalidate("devices")} /></Section>}
@@ -277,6 +278,19 @@ function FontSize({ value }: { value: number }) {
     </Stack>;
 }
 
+function RecentWindows() {
+    const { recentWindows: windows } = useSharedPrefs("recentWindows");
+    return <fieldset>
+        <legend>표시할 시간 범위(최대 {MAX_RECENT_WINDOWS}개)</legend>
+        {Array.from({ length: MAX_RECENT_WINDOWS }, (_, index) => <Select key={index}
+            label={`최근 시간 범위 ${index + 1}`} value={windows[index] ?? ""}
+            onChange={(value) => setSharedPref("recentWindows", normalizeRecentWindows([...windows.filter((_, i) => i !== index), value]))}
+            options={[{ value: "", label: "선택 안 함", disabled: windows.length === 1 && index === 0 },
+                ...RECENT_WINDOW_OPTIONS.map((option) => ({ value: option, label: recentWindowLabel(option),
+                    disabled: windows.includes(option) && windows[index] !== option }))]} />)}
+    </fieldset>;
+}
+
 function DisplayPrefs({ show }: {
     show: (id: string) => boolean;
 }) {
@@ -322,37 +336,9 @@ function DisplayPrefs({ show }: {
                         value={p.confirmTerminalPaste} onChange={(value) => set({ ...p, confirmTerminalPaste: value })} />
                 </Section>
             )}
-            {show("running-send") && (
-                <Section item="running-send">
-                    <Select label="실행 중 보내기 방식" hideLabel value={p.runningSendMode}
-                        onChange={(value) => set({ ...p, runningSendMode: value as Prefs["runningSendMode"] })}
-                        options={[{ value: "queue", label: "대기열" }, { value: "steer", label: "합치기" },
-                            { value: "interrupt", label: "중단 후 전송" }]} />
-                    <HelpTip label="실행 중 보내기 방식 도움말">
-                        대기열은 현재 응답이 정상 종료되면 실행해요.
-                        합치기는 현재 요청을 유지한 채 다음 응답에 반영해요.
-                        중단 후 전송은 실행을 취소하지만 이미 바뀐 파일은 되돌리지 않아요.
-                    </HelpTip>
-                </Section>
-            )}
             {show("shortcuts") && (
                 <Section item="shortcuts">
                     <ShortcutSettings value={p.keyboardShortcuts} onChange={(keyboardShortcuts) => set({ ...p, keyboardShortcuts })} />
-                </Section>
-            )}
-            {show("recent") && (
-                <Section item="recent">
-                    <fieldset>
-                        <legend>표시할 시간 범위(최대 {MAX_RECENT_WINDOWS}개)</legend>
-                        {Array.from({ length: MAX_RECENT_WINDOWS }, (_, index) => <Select key={index}
-                            label={`최근 시간 범위 ${index + 1}`} value={p.recentWindows[index] ?? ""}
-                            onChange={(value) => set({ ...p, recentWindows: normalizeRecentWindows([
-                                ...p.recentWindows.filter((_, i) => i !== index), value,
-                            ]) })}
-                            options={[{ value: "", label: "선택 안 함", disabled: p.recentWindows.length === 1 && index === 0 },
-                                ...RECENT_WINDOW_OPTIONS.map((option) => ({ value: option, label: recentWindowLabel(option),
-                                    disabled: p.recentWindows.includes(option) && p.recentWindows[index] !== option }))]} />)}
-                    </fieldset>
                 </Section>
             )}
             {show("notify") && (

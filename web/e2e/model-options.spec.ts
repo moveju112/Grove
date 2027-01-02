@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { apiCall, closeModelSettings, effortStops, composerOption, composerSetting, ensureProjects, expectChoice, login, modelSettings, sessionView, state } from "./helpers";
+import { apiCall, closeModelSettings, effortStops, composerOption, composerSetting, ensureProjects, expectChoice, login, modelSettings, sessionView, state, setServerSetting } from "./helpers";
 
 test.use({ isMobile: true, hasTouch: true });
 test.skip(process.env.GROVE_E2E_FAKE_CLI !== "1", "격리된 CLI 모델 목록 fixture 필요");
@@ -10,7 +10,7 @@ for (const theme of ["light", "dark"] as const) {
     test(`390px ${theme}: Codex 추론·Fast를 실제 CLI 인자와 대기열에 보존하고 입력 카드가 넘치지 않는다`, async ({ page }, info) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
-        await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ theme, runningSendMode: "queue" })), theme);
+        await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ theme })), theme);
         const { a } = await ensureProjects();
         const profile = await apiCall<{ id: string }>("POST", "/model-profiles", {
             name: `options-${theme}`, protocol: "codex_cli", base_url: "", model: "fixture-codex",
@@ -21,6 +21,7 @@ for (const theme of ["light", "dark"] as const) {
         let active: string | undefined;
         try {
             await login(page);
+            await setServerSetting("composer.running_send", "queue");
             await page.getByRole("button", { name: "사이드바", exact: true }).click();
             await page.getByRole("region", { name: "최근", exact: true }).getByTestId("recent-item")
                 .getByRole("button", { name: title, exact: false }).first().click();
@@ -199,7 +200,7 @@ for (const theme of ["light", "dark"] as const) {
 test("Fast를 지원하지 않는 모델로 바꾸면 Fast를 끄고 보내며, 지원 모델로 돌아오면 다시 켠다", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
-    await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ theme: "light", runningSendMode: "queue" })));
+    await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ theme: "light" })));
     const { a } = await ensureProjects();
     const profile = await apiCall<{ id: string }>("POST", "/model-profiles", {
         name: "options-unsupported-fast", protocol: "codex_cli", base_url: "", model: "fixture-codex",
@@ -209,6 +210,7 @@ test("Fast를 지원하지 않는 모델로 바꾸면 Fast를 끄고 보내며, 
     await apiCall("POST", "/recent/touch", { kind: "session", project_id: a.id, resource_id: session.id });
     try {
         await login(page);
+        await setServerSetting("composer.running_send", "queue");
         await page.getByRole("button", { name: "사이드바", exact: true }).click();
         await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: title, exact: true }).click();
         const view = sessionView(page, session.id);

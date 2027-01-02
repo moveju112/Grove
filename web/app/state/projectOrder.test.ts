@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadProjectOrder, moveProject, orderProjects, parseProjectDrag, projectDropFraction } from "./projectOrder";
+import { moveProject, orderProjects, parseProjectDrag, parseProjectOrder, projectDropFraction } from "./projectOrder";
 
 const projects = ["a", "b", "c", "d"].map((id) => ({ id }));
 
@@ -27,8 +27,8 @@ describe("프로젝트 순서 드래그", () => {
         }
     });
     it("저장 순서는 중복 ID만 정리하고 손상된 사본은 무시한다", () => {
-        expect(loadProjectOrder({ getItem: () => '["a","a",3,"b"]' })).toEqual(["a", "b"]);
-        expect(loadProjectOrder({ getItem: () => "{" })).toEqual([]);
+        expect(parseProjectOrder(["a", "a", 3, "b"])).toEqual(["a", "b"]);
+        expect(parseProjectOrder({})).toBeUndefined();
     });
     it("다른 종류·경로·불일치 ID를 가진 외부 drag는 프로젝트로 해석하지 않는다", () => {
         const target = { kind: "project", project_id: "a", resource_id: "a", title: "A" };

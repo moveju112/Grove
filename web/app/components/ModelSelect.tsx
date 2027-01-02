@@ -12,7 +12,7 @@ import type { AvailableModel, ModelCatalog, ModelFavorite, ModelProfile } from "
 import { api } from "../api/client";
 import { useQuery } from "../state/store";
 import { useCapability } from "../state/capabilities";
-import { loadPrefs, savePrefs, usePrefs } from "../state/device";
+import { setSharedPref, useSharedPrefs } from "../state/sharedPrefs";
 import { latestModels, prefetchProfiles, readRecentProfiles, rememberRecentProfile, sortModels, stepEffort, effortLabel } from "./model-catalog";
 import type { SendOptions } from "../state/sendOptions";
 import { FavoriteChips, FavoriteStar, useModelFavorites } from "./ModelFavorites";
@@ -58,7 +58,7 @@ export function ProfileModelMenus({ profiles, ...choice }: ProfileModelChoice & 
 function ProfileModels({ profile, profileId, model, onChange, includeDefault = false, expanded, onOpenChange }: ProfileModelChoice & {
     profile: ModelProfile; expanded: boolean; onOpenChange: (expanded: boolean) => void;
 }) {
-    const { showAllModels } = usePrefs();
+    const { showAllModels } = useSharedPrefs("showAllModels");
     const supported = useCapability("turn_model_selection_v1");
     const catalog = useModelCatalog(profile, !expanded);
     const automatic = isAutomatic(profile);
@@ -87,7 +87,7 @@ function ProfileModels({ profile, profileId, model, onChange, includeDefault = f
         {older > 0 && <DropdownMenuDivider />}
         {older > 0 && <DropdownMenuCheckboxItem label="전체 모델 보기" value={showAllModels}
             endContent={showAllModels ? undefined : <GroveText as="span" type="supporting" color="secondary">+{older}</GroveText>}
-            onChange={(next) => savePrefs({ ...loadPrefs(), showAllModels: next })} />}
+            onChange={(next) => setSharedPref("showAllModels", next)} />}
         {!catalog.loading && !catalog.error && models.length === 0 && <DropdownMenuItem
             label={supported === false ? "이 서버는 모델 목록 조회를 지원하지 않아요." : "사용 가능한 모델이 없어요."} isDisabled />}
         {catalog.error instanceof Error && <DropdownMenuItem isDisabled

@@ -2,15 +2,12 @@ import type { Project } from "../api/generated";
 import { parseOpenTarget } from "./layout";
 
 export const DRAG_PROJECT = "application/x-grove-project";
+// 데몬이 공유하기 전에 기기에 저장하던 key. 데몬에 옮길 때만 읽는다.
 export const PROJECT_ORDER = "grove.layout.projectOrder";
 export type ProjectSort = "name" | "recent" | "manual";
 
 export const PROJECT_SORT = "grove.projectSort";
 
-export function readProjectSort(storage: Pick<Storage, "getItem">): ProjectSort {
-    const value = storage.getItem(PROJECT_SORT);
-    return value === "manual" || value === "recent" ? value : "name";
-}
 export type ProjectDrop = { kind: "order"; id: string; after: boolean } | { kind: "folder"; folderId: string | null };
 type Item = Pick<Project, "id" | "folder_id">;
 
@@ -29,11 +26,8 @@ export function parseProjectDrag(raw: string) {
     return target?.kind === "project" && target.resource_id === target.project_id ? target : null;
 }
 
-export function loadProjectOrder(store: Pick<Storage, "getItem">): string[] {
-    try {
-        const value = JSON.parse(store.getItem(PROJECT_ORDER) ?? "[]");
-        return Array.isArray(value) ? [...new Set(value.filter((id): id is string => typeof id === "string"))] : [];
-    } catch { return []; }
+export function parseProjectOrder(value: unknown): string[] | undefined {
+    return Array.isArray(value) ? [...new Set(value.filter((id): id is string => typeof id === "string"))] : undefined;
 }
 
 export function orderProjects<T extends Item>(projects: readonly T[], order: readonly string[]): T[] {

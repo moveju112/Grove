@@ -36,10 +36,9 @@ for (const width of [390, 1280]) {
                 await expect(view.getByRole("button", { name: "대기열", exact: true })).toBeVisible();
                 await page.reload();
                 await expect(view.getByRole("button", { name: "대기열", exact: true })).toBeVisible();
-                await openSettings(page, "local");
+                await openSettings(page, "daemon");
                 await page.getByLabel("설정 검색", { exact: true }).fill("실행 중 보내기 방식");
-                const row = page.getByTestId("setting-running-send");
-                await expect(row).toContainText("이 기기");
+                const row = page.getByTestId("setting-composer.running_send");
                 await expect(row.getByRole("combobox", { name: "실행 중 보내기 방식", exact: true })).toHaveAttribute("data-selected-value", "queue");
                 await expect(row.getByRole("combobox", { name: "실행 중 보내기 방식", exact: true })).toContainText("대기열");
                 await expect(row.getByRole("button", { name: /저장|복원/ })).toHaveCount(0);

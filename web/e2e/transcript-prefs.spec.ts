@@ -22,6 +22,8 @@ test("기기에 저장했던 진행사항 보기는 정한 값이 없는 데몬�
     await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(title) }).first().click();
     await expect(sessionView(page, session.id)).toBeVisible();
     expect((await moved).postDataJSON()).toEqual({ expected_revision: 0, value: "detailed" });
+    // 저장 뒤 다시 읽는 조회가 시험이 끝날 때까지 남아 있을 수 있다.
+    await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("진행 설명 설정을 유지하고 Grove 도구 기록과 추론 요약은 숨긴다", async ({ page }) => {

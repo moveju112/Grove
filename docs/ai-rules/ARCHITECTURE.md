@@ -27,7 +27,9 @@ Grove는 단일 Rust crate 서버와 공용 웹앱/PWA로 구성된다.
 HTTP 인증·Origin·호환성 검사 → 도메인 처리 → SQLite transaction → 상태·이벤트 commit → 응답과 구독자 알림.
 웹은 API snapshot과 SSE 이벤트를 통해 서버 상태를 투영한다.
 답변 중 임시 응답은 연결마다 전체 snapshot(`partial`)을 먼저 보내고, `partial=delta`로 연결한 클라이언트에는 그다음부터 변경분(`partial_delta`)만 보낸다. 만드는 쪽은 `src/events/partial_delta.rs`, 적용하는 쪽은 `web/app/state/partialDelta.ts`이며 `tests/fixtures/partial_delta.json`을 함께 시험한다.
-프로젝트별로 열린 대화와 이어갈 대화는 데몬에 저장한다. 분할 배치와 표시 설정은 기기별로 유지한다.
+프로젝트별로 열린 대화와 이어갈 대화는 데몬에 저장한다. 분할 배치, 테마·글자 크기, 알림, 키보드 설정은 기기별로 유지한다.
+프로젝트 순서·정렬, 새 대화의 마지막 모델·추론·속도, 실행 중 보내기 방식, 최근 시간 범위, 전체 모델 보기는 데몬 설정이며 같은 데몬의 기기가 공유한다. 기기에는 첫 화면을 그릴 직전 값만 둔다. 데몬에 정한 값이 없을 때만 먼저 연결한 기기의 옛 값을 올린다. `evidence: src/settings.rs`, `evidence: web/app/state/sharedPrefs.ts`.
+최초 설정은 데몬 값(계정 로그인·출력 스타일)을 처음 한 번만 묻고, 기기마다 테마와 `Enter로 보내기`만 묻는다. 터치 기기에는 `Enter로 보내기`를 묻지 않는다. `evidence: web/app/components/SetupWizard.tsx`.
 
 기본 Codex 연결(`codex_cli`)은 데몬 계정에 설치된 `codex app-server`와 표준 입출력으로 연결한다. 자격은 CLI가 관리하며 Grove는 `item/agentMessage/delta`를 전달한다. 이전 `codex_oauth` 프로필은 ID와 Grove 이력을 유지한 채 CLI로 전환하고, 전환 이전의 CLI 스레드에 다시 붙지 않는다. CLI로 바뀐 프로필이 후보인 HTTP fallback은 비활성화한다. 새 app-server는 원격 플러그인 skill을 시작 뒤 비동기로 읽으므로, 같은 프로필·실행 위치에서 턴을 마친 app-server가 보고한 skill 개수까지 최대 1초 기다린 뒤 턴을 시작한다. 짧은 목록과 긴 목록이 번갈아 대화에 들어가 문맥이 늘어나는 것을 막는다. `evidence: src/provider/cli/codex.rs`, `src/provider/cli/codex_session.rs`, `src/models.rs`, `src/store.rs`.
 

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { frames } from "./fixture";
-import { apiCall, closeModelSettings, composerCommand, composerOption, composerSetting, ensureProfile, ensureProjects, expectChoice, expectComposerSetting, login, modelSettings, openProjectSettings, script, selectChoice, sessionView, splitNewConversation, startProjectConversation, state } from "./helpers";
+import { apiCall, closeModelSettings, composerCommand, composerOption, composerSetting, ensureProfile, ensureProjects, expectChoice, expectComposerSetting, login, modelSettings, openProjectSettings, script, selectChoice, sessionView, splitNewConversation, startProjectConversation, state, setServerSetting, sharedChoice } from "./helpers";
 
 type Effective = { items: { key: string; effective: unknown; layers: Record<string, { value: unknown; revision: number }> }[] };
 const defaultsKey = "model.default_profile";
@@ -185,10 +185,8 @@ test("프로젝트 기본값은 새 입력창에만 적용하고 기기 선택·
     try {
         await setting(f.a.id, defaultsKey, f.primary.id);
         await setting(f.b.id, defaultsKey, "");
-        await page.addInitScript((profileId) => localStorage.setItem("grove.composer.options", JSON.stringify({
-            mode: "model", profileId, agentId: null, tools: false,
-        })), f.secondary.id);
         await login(page);
+        await setServerSetting("composer.last_model", { profile_id: f.secondary.id, model: null });
         const projects = page.getByTestId("project-row");
         await projects.getByRole("button", { name: f.a.name, exact: true }).click();
         await startProjectConversation(page.getByTestId("project-view").filter({ visible: true }));
@@ -200,7 +198,7 @@ test("프로젝트 기본값은 새 입력창에만 적용하고 기기 선택·
         await expect(view.getByTestId("msg-assistant")).toContainText("default model fixture complete");
         const requests = await (await fetch(`http://127.0.0.1:${state().fixturePort}/requests`)).json() as { model: string; messages: unknown[] }[];
         expect(requests.filter((request) => JSON.stringify(request.messages).includes(f.prefix)).map((request) => request.model)).toEqual(["fixture-default-a"]);
-        expect(await page.evaluate(() => JSON.parse(localStorage.getItem("grove.composer.options")!).profileId)).toBe(f.secondary.id);
+        expect(await sharedChoice("composer.last_model")).toMatchObject({ profile_id: f.secondary.id });
         await setting(f.a.id, defaultsKey, f.secondary.id);
         await expectComposerSetting(view, "모델 프로필", f.primary.id);
         await page.reload();
@@ -328,10 +326,8 @@ test("선택한 프로필이 삭제돼도 다른 공급자로 보내지 않고 �
     const f = await fixture();
     try {
         await setting(f.a.id, defaultsKey, "");
-        await page.addInitScript((profileId) => localStorage.setItem("grove.composer.options", JSON.stringify({
-            mode: "model", profileId, agentId: null, tools: false,
-        })), f.primary.id);
         await login(page);
+        await setServerSetting("composer.last_model", { profile_id: f.primary.id, model: null });
         await page.getByTestId("project-row").getByRole("button", { name: f.a.name, exact: true }).click();
         await startProjectConversation(page.getByTestId("project-view").filter({ visible: true }));
         const area = page.getByLabel("메시지 입력");
