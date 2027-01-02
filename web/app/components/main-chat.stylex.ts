@@ -31,7 +31,7 @@ export const mainStyles = stylex.create({
     model: { minWidth: 0 },
     handed: { color: "var(--text-2)" },
     handedIcon: { flexShrink: 0, marginBlockStart: 2 },
-    reply: { boxSizing: "border-box", minWidth: 0, paddingInline: 16, paddingBlockStart: "var(--spacing-2)", color: "var(--text-2)" },
+    reply: { boxSizing: "border-box", minWidth: 0, paddingInline: "calc(2 * var(--spacing-2))", paddingBlockStart: "var(--spacing-2)", color: "var(--text-2)" },
 
     // 가로로 눕힌 휴대폰처럼 낮은 창에서는 남은 일의 줄을 숨겨 프로젝트 목록의 높이를 지킨다.
     entry: { flexShrink: 1, minWidth: 0, boxSizing: "border-box", width: "100%", borderRadius: 14, backgroundColor: { default: "color-mix(in srgb, var(--ink-row) 45%, transparent)", ':has([aria-current="page"])': "var(--ink-row)" } },
@@ -51,5 +51,5 @@ export const mainStyles = stylex.create({
     guideRecommend: { alignSelf: "flex-start", minHeight: { default: 28, [coarse]: 44 }, paddingInline: 0, textDecorationLine: "underline", textUnderlineOffset: 3 },
     guideStart: { width: { default: "auto", "@media (max-width: 640px)": "100%" }, minHeight: 44, paddingInline: 28, alignSelf: "flex-end" },
 
-    heading: { minWidth: 0, minHeight: 32, paddingInline: 12 },
+    heading: { minWidth: 0, minHeight: 32, paddingInline: "calc(var(--spacing-3) - 8px) 12px" },
 });

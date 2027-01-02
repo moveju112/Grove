@@ -260,7 +260,7 @@ export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS,
                             </Stack>
                         </Button>
                     } endContent={
-                        <Stack direction="horizontal" align="center" gap={0} xstyle={workspaceStyles.recentActions}>
+                        <Stack direction="horizontal" align="center" gap={0} xstyle={[workspaceStyles.recentActions, compact && !dock && workspaceStyles.recentActionsInset]}>
                             <GroveText type="supporting" color="secondary" textWrap="nowrap" xstyle={workspaceStyles.recentTime} data-testid="recent-time">
                                 <When at={it.last_activity_at} relative compact />
                             </GroveText>

@@ -8,7 +8,7 @@ const TOUCH_TEXT = "@supports (-webkit-touch-callout: none)";
 const styles = stylex.create({
     frame: {
         boxSizing: "border-box", position: "relative", zIndex: 1, display: "flex", alignItems: "center", gap: "var(--spacing-2)",
-        paddingBlock: "var(--spacing-1)", paddingInline: "var(--spacing-2)", borderRadius: "var(--radius-element)",
+        paddingBlock: "var(--spacing-1)", paddingInline: "var(--spacing-3)", borderRadius: "var(--radius-element)",
         borderWidth: 1, borderStyle: "solid", borderColor: { default: "var(--color-border-emphasized)", ":focus-within": "var(--color-accent)" },
         backgroundColor: "var(--color-background-surface)",
         // 초점 테두리는 안쪽 입력 요소가 그린다. 바깥 상자에 겹쳐 그리지 않는다.
@@ -28,7 +28,7 @@ const styles = stylex.create({
     },
     input: { flexGrow: 1, flexShrink: 1, flexBasis: 0, padding: 0 },
     areaFrame: { display: "block", paddingBlock: 0, paddingInline: 0 },
-    area: { width: "100%", boxSizing: "border-box", paddingBlock: "var(--spacing-1)", paddingInline: "var(--spacing-2)", resize: "vertical" },
+    area: { width: "100%", boxSizing: "border-box", paddingBlock: "var(--spacing-1)", paddingInline: "var(--field-inset, var(--spacing-3))", resize: "vertical" },
     file: {
         height: "var(--size-element-md)", width: "100%", textAlign: "start", color: "var(--color-text-secondary)", cursor: { default: "pointer", ":disabled": "default" },
         fontFamily: "var(--font-family-body)", lineHeight: "var(--text-body-leading)", fontWeight: "inherit",

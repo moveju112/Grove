@@ -57,13 +57,12 @@ export const chatLayout = stylex.create({
         borderRadius: 18,
         borderColor: "var(--line-strong)",
     },
-    turnStatus: { borderBottomWidth: 1, borderBottomStyle: "solid", borderBottomColor: "var(--line)", minWidth: 0 },
+    turnStatus: { paddingInlineStart: "calc(2 * var(--spacing-2))", borderBottomWidth: 1, borderBottomStyle: "solid", borderBottomColor: "var(--line)", minWidth: 0 },
     turnStatusSummary: { flexGrow: 1, minWidth: 0, overflowWrap: "anywhere" },
     turnStatusAction: { flexShrink: 0 },
     turnStatusIndicator: { flexShrink: 0, color: "var(--brand)" },
     commands: {
         margin: 0,
-        padding: 0,
         listStyle: "none",
         position: "absolute",
         bottom: "calc(100% + 1px)",
@@ -76,7 +75,9 @@ export const chatLayout = stylex.create({
         borderRadius: "var(--radius-element)",
         boxShadow: "var(--shadow-float)",
     },
-    actions: { alignSelf: "flex-end", minHeight: 28 },
+    // 아이콘 버튼의 안쪽 여백만큼 당겨 아이콘을 말풍선 오른쪽 끝·답변 왼쪽 선에 맞춘다.
+    actions: { alignSelf: "flex-end", minHeight: 28, marginInlineEnd: { default: null, ":has(button)": -8 } },
+    answerActions: { marginInlineStart: -8 },
     focusHit: { outline: "2px solid var(--focus)", outlineOffset: 2 },
     // 선택한 글 가까이에 뜨는 인용 버튼. 화면 좌표는 선택 영역에서 계산해 넘긴다.
     quoteFloat: (top: number, left: number) => ({

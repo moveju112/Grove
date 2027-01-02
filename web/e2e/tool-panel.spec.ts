@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
-import { apiCall, expectToolTabsFit, freshProject, login, openSessionMenu, openTool, sessionView, state, toolDock, toolTrigger } from "./helpers";
+import { apiCall, expectToolTabsFit, freshProject, hideOtherRecents, login, openSessionMenu, openTool, sessionView, state, toolDock, toolTrigger } from "./helpers";
 
 type Call = { id: string; status: string };
 const settled = async (path: string, done: (status: string) => boolean) => {
@@ -43,6 +43,8 @@ async function seed(title: string) {
         db.prepare(`INSERT INTO agent_runs(id,parent_session_id,child_session_id,agent_id,profile_id,tools_enabled,depth,status,created_at,updated_at)
             VALUES(?,?,?,'reviewer','p',0,1,'completed',?,?)`).run(`r-${session.id}`, session.id, child.id, at(5), at(5));
     } finally { db.close(); }
+    // 몇 분 전에 쓴 대화로 꾸미므로, 앞선 시험의 더 새로운 대화가 많으면 최근 목록의 첫 쪽에서 밀려난다.
+    await hideOtherRecents(session.id);
     const done = await apiCall<{ id: string }>("POST", `/sessions/${session.id}/tasks`, { command: "echo 첫-작업-끝" });
     await settled(`/tasks/${done.id}`, (status) => status === "completed");
     await apiCall("POST", `/sessions/${session.id}/tasks`, { command: "echo 빌드-시작 >&2; sleep 30" });
