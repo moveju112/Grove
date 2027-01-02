@@ -4,6 +4,8 @@
 //! - 보존 범위 밖 cursor는 `resync` 이벤트 후 종료한다(NET-008).
 //! - 모델 중간 응답(partial)은 DB에 저장하지 않고 구독한 세션에만 보낸다(NET-009).
 
+mod partial_delta;
+
 use crate::App;
 use crate::auth::Principal;
 use crate::error::ApiResult;
@@ -166,11 +168,37 @@ fn partial_event(session_id: &str, snapshot: Option<&Value>, lagged: bool) -> Ev
     Event::default().event("partial").data(serde_json::to_string(&frame).expect("partial JSON"))
 }
 
+/// 연결 하나가 대화별로 마지막에 보낸 snapshot. 변경분은 이 값을 기준으로 만든다.
+struct SentPartials {
+    delta: bool,
+    sent: HashMap<String, Arc<Value>>,
+}
+
+impl SentPartials {
+    /// 보낼 이벤트. 변경분을 받는 연결에서 직전과 같은 값이면 보내지 않는다.
+    fn next(&mut self, session_id: &str, snapshot: Option<Arc<Value>>, lagged: bool) -> Option<Event> {
+        if !self.delta { return Some(partial_event(session_id, snapshot.as_deref(), lagged)); }
+        let old = match &snapshot {
+            Some(new) => self.sent.insert(session_id.to_string(), new.clone()),
+            None => self.sent.remove(session_id),
+        };
+        match (old, &snapshot) {
+            (Some(old), Some(new)) if !lagged => {
+                let change = partial_delta::diff(&old, new)?;
+                Some(Event::default().event("partial_delta").data(json!({ "session_id": session_id, "change": change }).to_string()))
+            }
+            _ => Some(partial_event(session_id, snapshot.as_deref(), lagged)),
+        }
+    }
+}
+
 #[derive(Deserialize)]
 pub struct StreamQuery {
     pub cursor: Option<i64>,
     /// 상세(partial) 스트림을 받을 세션 ID 목록, 쉼표 구분.
     pub sessions: Option<String>,
+    /// `delta`면 첫 snapshot 뒤로 `partial_delta` 변경분만 보낸다. 없으면 이전 클라이언트처럼 매번 전체를 보낸다.
+    pub partial: Option<String>,
 }
 
 enum Out {
@@ -194,6 +222,8 @@ pub async fn stream(
     let began = std::time::Instant::now();
     let sessions: HashSet<String> =
         q.sessions.unwrap_or_default().split(',').filter(|s| !s.is_empty()).map(String::from).collect();
+
+    let mut sent = SentPartials { delta: q.partial.as_deref() == Some("delta"), sent: HashMap::new() };
 
     let (tx, rx) = mpsc::channel::<Out>(64);
     let db = app.db.clone();
@@ -239,7 +269,7 @@ pub async fn stream(
             }
         }
         for (sid, snap) in partials_now {
-            let ev = partial_event(&sid, Some(&snap), false);
+            let Some(ev) = sent.next(&sid, Some(snap), false) else { continue };
             if tx.send(Out::Event(ev)).await.is_err() {
                 return;
             }
@@ -280,16 +310,14 @@ pub async fn stream(
                 msg = partial_rx.recv() => {
                     match msg {
                         Ok((sid, snap)) => {
-                            if sessions.contains(&sid) {
-                                let ev = partial_event(&sid, snap.as_deref(), false);
+                            if sessions.contains(&sid) && let Some(ev) = sent.next(&sid, snap, false) {
                                 if tx.send(Out::Event(ev)).await.is_err() { return; }
                             }
                         }
                         Err(broadcast::error::RecvError::Lagged(_)) => {
                             // 놓친 partial은 현재 snapshot으로 대체한다.
                             for sid in &sessions {
-                                let snap = partials.get(sid);
-                                let ev = partial_event(sid, snap.as_deref(), true);
+                                let Some(ev) = sent.next(sid, partials.get(sid), true) else { continue };
                                 if tx.send(Out::Event(ev)).await.is_err() { return; }
                             }
                         }
@@ -342,6 +370,24 @@ mod tests {
         assert!(partials.get("s").is_none());
         assert!(a.try_recv().unwrap().1.is_none());
         assert!(b.try_recv().unwrap().1.is_none());
+    }
+
+    #[test]
+    fn delta_connection_sends_full_after_start_clear_and_lag_only() {
+        let snap = |text: &str| Some(Arc::new(json!({ "turn_id": "t", "text": text })));
+        let mut sent = SentPartials { delta: true, sent: HashMap::new() };
+        let mut name = |snapshot, lagged| sent.next("s", snapshot, lagged).map(|event| {
+            let debug = format!("{event:?}");
+            if debug.contains("partial_delta") { "delta" } else { "full" }
+        });
+        assert_eq!(name(snap("a"), false), Some("full"));
+        assert_eq!(name(snap("ab"), false), Some("delta"));
+        assert_eq!(name(snap("ab"), false), None, "같은 값은 다시 보내지 않는다");
+        assert_eq!(name(snap("abc"), true), Some("full"), "놓친 뒤에는 기준을 다시 맞춘다");
+        assert_eq!(name(None, false), Some("full"));
+        assert_eq!(name(snap("z"), false), Some("full"), "지운 뒤에는 새 기준이 필요하다");
+        let mut old = SentPartials { delta: false, sent: HashMap::new() };
+        for _ in 0..2 { assert!(!format!("{:?}", old.next("s", snap("a"), false).unwrap()).contains("partial_delta")); }
     }
 
     #[test]
