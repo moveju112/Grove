@@ -88,6 +88,28 @@ async fn wait_file(path: &Path) {
 }
 
 #[tokio::test]
+async fn delta_subscriber_gets_one_snapshot_then_only_growth() {
+    let (mut s, _f, _profile, _, sid) = setup().await;
+    let partials = s.server.as_ref().unwrap().app.partials.clone();
+    partials.set(&sid, json!({ "turn_id": "t", "text": "긴 답변" }));
+    let mut delta = Observer::open(&s, &format!("{sid}&partial=delta"), None).await;
+    let mut full = Observer::open(&s, &sid, None).await;
+    for observer in [&mut delta, &mut full] {
+        let first = observer.until(|name, _| name.starts_with("partial")).await;
+        assert_eq!(first["snapshot"]["text"], "긴 답변", "새 연결은 전체부터 받는다");
+    }
+    partials.set(&sid, json!({ "turn_id": "t", "text": "긴 답변을 잇는다" }));
+    let grown = delta.until(|name, _| name.starts_with("partial")).await;
+    assert_eq!(grown, json!({ "session_id": sid, "change": { "o": { "text": { "s": "을 잇는다" } } } }));
+    let whole = full.until(|name, _| name.starts_with("partial")).await;
+    assert_eq!(whole["snapshot"]["text"], "긴 답변을 잇는다", "이전 클라이언트는 계속 전체를 받는다");
+    partials.clear(&sid);
+    assert!(delta.until(|name, _| name.starts_with("partial")).await["snapshot"].is_null());
+    drop((delta, full));
+    s.stop().await;
+}
+
+#[tokio::test]
 async fn dropping_sse_preserves_partial_and_explicit_cancel_still_works() {
     let (mut s, f, profile, _, sid) = setup().await;
     let mut observer = Observer::open(&s, &sid, None).await;

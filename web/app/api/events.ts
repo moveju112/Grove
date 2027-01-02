@@ -5,6 +5,7 @@ import type { EventHello, EventRecord } from "./generated";
 import { parseContract } from "./validation";
 import { accessToken, checkProtocol, isLoggedIn, refresh, setCapabilities } from "./client";
 import { Cursor, FrameParser, backoff } from "../state/events";
+import { PartialSnapshots } from "../state/partialDelta";
 import { serverTimeZone } from "../state/time";
 import { probeResumedTransport, transportFetch } from "./transport";
 
@@ -152,7 +153,7 @@ export class EventStream {
             let resync = false;
             let reader: ReadableStreamDefaultReader<string> | null = null;
             try {
-                const q = new URLSearchParams({ sessions: this.sessions.join(",") });
+                const q = new URLSearchParams({ sessions: this.sessions.join(","), partial: "delta" });
                 if (this.cursor.seq !== null) q.set("cursor", String(this.cursor.seq));
                 let token = accessToken();
                 let resp = await transportFetch(`/api/v1/events?${q}`, { headers: token ? { authorization: `Bearer ${token}` } : {}, signal });
@@ -174,6 +175,7 @@ export class EventStream {
                 if (!resp.ok || !resp.body) throw new Error(`events HTTP ${resp.status}`);
                 reader = resp.body.pipeThrough(new TextDecoderStream()).getReader();
                 const parser = new FrameParser();
+                const partials = new PartialSnapshots();
                 for (;;) {
                     const { value, done } = await reader.read();
                     if (this.stopped || signal.aborted) break;
@@ -208,7 +210,10 @@ export class EventStream {
                             }
                         } else if (f.event === "partial") {
                             const p = JSON.parse(f.data) as { session_id: string; snapshot: unknown };
-                            this.h.onPartial(p.session_id, p.snapshot);
+                            this.h.onPartial(p.session_id, partials.full(p.session_id, p.snapshot));
+                        } else if (f.event === "partial_delta") {
+                            const p = JSON.parse(f.data) as { session_id: string; change: unknown };
+                            this.h.onPartial(p.session_id, partials.delta(p.session_id, p.change));
                         } else if (f.event === "resync") {
                             resync = true;
                         }

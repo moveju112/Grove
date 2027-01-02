@@ -196,6 +196,43 @@ describe("대화 상세 stream 소유권", () => {
         } finally { stream.stop(); }
     });
 
+    it("변경분은 직전 snapshot에 이어 붙이고, 기준이 없으면 다시 연결해 전체 snapshot부터 받는다", async () => {
+        const controllers: ReadableStreamDefaultController<Uint8Array>[] = [];
+        const urls: string[] = [];
+        vi.stubGlobal("fetch", vi.fn((url: string, init: RequestInit) => {
+            urls.push(url);
+            return Promise.resolve(new Response(new ReadableStream<Uint8Array>({
+                start(c) {
+                    controllers.push(c);
+                    c.enqueue(new TextEncoder().encode('event: hello\ndata: {"cursor":10,"capabilities":[]}\n\n'));
+                    init.signal!.addEventListener("abort", () => c.error(new DOMException("fixture abort", "AbortError")), { once: true });
+                },
+            })));
+        }));
+        const partial = vi.fn();
+        const stream = new EventStream(handlers((status) => {
+            if (status === "offline") queueMicrotask(() => stream.retryNow());
+        }, partial));
+        const send = (at: number, event: string, data: object) =>
+            controllers[at]!.enqueue(new TextEncoder().encode(`event: ${event}\ndata: ${JSON.stringify({ session_id: "s", ...data })}\n\n`));
+        stream.setSessions(["s"]);
+        stream.start(null);
+        try {
+            await vi.waitFor(() => expect(controllers).toHaveLength(1));
+            expect(new URL(urls[0]!, "http://fixture").searchParams.get("partial")).toBe("delta");
+            send(0, "partial", { snapshot: { turn_id: "t", text: "첫" } });
+            send(0, "partial_delta", { change: { o: { text: { s: " 응답" } } } });
+            await vi.waitFor(() => expect(partial).toHaveBeenLastCalledWith("s", { turn_id: "t", text: "첫 응답" }));
+            send(0, "partial", { snapshot: null });
+            send(0, "partial_delta", { change: { o: { text: { s: "기준 없음" } } } });
+            await vi.waitFor(() => expect(controllers).toHaveLength(2));
+            expect(partial).toHaveBeenLastCalledWith("s", null);
+            // 이전 연결의 기준은 새 연결로 넘어오지 않는다.
+            send(1, "partial", { snapshot: { turn_id: "t", text: "전체" } });
+            await vi.waitFor(() => expect(partial).toHaveBeenLastCalledWith("s", { turn_id: "t", text: "전체" }));
+        } finally { stream.stop(); }
+    });
+
     it("잘못된 frame으로 재연결 대기에 들어갈 때도 이전 reader를 해제한다", async () => {
         let controller!: ReadableStreamDefaultController<Uint8Array>;
         let ready!: () => void, waiting!: () => void;

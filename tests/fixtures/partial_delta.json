@@ -1,0 +1,11 @@
+[
+  {"name": "글 뒤에 잇기", "old": {"text": "안녕", "n": 1}, "new": {"text": "안녕하세요", "n": 2}, "change": {"o": {"text": {"s": "하세요"}, "n": {"v": 2}}}},
+  {"name": "첫 글자", "old": {"text": ""}, "new": {"text": "가"}, "change": {"o": {"text": {"v": "가"}}}},
+  {"name": "글 바꾸기와 줄이기", "old": {"a": "가나", "b": "다라"}, "new": {"a": "나나", "b": "다"}, "change": {"o": {"a": {"v": "나나"}, "b": {"v": "다"}}}},
+  {"name": "같음", "old": {"text": "가", "list": [1, {"a": null}]}, "new": {"text": "가", "list": [1, {"a": null}]}, "change": null},
+  {"name": "필드 추가·삭제와 null", "old": {"a": 1, "b": null}, "new": {"b": "x", "c": null}, "change": {"o": {"b": {"v": "x"}, "c": {"v": null}}, "d": ["a"]}},
+  {"name": "배열 항목 변경과 추가", "old": {"parts": ["가", "나"]}, "new": {"parts": ["가", "나다", "라"]}, "change": {"o": {"parts": {"n": 2, "i": [[1, {"s": "다"}]], "p": ["라"]}}}},
+  {"name": "배열 줄이기", "old": [{"s": "running"}, 2, 3], "new": [{"s": "done"}], "change": {"n": 1, "i": [[0, {"o": {"s": {"v": "done"}}}]], "p": []}},
+  {"name": "형식 바꾸기", "old": {"running": null, "x": [1]}, "new": {"running": {"kind": "single", "index": 0}, "x": "1"}, "change": {"o": {"running": {"v": {"kind": "single", "index": 0}}, "x": {"v": "1"}}}},
+  {"name": "이모지 조각과 표현용 이름 충돌", "old": {"v": "👍", "s": "a"}, "new": {"v": "👍🏽", "s": "ab"}, "change": {"o": {"v": {"s": "🏽"}, "s": {"s": "b"}}}}
+]
