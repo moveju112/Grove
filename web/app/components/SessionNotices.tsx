@@ -1,4 +1,4 @@
-import { Banner } from "@astryxdesign/core/Banner";
+import { Banner } from "../ui/Banner";
 import { Text } from "../ui/Text";
 import * as stylex from "@stylexjs/stylex";
 import { Button } from "../design/Button";

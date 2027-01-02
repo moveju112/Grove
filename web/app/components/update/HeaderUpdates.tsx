@@ -1,6 +1,6 @@
 import { useHoverCard } from "@astryxdesign/core/HoverCard";
 import { Stack } from "../../ui/Stack";
-import { StatusDot } from "@astryxdesign/core/StatusDot";
+import { StatusDot } from "../../ui/StatusDot";
 import { Text } from "../../ui/Text";
 import { VisuallyHidden } from "../../ui/VisuallyHidden";
 import { useEffect, useRef, useState } from "react";

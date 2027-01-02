@@ -1,12 +1,13 @@
 import { SidebarLoading } from "./sidebar/SidebarLoading";
 import { HintText } from "../design/HintText";
 import { VisuallyHidden } from "../ui/VisuallyHidden";
-import { LayoutPanel, LayoutHeader } from "@astryxdesign/core/Layout";
+import { LayoutPanel } from "@astryxdesign/core/Layout";
+import { LayoutHeader } from "../ui/Layout";
 import { useResizable } from "@astryxdesign/core/Resizable";
-import { StatusDot } from "@astryxdesign/core/StatusDot";
+import { StatusDot } from "../ui/StatusDot";
 import { ScrollableArea } from "@astryxdesign/core/ScrollableArea";
 import { Popover } from "@astryxdesign/core/Popover";
-import { Banner } from "@astryxdesign/core/Banner";
+import { Banner } from "../ui/Banner";
 import { Center } from "../ui/Center";
 import { dockStyles } from "./sidebar/dock.stylex";
 import { workspaceStyles } from "./workspace.stylex";
@@ -762,7 +763,7 @@ export function Workspace() {
             </MobileDrawer>}
             {/* 배치를 바꿔도 본문은 같은 자리에 남아 작성 중인 입력과 터미널을 유지한다. */}
             <StackItem size="fill" xstyle={workspaceStyles.mainArea}><Stack gap={0} height="100%" xstyle={workspaceStyles.main}>
-            {header && <LayoutHeader height={40} padding={0} hasDivider role="banner" data-ui="workspace-header">
+            {header && <LayoutHeader height={40} role="banner" data-ui="workspace-header">
             <Stack direction="horizontal" align="center" height="100%" gap={narrow ? 1 : 2} paddingInline={narrow ? 2 : 4}>
                 {narrow && sidebarControl}
                 {!narrow && (portrait || !wideSidebar) && brand}

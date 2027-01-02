@@ -1,7 +1,7 @@
 import { Stack as GroveStack } from "../../ui/Stack";
 import { Heading as GroveHeading, Text as GroveText } from "../../ui/Text";
-import { Card } from "@astryxdesign/core/Card";
-import { Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@astryxdesign/core/Table";
+import { Card } from "../../ui/Card";
+import { Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "../../ui/Table";
 import { Button as GroveButton } from "../../design/Button";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { readGitContext, type GitContext } from "../../api/gitContext";
@@ -100,7 +100,7 @@ export function GitContextOverview({ projectId, head, refreshSignal }: {
                         </GroveStack></ContextField>
                     </GroveStack>
                     <GroveText type="supporting" color="secondary">조회 결과는 실행 허가가 아닙니다.</GroveText>
-                    {data.status !== "stale" && <Table density="compact"><TableHeader><TableRow isHeaderRow><TableHeaderCell scope="col">작업</TableHeaderCell><TableHeaderCell scope="col">현재 제한</TableHeaderCell></TableRow></TableHeader><TableBody>
+                    {data.status !== "stale" && <Table><TableHeader><TableRow><TableHeaderCell scope="col">작업</TableHeaderCell><TableHeaderCell scope="col">현재 제한</TableHeaderCell></TableRow></TableHeader><TableBody>
                         {authority.actions.map((action) => <TableRow key={action.id}>
                             <TableHeaderCell scope="row"><GroveText type="supporting">{action.id}</GroveText></TableHeaderCell>
                             <TableCell><GroveText type="supporting">{action.status === "blocked" ? "제한" : "실행 시 재검사"} · {action.reason}</GroveText></TableCell>

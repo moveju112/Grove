@@ -1,4 +1,4 @@
-import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
+import { List as GroveList, ListItem as GroveListItem } from "../ui/List";
 import { Stack as GroveStack } from "../ui/Stack";
 import { Heading as GroveHeading, Text as GroveText } from "../ui/Text";
 import { Button as GroveButton } from "../design/Button";
@@ -118,7 +118,7 @@ export function AddProjectDialog({ onDone, onClose, blockedReason, beforeMutatio
                         hasAutoFocus
                     />
                 {suggestions.length > 0 && (
-                    <GroveList density="compact" edge="flush" hasDividers aria-label="경로 제안">
+                    <GroveList density="compact" hasDividers aria-label="경로 제안">
                         {suggestions.map((s) => (
                             <GroveListItem key={s} label={<GroveButton density="compact" appearance="link" onClick={() => { setSuggestions([]); void browse(s); }}>{s}</GroveButton>} />
                         ))}
@@ -136,7 +136,7 @@ export function AddProjectDialog({ onDone, onClose, blockedReason, beforeMutatio
                     </GroveText>
                 )}
                 {dirs && (
-                    <GroveList density="compact" edge="flush" hasDividers aria-label="하위 폴더">
+                    <GroveList density="compact" hasDividers aria-label="하위 폴더">
                         {dirs.entries.length === 0 && <GroveListItem label={<GroveText type="supporting" color="secondary">하위 폴더 없음</GroveText>} />}
                         {dirs.entries.map((d) => (
                             <GroveListItem key={d.path} label={
@@ -190,7 +190,7 @@ function CloneRepo({ target: initialTarget, blockedReason, onCreate }: {
         </GroveStack>
         {search && search.status !== "success" && <GroveText as="p" display="block" type="supporting" color="warning" role="status">{search.error}</GroveText>}
         {search?.status === "success" && (
-            <GroveList density="compact" edge="flush" hasDividers>
+            <GroveList density="compact" hasDividers>
                 {search.repositories.length === 0 && <GroveListItem label={<GroveText type="supporting" color="secondary">결과 없음</GroveText>} />}
                 {search.repositories.map((r) => (
                     <GroveListItem key={r.full_name} label={<>

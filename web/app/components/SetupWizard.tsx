@@ -1,7 +1,7 @@
-import { Card } from "@astryxdesign/core/Card";
+import { Card } from "../ui/Card";
 import { Center } from "../ui/Center";
 import { Heading, Text } from "../ui/Text";
-import { ProgressBar } from "@astryxdesign/core/ProgressBar";
+import { ProgressBar } from "../ui/ProgressBar";
 import { Stack } from "../ui/Stack";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, api, isTransportError, logout, newKey } from "../api/client";

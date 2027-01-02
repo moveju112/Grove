@@ -1,6 +1,6 @@
 import { CodeBlock } from "../design/CodeBlock";
 import { StatusBadge } from "../design/StatusBadge";
-import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
+import { List as GroveList, ListItem as GroveListItem } from "../ui/List";
 import { Stack as GroveStack } from "../ui/Stack";
 import { Heading as GroveHeading, Text as GroveText } from "../ui/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
@@ -225,7 +225,7 @@ export function GitPanel({ projectId }: { projectId: string }) {
                     onClick={() => start({ op: "stash-save", body: { message: stashMessage, expected_fingerprint: s.fingerprint } })}>stash 저장</ServerActionButton>
             </GroveStack>
             {stashes.error ? <GroveText as="p" display="block" type="inherit" color="error" role="alert">stash 목록 조회 실패</GroveText> : !stashes.data ? <GroveText as="p" display="block" type="inherit" color="inherit" role="status">stash 목록 조회 중…</GroveText> :
-                <GroveList density="compact" edge="flush">{stashes.data.stashes.map((stash) => <GroveListItem key={`${stash.reference}:${stash.oid}`}
+                <GroveList density="compact">{stashes.data.stashes.map((stash) => <GroveListItem key={`${stash.reference}:${stash.oid}`}
                     label={<Tooltip content={`${stash.reference} ${stash.subject}`} hasHoverIndication={false}>
                         <GroveText maxLines={1} hasTruncateTooltip={false}><code>{stash.reference}</code> {stash.subject}</GroveText>
                     </Tooltip>}

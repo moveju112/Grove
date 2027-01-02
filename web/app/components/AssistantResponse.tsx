@@ -1,6 +1,6 @@
 import { Stack } from "../ui/Stack";
 import { Text } from "../ui/Text";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { List, ListItem } from "../ui/List";
 import type { CliActivity, CliWorkStep, FileChangeRef, LiveProgress } from "../api/generated";
 import { DetailDialog } from "./ui/Controls";
 import { Markdown } from "./Markdown";
@@ -131,7 +131,7 @@ function CliWork({ responses, open, active }: { responses: readonly ResponseCont
     const omitted = responses.reduce((total, response) => total + (response.cli_activity_omitted ?? 0), 0);
     return <DetailDialog key={String(open)} label="CLI 작업" title="CLI 작업" data-testid="cli-work" inline={open}>
         {omitted > 0 && <Text type="supporting" color="secondary">이전 작업 {omitted}건은 기록 한도를 넘었어요.</Text>}
-        <List density="compact" edge="flush" aria-label="CLI 작업 내역">
+        <List density="compact" aria-label="CLI 작업 내역">
             {entries.map((item, index) => <ListItem key={index} align="first-line" data-testid="cli-work-item"
                 label={<Text type="supporting">{activityLabel(item)}{item.program && <> · {item.program}</>}</Text>}
                 description={item.paths?.map((path, i) => <Text key={i} display="block" type="supporting" maxLines={1}>{path}</Text>)}
@@ -190,7 +190,7 @@ function OrderedCliWork({ content, prior, open, active, live }: {
     if (!entries.length && !changes.length && !omitted) return null;
     return <DetailDialog key={String(open)} label="작업 과정" title="작업 과정" data-testid="cli-work" inline={open}>
         {omitted > 0 && <Text type="supporting" color="secondary">이전 작업 {omitted}건은 기록 한도를 넘었어요.</Text>}
-        {entries.length > 0 && <List density="compact" edge="flush" aria-label="작업 진행 순서">
+        {entries.length > 0 && <List density="compact" aria-label="작업 진행 순서">
             {entries.map((step, index) => {
                 if (step.kind === "text") return <ListItem key={index} align="first-line" data-testid="cli-work-text"
                     label={<Markdown text={step.text} />} />;
@@ -228,7 +228,7 @@ export function AssistantResponse({ content, prior, live = false, showProgress =
     return <Stack gap={2} width="100%" maxWidth="100%">
         {!ordered && showProgress && progress.length > 0 && <DetailDialog key={`progress-${progressOpen}`} data-testid={`${prefix}-progress`}
             label="진행 설명" inline={progressOpen} title="진행 설명">
-            <List density="compact" edge="flush" listStyle="decimal" start={progressStart} aria-label="진행 설명 순서">
+            <List density="compact" listStyle="decimal" start={progressStart} aria-label="진행 설명 순서">
                 {progress.map(({ text, at }, index) => <ListItem key={index} align="first-line" data-testid="progress-step"
                     label={<Markdown text={text} />} endContent={!progressActive && at && <Text type="supporting" color="secondary">
                         <When at={at} absolute part="time" titlePart="datetime" />

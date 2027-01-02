@@ -1,4 +1,4 @@
-import { Card, type CardVariant } from "@astryxdesign/core/Card";
+import { Card, type CardVariant } from "../ui/Card";
 import { Stack } from "../ui/Stack";
 import type { HTMLAttributes, ReactNode } from "react";
 

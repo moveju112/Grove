@@ -1,6 +1,6 @@
-import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
+import { List as GroveList, ListItem as GroveListItem } from "../ui/List";
 import { Heading as GroveHeading, Text as GroveText } from "../ui/Text";
-import { Link } from "@astryxdesign/core/Link";
+import { Link } from "../ui/Link";
 import { Button as GroveButton } from "../design/Button";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ActionMenu } from "./ui/Controls";
@@ -243,7 +243,7 @@ export function FilesView({ tabId, projectId, initial: start }: { tabId: string;
                     <GroveText type="supporting" color="secondary">원문과 대상 경로를 확인한 뒤 새 작업을 시작하세요.</GroveText>
                 </Stack>}
                 {listing.loading && (!listing.data || listing.isPreviousData) && <LoadingBar label="폴더 목록 불러오는 중…" />}
-                <GroveList density="compact" edge="flush" hasDividers>
+                <GroveList density="compact" hasDividers>
                     {entries.map((e) => (
                         <GroveListItem key={e.path} {...CONTEXT_ROW} data-testid="file-row" label={<>
                             <GroveButton

@@ -2,7 +2,7 @@ import { Fragment, useState, type ReactNode } from "react";
 import { Skeleton } from "../../design/Skeleton";
 import { Stack } from "../../ui/Stack";
 import { Heading, Text } from "../../ui/Text";
-import { Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@astryxdesign/core/Table";
+import { Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "../../ui/Table";
 import { Button } from "../../design/Button";
 import { Select } from "../../design/Select";
 import type { UsageDashboard as Report, UsageMetrics } from "../../api/generated";
@@ -32,9 +32,9 @@ const cacheWrites = (m: UsageMetrics) => m.responses > 0 && m.cache_write_unrepo
 
 /** 고정 숫자 열·우측 정렬. 좁은 화면에서도 표 안에서만 스크롤한다. */
 function UsageTable({ columns, rows, label, testId }: { columns: Column[]; rows: Row[]; label: string; testId?: string }) {
-    return <Table density="compact" dividers="none" textOverflow="truncate" aria-label={label} data-testid={testId}
+    return <Table dividers="none" textOverflow="truncate" aria-label={label} data-testid={testId}
         xstyle={styles.table(columns.reduce((sum, column) => sum + column.width, 0))}>
-        <TableHeader><TableRow isHeaderRow>{columns.map((column, index) => <TableHeaderCell key={column.label} scope="col"
+        <TableHeader><TableRow>{columns.map((column, index) => <TableHeaderCell key={column.label} scope="col"
             xstyle={[styles.cell(column.width, index === 0), styles.headerCell, column.left && styles.left]}>{column.label}</TableHeaderCell>)}</TableRow></TableHeader>
         <TableBody>{rows.map((row, index) => <Fragment key={row.key}>
             <TableRow xstyle={[index > 0 && styles.tableRow]}>{row.cells.map((cell, i) => i === 0

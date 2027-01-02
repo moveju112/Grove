@@ -1,6 +1,6 @@
 import { Stack as GroveStack } from "../ui/Stack";
 import { Text as GroveText } from "../ui/Text";
-import { ProgressBar } from "@astryxdesign/core/ProgressBar";
+import { ProgressBar } from "../ui/ProgressBar";
 import { Center } from "../ui/Center";
 import { noticeStyles } from "../design/notices.stylex";
 

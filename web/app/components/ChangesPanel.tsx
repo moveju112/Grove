@@ -1,6 +1,6 @@
 import { CodeBlock } from "../design/CodeBlock";
 import { Code } from "../ui/Code";
-import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
+import { List as GroveList, ListItem as GroveListItem } from "../ui/List";
 import { Stack as GroveStack } from "../ui/Stack";
 import { Text as GroveText } from "../ui/Text";
 import { Button as GroveButton } from "../design/Button";
@@ -138,7 +138,7 @@ export function ChangesPanel({ sessionId, projectId, open, disabled }: { session
                                 다시 적용
                             </ServerActionButton>
                         </GroveStack>
-                        <GroveList density="compact" edge="flush" hasDividers>
+                        <GroveList density="compact" hasDividers>
                             {g.items.map((c) => (
                                 <GroveListItem key={c.id} align="first-line" data-testid="change-row" data-state={c.undone_at ? "undone" : "applied"} label={<GroveStack gap={1} xstyle={gitPanelStyles.shrink}>
                                     <GroveText type="supporting" maxLines={1}><code title={c.path}>{c.path}</code></GroveText>

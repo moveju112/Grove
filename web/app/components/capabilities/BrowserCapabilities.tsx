@@ -1,6 +1,6 @@
 import { Stack as GroveStack } from "../../ui/Stack";
 import { Text as GroveText } from "../../ui/Text";
-import { Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@astryxdesign/core/Table";
+import { Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "../../ui/Table";
 import { Button as GroveButton } from "../../design/Button";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollableArea } from "@astryxdesign/core/ScrollableArea";
@@ -34,9 +34,9 @@ export function BrowserCapabilitiesPanel({ snapshot }: { snapshot: BrowserCapabi
     return <GroveStack gap={0} data-testid="browser-capabilities">
         <GroveText as="p" display="block" type="inherit" color="inherit">보안 컨텍스트: <strong>{snapshot.secureContext ? "예" : "아니요"}</strong></GroveText>
         {!snapshot.secureContext && <GroveText as="p" display="block" type="supporting" color="warning">알림·Clipboard·파일 시스템 접근에는 HTTPS 또는 localhost가 필요합니다.</GroveText>}
-        <ScrollableArea axis="inline" label="이 기기의 브라우저 기능 표" maxWidth="100%"><Table density="compact">
+        <ScrollableArea axis="inline" label="이 기기의 브라우저 기능 표" maxWidth="100%"><Table>
             <caption>이 기기의 브라우저 기능</caption>
-            <TableHeader><TableRow isHeaderRow><TableHeaderCell scope="col">기능</TableHeaderCell><TableHeaderCell scope="col">API 지원</TableHeaderCell><TableHeaderCell scope="col">권한</TableHeaderCell><TableHeaderCell scope="col">조건·대안</TableHeaderCell></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHeaderCell scope="col">기능</TableHeaderCell><TableHeaderCell scope="col">API 지원</TableHeaderCell><TableHeaderCell scope="col">권한</TableHeaderCell><TableHeaderCell scope="col">조건·대안</TableHeaderCell></TableRow></TableHeader>
             <TableBody>{snapshot.items.map((item) => <TableRow key={item.id} data-testid={`browser-capability-${item.id}`}>
                 <TableHeaderCell scope="row">{item.label}</TableHeaderCell>
                 <TableCell>{item.supported ? "지원" : item.secureRequired && !snapshot.secureContext ? "미노출·보안 컨텍스트에서 재확인" : "미지원"}</TableCell>

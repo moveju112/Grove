@@ -1,6 +1,6 @@
 import { Stack as GroveStack } from "../ui/Stack";
 import { Text as GroveText } from "../ui/Text";
-import { Link } from "@astryxdesign/core/Link";
+import { Link } from "../ui/Link";
 import { Button as GroveButton } from "../design/Button";
 import { useEffect, useRef, useState } from "react";
 import { DetailDialog } from "./ui/Controls";

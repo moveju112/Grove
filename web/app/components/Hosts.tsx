@@ -1,9 +1,9 @@
-import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
+import { List as GroveList, ListItem as GroveListItem } from "../ui/List";
 import { Code } from "../ui/Code";
 import { DropdownMenu, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
 import { Stack as GroveStack, StackItem } from "../ui/Stack";
 import { Heading as GroveHeading, Text as GroveText } from "../ui/Text";
-import { Link } from "@astryxdesign/core/Link";
+import { Link } from "../ui/Link";
 import { Button as GroveButton } from "../design/Button";
 import { useEffect, useState } from "react";
 import { CreationDialog } from "./create/CreationDialog";
@@ -146,7 +146,7 @@ function HostsPanel() {
     return (
         <GroveStack gap={2}>
             <GroveText as="p" display="block" type="supporting" color="inherit">현재 호스트: <Code>{location.origin}</Code></GroveText>
-            <GroveList density="compact" edge="flush" hasDividers aria-label="등록한 호스트">
+            <GroveList density="compact" hasDividers aria-label="등록한 호스트">
                 {recentHosts(hosts).map((host) => (
                     <GroveListItem key={host.origin} data-testid="host-row" label={<>
                         <strong>{host.alias}</strong>
@@ -222,7 +222,7 @@ function DaemonsPanel({ current, onAdd }: { current: SavedServer; onAdd?: () => 
     };
     return (
         <GroveStack gap={2} aria-busy={busy}>
-            <GroveList density="compact" edge="flush" hasDividers aria-label="등록한 데몬">
+            <GroveList density="compact" hasDividers aria-label="등록한 데몬">
                 {servers.map((server) => {
                     const here = server.id === current.id;
                     return <GroveListItem key={server.id} data-testid="daemon-row"

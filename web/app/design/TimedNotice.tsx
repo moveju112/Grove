@@ -1,4 +1,4 @@
-import { Banner, type BannerProps } from "@astryxdesign/core/Banner";
+import { Banner, type BannerProps } from "../ui/Banner";
 import { Stack } from "../ui/Stack";
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";

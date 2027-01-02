@@ -2,7 +2,7 @@ import { Stack as GroveStack } from "../../ui/Stack";
 import { Button as GroveButton } from "../../design/Button";
 import { useEffect } from "react";
 import { checkCompatibility, startLifecycle, useLifecycle } from "./lifecycle";
-import { Banner } from "@astryxdesign/core/Banner";
+import { Banner } from "../../ui/Banner";
 import { noticeStyles } from "../../design/notices.stylex";
 import { ErrorNotice } from "../../design/TimedNotice";
 

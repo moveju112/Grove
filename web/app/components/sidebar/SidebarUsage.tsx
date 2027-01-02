@@ -1,9 +1,9 @@
 import { Skeleton } from "../../design/Skeleton";
 import { Grid } from "../../ui/Grid";
-import { Link } from "@astryxdesign/core/Link";
+import { Link } from "../../ui/Link";
 import { Stack } from "../../ui/Stack";
-import { ProgressBar } from "@astryxdesign/core/ProgressBar";
-import { StatusDot } from "@astryxdesign/core/StatusDot";
+import { ProgressBar } from "../../ui/ProgressBar";
+import { StatusDot } from "../../ui/StatusDot";
 import { Text as GroveText } from "../../ui/Text";
 import { useEffect, useState, type ReactNode } from "react";
 import { api, isTransportError } from "../../api/client";

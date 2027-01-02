@@ -8,7 +8,7 @@ import { RevealText } from "./RevealText";
 import { SentenceText } from "./HelpTip";
 import { Stack } from "../ui/Stack";
 import { Center } from "../ui/Center";
-import { Card } from "@astryxdesign/core/Card";
+import { Card } from "../ui/Card";
 import { Button } from "../design/Button";
 
 export function Login() {

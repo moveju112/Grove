@@ -37,10 +37,17 @@ Fix: 결과 불명은 [DB_RULES.md](DB_RULES.md)·[ENUM_CODES.md](ENUM_CODES.md)
 
 ## 무관한 Astryx 컴포넌트의 여백이 바뀜
 
-Symptom: 앱 StyleX 스타일 하나를 추가했더니 다른 화면의 Astryx `ListItem` 높이·여백이 바뀐다.
-Cause: 앱의 `paddingBlock: "var(--spacing-1)"` 같은 속성·값 쌍이 Astryx dist CSS와 같은 원자 클래스 이름을 만들고, 앱 CSS에서 다시 정의되면서 Astryx 규칙끼리의 적용 순서가 바뀌었다.
-Fix: 앱 스타일에서 Astryx 내부와 겹치는 spacing 변수 값 대신 px 값을 쓰고, 영향 화면의 배치 e2e로 확인한다. 토큰을 유지해야 하는 `web/app/ui/` 부품은 `var(--spacing-1, 0px)`처럼 쓰이지 않는 대체값을 붙여 다른 클래스로 만든다. `--text-*-leading`은 값이 `inherit`일 수 있어 대체값도 `inherit`이어야 한다.
-근거: `evidence: web/app/ui/spacing.stylex.ts`, `evidence: web/app/components/composer.stylex.ts`, `evidence: web/e2e/attachment-layout.mobile.spec.ts`.
+Symptom: 앱 StyleX 스타일 하나를 추가했더니 다른 화면의 Astryx 컴포넌트 높이·여백이 바뀐다.
+Cause: StyleX는 속성·값이 같으면 같은 원자 클래스를 만든다. 앱의 선언이 Astryx dist CSS와 같은 클래스가 되면 더 강한 앱 레이어에서 다시 정의되어 Astryx 규칙과 테마의 순서를 뒤집는다.
+Fix: 앱 클래스는 `vite.config.ts`의 `classNamePrefix`로 Astryx와 갈라 둔다. 이 값을 지우지 않는다.
+근거: `evidence: web/vite.config.ts`.
+
+## 호출부의 여백·테두리가 자체 부품에 먹지 않음
+
+Symptom: `web/app/ui/` 부품에 `xstyle`로 `padding`이나 `paddingInline`을 줬는데 그대로다.
+Cause: StyleX는 선언 순서와 무관하게 `paddingInlineStart`가 `paddingInline`을, `paddingInline`이 `padding`을 이긴다.
+Fix: 부품은 가장 넓은 속성으로 기본값을 정하고, 양끝이 다르면 `paddingInline: "var(--cell-start) var(--cell-end)"`처럼 변수로 나눈다. 디자인 CSS가 바꿔야 하는 크기는 인라인 `style`이 아닌 클래스로 정한다.
+근거: `evidence: web/app/ui/Table.tsx`, `evidence: web/app/ui/Layout.tsx`.
 
 ## Claude Code 코드 모드의 실행 중 도구가 보이지 않음
 

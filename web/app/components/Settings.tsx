@@ -1,5 +1,5 @@
 import { usePendingAction } from "../state/usePendingAction";
-import { Card } from "@astryxdesign/core/Card";
+import { Card } from "../ui/Card";
 import { Notice } from "../design/Notice";
 import { Code } from "../ui/Code";
 import { contentStyles } from "../design/content.stylex";
@@ -48,7 +48,7 @@ import { Stack, StackItem } from "../ui/Stack";
 import { Grid } from "../ui/Grid";
 import { settingsStyles } from "../design/settings.stylex";
 import { Heading, Text } from "../ui/Text";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { List, ListItem } from "../ui/List";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { TextInput, TextArea } from "../design/Fields";
 import { Slider } from "@astryxdesign/core/Slider";
@@ -504,7 +504,7 @@ function Secrets() {
     const save = useSave();
     return (
         <>
-            <List density="compact" edge="flush">
+            <List density="compact">
                 {(list.data ?? []).map((s) => (
                     <ListItem key={s.id} label={<>
                         {s.label} <code>{s.masked}</code> {s.used_by.length > 0 && <Text as="span" type="supporting" color="secondary">사용: {s.used_by.join(", ")}</Text>}

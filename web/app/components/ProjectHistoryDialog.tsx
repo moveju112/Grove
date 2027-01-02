@@ -3,7 +3,7 @@ import { useCollapsible } from "@astryxdesign/core/Collapsible";
 import { Stack, StackItem } from "../ui/Stack";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Heading, Text as GroveText } from "../ui/Text";
-import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
+import { List as GroveList, ListItem as GroveListItem } from "../ui/List";
 import { Button as GroveButton } from "../design/Button";
 import { StatusBadge } from "../design/StatusBadge";
 import { ApiError, api } from "../api/client";
@@ -51,9 +51,9 @@ export function ProjectHistoryDialog({ project, narrow, open, onClose }: { proje
             </GroveButton>}
         </Stack>
         <Stack id={panelId} role={narrow ? "tabpanel" : undefined} aria-label={narrow ? (archived ? "보관된 대화" : "대화") : undefined}>
-            {q ? <GroveList density="compact" edge="flush" hasDividers aria-label="검색 결과">
+            {q ? <GroveList density="compact" hasDividers aria-label="검색 결과">
                 <SearchResultPage offset={0} key={`${project.id}:${archived}`} projectId={project.id} q={q} narrow={narrow} archived={archived} open={open} />
-            </GroveList> : <GroveList density="compact" edge="flush" hasDividers>
+            </GroveList> : <GroveList density="compact" hasDividers>
                 <SessionPageList key={String(archived)} projectId={project.id} cursor="" previousDay="" narrow={narrow} archived={archived} open={open} />
             </GroveList>}
         </Stack>

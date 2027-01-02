@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
-import { Card } from "@astryxdesign/core/Card";
+import { Card } from "../ui/Card";
 import { Stack } from "../ui/Stack";
 import { Heading, Text } from "../ui/Text";
 import { settingsStyles } from "../design/settings.stylex";

@@ -1,7 +1,7 @@
-import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
+import { List as GroveList, ListItem as GroveListItem } from "../ui/List";
 import { Stack as GroveStack } from "../ui/Stack";
 import { Heading as GroveHeading, Text as GroveText } from "../ui/Text";
-import { Link } from "@astryxdesign/core/Link";
+import { Link } from "../ui/Link";
 import { Button as GroveButton } from "../design/Button";
 import { StatusBadge } from "../design/StatusBadge";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -21,7 +21,7 @@ import { DetailDialog } from "./ui/Controls";
 import { LoadingBar } from "./LoadingScreen";
 import { TextInput, FileInput } from "../design/Fields";
 import { CreationDialog } from "./create/CreationDialog";
-import { Card } from "@astryxdesign/core/Card";
+import { Card } from "../ui/Card";
 import { Center } from "../ui/Center";
 import { Code } from "../ui/Code";
 import { contentStyles } from "../design/content.stylex";
@@ -171,7 +171,7 @@ export function DeviceConnections() {
             {error && !issueOpen && <GroveText as="p" display="block" type="inherit" color="error" role="alert">{error}</GroveText>}
             {!!devices.error && <GroveText as="p" display="block" type="inherit" color="error" role="alert">등록한 기기를 불러오지 못했어요.</GroveText>}
             {!!list.error && <GroveText as="p" display="block" type="inherit" color="error" role="alert">등록 링크를 불러오지 못했어요.</GroveText>}
-            <GroveList aria-label="기기·등록 링크 목록" density="compact" edge="flush" hasDividers>
+            <GroveList aria-label="기기·등록 링크 목록" density="compact" hasDividers>
                 {activeDevices.filter((device) => device.kind === "device").map((device) => {
                     const session = sessions.get(device.id);
                     const ownLastUsed = device.last_used_at ?? "";

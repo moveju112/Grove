@@ -1,6 +1,6 @@
 import { Heading as GroveHeading, Text as GroveText } from "../../ui/Text";
 import { Stack as GroveStack } from "../../ui/Stack";
-import { Card } from "@astryxdesign/core/Card";
+import { Card } from "../../ui/Card";
 import { CodeBlock } from "../../design/CodeBlock";
 import { Button as GroveButton } from "../../design/Button";
 import { useEffect, useState, useSyncExternalStore } from "react";

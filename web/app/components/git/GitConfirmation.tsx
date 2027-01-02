@@ -1,5 +1,5 @@
 import { CodeBlock } from "../../design/CodeBlock";
-import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
+import { List as GroveList, ListItem as GroveListItem } from "../../ui/List";
 import { Stack as GroveStack } from "../../ui/Stack";
 import { Heading as GroveHeading, Text as GroveText } from "../../ui/Text";
 import { Button as GroveButton } from "../../design/Button";
@@ -22,7 +22,7 @@ export function GitConfirmation({ projectId, review, onConfirm, onCancel }: {
                 : "선택한 stash를 index·작업 트리에 적용하고 성공하면 목록에서 삭제합니다. 충돌하거나 적용에 실패하면 stash를 보존하며 충돌 상태를 자동으로 되돌리지 않습니다."}</GroveText>
             <GroveText as="p" display="block" type="inherit" color="inherit">프로젝트 <code>{projectId}</code></GroveText>
             {review.action.operation === "stash_pop" && <GroveText as="p" display="block" type="inherit" color="inherit">stash <code>{review.action.stash_oid}</code></GroveText>}
-            <GroveList density="compact" edge="flush" listStyle="disc">{review.paths.map((path) => <GroveListItem key={path} label={<code>{path}</code>} />)}</GroveList>
+            <GroveList density="compact" listStyle="disc">{review.paths.map((path) => <GroveListItem key={path} label={<code>{path}</code>} />)}</GroveList>
             <CodeBlock code={review.summary} />
             <GroveText as="p" display="block" type="supporting" color="secondary">확인 후 상태가 바뀌면 실행하지 않습니다.</GroveText>
             <GroveStack direction="horizontal" align="center" gap={1.5}>

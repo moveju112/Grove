@@ -1,10 +1,10 @@
 import { SidebarLoading } from "./SidebarLoading";
 import { HintText } from "../../design/HintText";
 import { Icon } from "../icons";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { List, ListItem } from "../../ui/List";
 import { Stack as GroveStack, StackItem } from "../../ui/Stack";
 import { VisuallyHidden } from "../../ui/VisuallyHidden";
-import { StatusDot } from "@astryxdesign/core/StatusDot";
+import { StatusDot } from "../../ui/StatusDot";
 import { Heading, Text as GroveText } from "../../ui/Text";
 import { Button as GroveButton } from "../../design/Button";
 import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
@@ -145,7 +145,7 @@ function ProjectWorkspaceTree({ project, children, open, narrow }: {
             {groups.map((g) => (
                     <GroveStack as="section" gap={0} paddingInlineStart={2} key={g.id ?? "root"} aria-label={`워크스페이스 ${g.name}`} data-testid="sidebar-workspace" data-worktree={g.id ?? ""}>
                         <Heading level={3} type="navigation" color="secondary">{g.name}</Heading>
-                        <List density="compact" edge="flush">
+                        <List density="compact">
                             {g.items.map((item) => <SessionRow key={item.session.id} item={item} open={open} narrow={narrow} />)}
                         </List>
                     </GroveStack>

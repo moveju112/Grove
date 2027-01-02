@@ -1,7 +1,7 @@
-import { Icon as AstryxIcon, type IconColor, type IconType } from "@astryxdesign/core/Icon";
+import { DrawnIcon, type Glyph, type IconColor } from "../ui/Icon";
 import type { SVGProps } from "react";
 
-// 앱 고유 도형은 Astryx Icon의 component mode로 렌더링한다. 새싹 도형은 브랜드 계약이다.
+// 새싹 도형은 브랜드 계약이다.
 const PATHS = {
     usage: <><path d="M4 3v17h17M8 16v-4M13 16V8M18 16V5" /></>,
     plus: <path d="M12 5v14M5 12h14" />,
@@ -56,20 +56,20 @@ const PATHS = {
 
 export type IconName = keyof typeof PATHS;
 
-function glyph(name: IconName): IconType {
-    return function Glyph(props: SVGProps<SVGSVGElement>) {
+function glyph(name: IconName): Glyph {
+    return function Shape(props: SVGProps<SVGSVGElement>) {
         return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={name === "assistant" ? 1.6 : 1.5}
             strokeLinecap="round" strokeLinejoin="round" {...props}>{PATHS[name]}</svg>;
     };
 }
 
-const GLYPHS = Object.fromEntries((Object.keys(PATHS) as IconName[]).map((name) => [name, glyph(name)])) as Record<IconName, IconType>;
+const GLYPHS = Object.fromEntries((Object.keys(PATHS) as IconName[]).map((name) => [name, glyph(name)])) as Record<IconName, Glyph>;
 
 export const searchGlyph = GLYPHS.search;
 
 export function Icon({ name, size = 18, color = "inherit", ...props }: {
     name: IconName; size?: number | string; color?: IconColor; "data-testid"?: string;
 }) {
-    const tier = typeof size !== "number" ? "md" : size <= 12 ? "xsm" : size <= 16 ? "sm" : size <= 20 ? "md" : "lg";
-    return <AstryxIcon {...props} icon={GLYPHS[name]} size={tier} color={color} focusable="false" />;
+    const tier = typeof size !== "number" ? 18 : size <= 12 ? 12 : size <= 16 ? 16 : size <= 20 ? 18 : 24;
+    return <DrawnIcon {...props} glyph={GLYPHS[name]} size={tier} color={color} />;
 }

@@ -9,7 +9,7 @@ import { SentenceText } from "./HelpTip";
 import { Icon } from "./icons";
 import { useLifecycle } from "./pwa/lifecycle";
 import { hasPendingInput, trackPendingInput } from "./pwa/pendingInput";
-import { Banner } from "@astryxdesign/core/Banner";
+import { Banner } from "../ui/Banner";
 import { noticeStyles } from "../design/notices.stylex";
 import { ErrorNotice } from "../design/TimedNotice";
 

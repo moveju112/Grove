@@ -1,6 +1,6 @@
 import { Stack as GroveStack } from "../../ui/Stack";
-import { Card } from "@astryxdesign/core/Card";
-import { Divider } from "@astryxdesign/core/Divider";
+import { Card } from "../../ui/Card";
+import { Divider } from "../../ui/Divider";
 import { Code } from "../../ui/Code";
 import { Heading as GroveHeading, Text as GroveText } from "../../ui/Text";
 import type { ReadErrorCode, SafeSettings, SourceId, SourceSettings, SourceSettingsPanelProps } from "./types";
