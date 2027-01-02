@@ -10,10 +10,12 @@ export type HintOptions = {
     focus: "keyboard" | "any" | "none";
     /** 누르면 물러난다. 조작을 가리는 짧은 도움말에 쓴다. */
     hidesOnPress?: boolean;
+    /** 고정하지 않았어도 바깥을 누르면 닫는다. */
+    hidesOnOutsidePress?: boolean;
 };
 
 /** 마우스를 올리거나 초점을 옮기거나 손가락으로 눌러 잠깐 여는 표면의 수명. */
-export function useHint({ delay, hideDelay, touch, focus, hidesOnPress = false }: HintOptions) {
+export function useHint({ delay, hideDelay, touch, focus, hidesOnPress = false, hidesOnOutsidePress = false }: HintOptions) {
     const [isOpen, setOpen] = useState(false);
     const anchor = useRef<HTMLElement | null>(null);
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -53,8 +55,8 @@ export function useHint({ delay, hideDelay, touch, focus, hidesOnPress = false }
             if (performance.now() - now.returnedAt > 100) show();
         };
         const blurred = (event: FocusEvent) => {
-            // 눌러 연 카드 안으로 초점이 옮겨 간 동안에는 고정을 풀지 않는다.
-            if (now.pinned && event.relatedTarget instanceof Element && event.relatedTarget.closest("[data-hint]")) return;
+            // 눌러 고정한 카드는 초점이 안으로 옮겨 가거나 빈 곳을 눌러 사라져도 풀지 않는다. 바깥 누름은 아래에서 닫는다.
+            if (now.pinned && (!event.relatedTarget || event.relatedTarget instanceof Element && event.relatedTarget.closest("[data-hint]"))) return;
             if (focus !== "none") { now.pinned = false; leave(); }
         };
         node.addEventListener("pointerenter", entered);
@@ -83,10 +85,10 @@ export function useHint({ delay, hideDelay, touch, focus, hidesOnPress = false }
         if (!isOpen) return;
         const outside = (event: PointerEvent) => {
             const path = event.composedPath();
-            if (state.current.pinned && !path.includes(anchor.current!) && !path.some((item) => item instanceof HTMLElement && item.hasAttribute("data-hint"))) hide();
+            if ((state.current.pinned || hidesOnOutsidePress) && !path.includes(anchor.current!) && !path.some((item) => item instanceof HTMLElement && item.hasAttribute("data-hint"))) hide();
         };
         document.addEventListener("pointerdown", outside, true);
         return () => document.removeEventListener("pointerdown", outside, true);
-    }, [isOpen, hide]);
+    }, [isOpen, hide, hidesOnOutsidePress]);
     return { ref, anchor, isOpen, show, hide, pin, surface: { onMouseEnter: stay, onMouseLeave: () => { if (!state.current.touching) leave(); } }, leave };
 }
