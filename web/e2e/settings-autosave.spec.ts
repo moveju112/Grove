@@ -65,7 +65,7 @@ for (const width of [390, 1280]) {
             await page.reload();
             await openSettings(page, "local");
             await page.getByLabel("설정 검색").fill("글자 크기");
-            await expect(slider).toHaveAttribute("aria-valuenow", "17");
+            await expect(slider).toHaveValue("17");
         });
     });
 }
