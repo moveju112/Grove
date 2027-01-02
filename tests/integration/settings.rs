@@ -81,6 +81,7 @@ async fn invalid_values_scope_and_conflicts_keep_previous() {
     assert_eq!(item(&eff, "approval.ttl_secs")["effective"], 600);
     let (_, reg) = s.get("/api/v1/settings/registry").await;
     assert!(reg.as_array().unwrap().iter().all(|d| d["scopes"].is_array() && d["applies"].is_string()));
+    assert!(reg.as_array().unwrap().iter().all(|d| !grove::settings::FIXED.contains(&d["key"].as_str().unwrap())), "고정한 항목은 화면에 내보내지 않는다");
 }
 
 #[tokio::test]

@@ -64,18 +64,14 @@ async fn invalid_execution_values_and_unavailable_choices_keep_revisions_and_val
 
     let (status, registry) = s.get("/api/v1/settings/registry").await;
     assert_eq!(status, StatusCode::OK);
-    let shell = registry.as_array().unwrap().iter().find(|def| def["key"] == "exec.shell").unwrap();
-    assert!(shell.get("unavailable_options").is_none());
-    for removed in ["exec.isolation", "exec.max_memory_mb", "exec.max_cpu_seconds", "exec.default_cwd"] {
+    for removed in ["exec.shell", "exec.isolation", "exec.max_memory_mb", "exec.max_cpu_seconds", "exec.default_cwd"] {
         assert!(!registry.as_array().unwrap().iter().any(|def| def["key"] == removed), "{removed}");
     }
-    for choice in grove::tools::shell::SHELL_CHOICES {
-        if !shell["options"].as_array().unwrap().contains(&json!(choice)) {
-            let (status, result) = s.send(Method::PUT,
-                "/api/v1/settings/server/-/exec.shell",
-                json!({ "expected_revision": 1, "value": choice })).await;
-            assert_eq!(status, StatusCode::BAD_REQUEST, "{result}");
-        }
+    #[cfg(not(windows))]
+    for choice in ["powershell", "cmd"] {
+        let (status, result) = s.send(Method::PUT, "/api/v1/settings/server/-/exec.shell",
+            json!({ "expected_revision": 1, "value": choice })).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{result}");
     }
     let response = s.raw(Method::PUT, "/api/v1/settings/server/-/exec.shell",
         Some(json!({ "expected_revision": 1, "value": "default" })), Some("unauthenticated"), Some("")).await;

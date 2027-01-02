@@ -17,8 +17,10 @@ async function setup(settings: Page, chat: Page) {
     await settings.getByTestId("project-row").getByRole("button", { name: project.name, exact: true }).click();
     await openProjectSettings(settings);
     await settings.getByTestId("settings-menu").getByRole("button", { name: "위임 에이전트", exact: true }).click();
-    await save(settings, "agents.orchestration", "오케스트레이션", "delegated");
-    await save(settings, "agents.allowed_roles", "위임 허용 역할", "reviewer");
+    await save(settings, "agents.orchestration", "에이전트 위임", "ask");
+    // 모든 역할을 허용한 기본 상태에서는 역할 제한을 묻지 않는다.
+    await expect(settings.getByTestId("setting-agents.allowed_roles")).toHaveCount(0);
+    await apiCall("PUT", `/settings/project/${project.id}/agents.allowed_roles`, { expected_revision: 0, value: "reviewer" });
     await login(chat);
     await chat.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(session.title) }).click();
     const view = sessionView(chat, session.id);
@@ -123,7 +125,7 @@ test("승인 대기 중 철회를 실행 직전에 검사하고 solo 전환 뒤�
         expect((await apiCall<{ runs: Run[] }>("GET", `/sessions/${session.id}/agent-runs`)).runs).toHaveLength(0);
 
         await save(page, "agents.allowed_roles", "위임 허용 역할", "reviewer");
-        await save(page, "agents.delegation", "자식 에이전트 위임", "auto");
+        await save(page, "agents.orchestration", "에이전트 위임", "auto");
         const start = await modelTool(session.id, { action: "spawn", agent_id: "reviewer", brief: "실행 중 solo" }, "실행 접수");
         await script({ frames: frames.text(["취소 결과 확인"]), marker: start });
         await script({ frames: frames.text(["작업 진행 중"]).slice(0, 1), hang: true, marker: "Delegated task" });
@@ -132,7 +134,7 @@ test("승인 대기 중 철회를 실행 직전에 검사하고 solo 전환 뒤�
         const run = toolDock(view).getByTestId("agent-run");
         await openTool(view, "작업");
         await expect(run).toHaveAttribute("data-status", "running");
-        await save(page, "agents.orchestration", "오케스트레이션", "solo");
+        await save(page, "agents.orchestration", "에이전트 위임", "off");
         await openTool(view, "작업");
         await run.getByRole("button", { name: "취소", exact: true }).click();
         await expect(run).toHaveAttribute("data-status", "cancelled");

@@ -28,7 +28,7 @@ async fn allow(s: &TestServer, scope: &str, id: &str, revision: i64, allowed: bo
 }
 
 #[tokio::test]
-async fn default_recall_is_limited_to_current_and_pinned_inherited_history_while_manual_search_is_explicit() {
+async fn recall_covers_other_sessions_by_default_and_is_limited_when_disabled_to_current_and_pinned_inherited_history_while_manual_search_is_explicit() {
     let s = TestServer::start().await;
     let a = s.create_project("access-a").await;
     let b = s.create_project("access-b").await;
@@ -42,8 +42,11 @@ async fn default_recall_is_limited_to_current_and_pinned_inherited_history_while
     message(&s,&unrelated,"AccessFixture unrelated PRIVATE").await;
     let other = s.create_session(b["id"].as_str().unwrap()).await["id"].as_str().unwrap().to_string();
     message(&s,&other,"AccessFixture other project PRIVATE").await;
+    assert_eq!(recall(&s,&child,json!({"q":"AccessFixture"})).await.unwrap()["total"],4,"기본은 같은 프로젝트의 다른 대화까지 조회한다");
+    assert_eq!(recall(&s,&child,json!({"q":"AccessFixture","scope":"all"})).await.unwrap()["total"],5);
+    allow(&s,"server","-",0,false).await;
     let result = recall(&s,&child,json!({"q":"AccessFixture"})).await.unwrap();
-    assert_eq!(result["total"],2,"기본 범위는 자기 대화와 분기 시 실제 상속한 구간이다: {result}");
+    assert_eq!(result["total"],2,"끄면 범위는 자기 대화와 분기 시 실제 상속한 구간이다: {result}");
     assert!(!result.to_string().contains("PRIVATE"));
     let non_inheriting = fork(&s,&parent,false).await;
     message(&s,&non_inheriting,"AccessFixture non-inheriting own").await;
@@ -95,6 +98,7 @@ async fn nested_forks_keep_each_ancestors_own_pinned_boundary() {
     let s = TestServer::start().await;
     let p = s.create_project("nested-session-access").await;
     let root = s.create_session(p["id"].as_str().unwrap()).await["id"].as_str().unwrap().to_string();
+    allow(&s,"server","-",0,false).await;
     message(&s,&root,"NestedAccessFixture root inherited").await;
     let child = fork(&s,&root,true).await;
     message(&s,&root,"NestedAccessFixture ROOT_PRIVATE_AFTER_FORK").await;

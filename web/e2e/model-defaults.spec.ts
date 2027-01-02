@@ -295,7 +295,6 @@ test("기본/요약 모델은 이름·전송 대상으로 고르고 revision 충
         }
         for (const [key, query, value] of [
             ["context.auto_compact_percent", "자동 압축 기준", "50"],
-            ["context.input_reserve_tokens", "입력 여유분", "500"],
             ["context.auto_clear_minutes", "idle 뒤 이전 대화", "10"],
         ]) {
             await search.fill(query!);
@@ -304,6 +303,10 @@ test("기본/요약 모델은 이름·전송 대상으로 고르고 revision 충
             await control.getByRole("spinbutton").blur();
             await expect(control.getByRole("status").filter({ hasText: /\S/ })).toContainText("저장됨");
         }
+        // 화면에서 묻지 않는 고정값도 직접 저장하면 그대로 적용된다.
+        await apiCall("PUT", `/settings/project/${f.a.id}/context.input_reserve_tokens`, {
+            expected_revision: effective.items.find((item) => item.key === "context.input_reserve_tokens")!.layers.project?.revision ?? 0, value: 500,
+        });
         const usage = await apiCall<{ reserve_tokens: number; auto_clear_minutes: number }>("GET", `/sessions/${session.id}/context?profile_id=${f.secondary.id}`);
         expect(usage.reserve_tokens - baseline.reserve_tokens).toBe(500 - previousReserve);
         expect(usage.auto_clear_minutes).toBe(10);

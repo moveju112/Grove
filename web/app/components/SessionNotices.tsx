@@ -13,16 +13,14 @@ const styles = stylex.create({
 });
 
 const KINDS = {
-    question: { tone: "warning", icon: "help", name: "질문", seconds: "noticeQuestionSeconds" },
-    done: { tone: "success", icon: "check", name: "완료", seconds: "noticeDoneSeconds" },
+    question: { tone: "warning", icon: "help", name: "질문" },
+    done: { tone: "success", icon: "check", name: "완료" },
 } as const;
 
 export function SessionNotices() {
-    const prefs = usePrefs("noticeQuestionSeconds", "noticeDoneSeconds");
-    return useSessionNotices().map((notice) => {
-        const seconds = prefs[KINDS[notice.kind].seconds];
-        return seconds ? <Notice key={notice.id} notice={notice} seconds={seconds} /> : null;
-    });
+    const { noticeSeconds: seconds } = usePrefs("noticeSeconds");
+    const notices = useSessionNotices();
+    return seconds ? notices.map((notice) => <Notice key={notice.id} notice={notice} seconds={seconds} />) : null;
 }
 
 function Notice({ notice, seconds }: { notice: SessionNotice; seconds: number }) {

@@ -5,7 +5,7 @@ import { Stack } from "../ui/Stack";
 import { Heading, Text } from "../ui/Text";
 import { settingsStyles } from "../design/settings.stylex";
 
-const SINGLE_VALUE = new Set(["setting-design", "setting-navigation-layout", "setting-terminal-paste", "setting-sidebar-usage", "setting-transcript"]);
+const SINGLE_VALUE = new Set(["setting-navigation-layout", "setting-terminal-paste", "setting-top-notice", "setting-transcript"]);
 
 /** 제목은 탐색 동작이 아니다. 적용 대상·미저장·오류는 본문과 함께 계속 표시한다. */
 export function SettingsGroup({ title, scope, icon = "settings", id, testId, children }: {

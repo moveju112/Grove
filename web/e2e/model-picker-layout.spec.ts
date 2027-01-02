@@ -140,12 +140,14 @@ for (const theme of ["light", "dark"] as const) {
             const left = async (card: typeof row) => Math.round((await card.getByRole("combobox").boundingBox())!.x);
             expect(await left(nextRow), "카드마다 모델 선택칸의 시작 위치가 같아야 한다").toBe(await left(row));
             // 행에는 상태·모델·계정과 상세 설정·관리 진입점만 두고, 편집기는 상세 설정 대화상자 안에 둔다.
-            await expect(row.getByLabel("context token 수", { exact: true })).toHaveCount(0);
+            await expect(row.getByTestId("profile-context-policy")).toHaveCount(0);
             await expect(row.getByRole("button", { name: `${profiles[0]!.name} 관리`, exact: true })).toBeVisible();
             await expect(settings.getByRole("form", { name: "모델 프로필 추가", exact: true })).toBeVisible();
             await openDetails(row);
             await expect(row.getByRole("dialog")).toContainText("서버 CLI · 프로젝트 수정·검사 가능");
-            const context = row.getByLabel("context token 수", { exact: true });
+            // CLI가 스스로 정하는 token·기능 값은 묻지 않는다.
+            await expect(row.getByTestId("model-capabilities")).toHaveCount(0);
+            const context = row.getByLabel("프로필 idle 뒤 이전 대화 요약(분)", { exact: true });
             await context.fill("12345");
             await expect(context).toHaveValue("12345");
             // 설정 입력은 포커스를 잃을 때 저장한다.

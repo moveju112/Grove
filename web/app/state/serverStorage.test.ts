@@ -125,7 +125,7 @@ describe("데몬별 사본 경계", () => {
     // 기기 전체 설정·연결 정보만 직접 접근하고 나머지는 serverStorage()를 거친다.
     const allowed = new Set([
         "api/transport.ts", "api/refreshSession.ts", "state/serverStorage.ts", "state/device.ts", "state/hosts.ts",
-        "state/attention.ts", "components/Hosts.tsx", "components/turn-timing/preference.ts", "components/pwa/lifecycle.ts",
+        "state/attention.ts", "components/Hosts.tsx", "components/pwa/lifecycle.ts",
     ]);
     function sources(dir: string): string[] {
         return readdirSync(dir).flatMap((name) => {

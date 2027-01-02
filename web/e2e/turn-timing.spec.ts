@@ -1,24 +1,17 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { finishSetup, apiCall, ensureProfile, ensureProjects, login, registerBrowser, script, selectChoice, sessionView, state } from "./helpers";
+import { finishSetup, apiCall, ensureProfile, ensureProjects, login, registerBrowser, script, sessionView, state } from "./helpers";
 import { configurePairing } from "./global-setup";
 import { frames } from "./fixture";
 
 type Detail = { id: string; status: string; timing: { total_ms: number; running: boolean } };
 
-async function timingSetting(page: Page, enabled: boolean) {
-    await page.getByRole("button", { name: "설정", exact: true }).first().click();
-    await page.getByLabel("설정 검색", { exact: true }).fill("턴 경과");
-    await selectChoice(page.getByRole("combobox", { name: "턴 시간 표시", exact: true }), String(enabled));
-    await page.getByRole("button", { name: "설정 닫기", exact: true }).click();
-}
-
-test("진행·완료 시간은 기기 시계 ±5분에도 서버와 같고 끄기는 새로고침 뒤에도 유지된다", async ({ page }) => {
+test("진행·완료 시간은 기기 시계 ±5분에도 서버와 같고 새로고침 뒤에도 이어진다", async ({ page }) => {
     const profile = await ensureProfile();
     const { a } = await ensureProjects();
     const title = `turn timing ${Date.now()}`;
@@ -46,12 +39,8 @@ test("진행·완료 시간은 기기 시계 ±5분에도 서버와 같고 끄�
                 return Math.abs(displayed - server.timing.total_ms);
             }).toBeLessThan(3000);
         }
-        await timingSetting(page, false);
-        await expect(timing).toHaveCount(0);
         await page.reload();
         await expect(view).toBeVisible();
-        await expect(timing).toHaveCount(0);
-        await timingSetting(page, true);
         await expect(timing).toHaveAttribute("data-running", "true");
         await apiCall("POST", `/turns/${active}/cancel`);
         await expect(timing).toHaveAttribute("data-running", "false");

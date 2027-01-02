@@ -231,7 +231,7 @@ export function AssistantResponse({ content, prior, live = false, showProgress =
             <List density="compact" listStyle="decimal" start={progressStart} aria-label="진행 설명 순서">
                 {progress.map(({ text, at }, index) => <ListItem key={index} align="first-line" data-testid="progress-step"
                     label={<Markdown text={text} />} endContent={!progressActive && at && <Text type="supporting" color="secondary">
-                        <When at={at} absolute part="time" titlePart="datetime" />
+                        <When at={at} part="time" titlePart="datetime" />
                     </Text>} />)}
             </List>
         </DetailDialog>}

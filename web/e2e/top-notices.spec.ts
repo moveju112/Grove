@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { frames } from "./fixture";
 import { apiCall, ensureProfile, ensureProjects, login, openSettings, script, selectChoice, sessionView } from "./helpers";
 
-// 다른 대화를 보고 있을 때 끝난 답변은 상단 배너로 알린다. 표시 시간과 표시 여부는 종류마다 기기 설정을 따른다.
+// 다른 대화를 보고 있을 때 끝난 답변은 상단 배너로 알린다. 표시 시간과 표시 여부는 기기 설정 하나를 따른다.
 async function watchOne(page: Page) {
     const { a } = await ensureProjects();
     const profileId = await ensureProfile();
@@ -27,12 +27,12 @@ async function watchOne(page: Page) {
     return { shown: shown.id, answer };
 }
 
-async function topNoticeSetting(page: Page, name: string, value: string, screenshot?: string) {
+async function topNoticeSetting(page: Page, value: string, screenshot?: string) {
     await openSettings(page, "local");
     const settings = page.getByTestId("settings");
     await settings.getByRole("button", { name: "알림", exact: true }).click();
     const panel = settings.getByTestId("setting-top-notice");
-    const control = panel.getByRole("combobox", { name, exact: true });
+    const control = panel.getByRole("combobox", { name: "상단 알림", exact: true });
     await selectChoice(control, value);
     await expect(control).toHaveAttribute("data-selected-value", value);
     if (screenshot) {
@@ -71,7 +71,7 @@ test("상단 알림은 설정에서 끄면 뜨지 않고, 고른 시간 뒤 닫�
     const notice = page.getByTestId("done-notice");
     const recent = page.getByRole("region", { name: "최근", exact: true });
 
-    await topNoticeSetting(page, "답변 완료 알림", "0");
+    await topNoticeSetting(page, "0");
     const quiet = await answer("조용히 끝난 대화", "알리지 않는 답변");
     await page.getByRole("button", { name: "사이드바", exact: true }).click();
     await expect(recent.locator(`[data-testid="recent-item"][data-session="${quiet}"]`)).toHaveAttribute("data-recent-state", "completed", { timeout: 15_000 });
@@ -79,7 +79,7 @@ test("상단 알림은 설정에서 끄면 뜨지 않고, 고른 시간 뒤 닫�
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("mobile-drawer-left")).toBeHidden();
 
-    await topNoticeSetting(page, "답변 완료 알림", "5", info.outputPath("top-notice-settings-390.png"));
+    await topNoticeSetting(page, "5", info.outputPath("top-notice-settings-390.png"));
     await answer("알리고 끝난 대화", "다섯 번째 초에 닫히는 답변입니다. 길어도 한 줄로 줄여 보여 주고 전체 문구는 툴팁으로 확인합니다.");
     // 설정을 닫은 자리에 남은 포인터가 배너를 가리키면 시간이 멈추므로 먼저 치운다.
     await page.mouse.move(195, 700);
@@ -93,8 +93,8 @@ test("상단 알림은 설정에서 끄면 뜨지 않고, 고른 시간 뒤 닫�
     expect(Date.now() - appeared).toBeGreaterThan(4_000);
 });
 
-test("오류 알림을 끄면 연결 오류 배너는 뜨지 않고 전송 차단은 유지한다", async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ noticeErrorSeconds: 0 })));
+test("상단 알림을 끄면 연결 오류 배너는 뜨지 않고 전송 차단은 유지한다", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ noticeSeconds: 0 })));
     const { shown } = await watchOne(page);
     const view = sessionView(page, shown);
     await view.getByLabel("메시지 입력", { exact: true }).fill("알림이 없어도 남을 입력");

@@ -7,7 +7,6 @@ test.use({ timezoneId: "Pacific/Honolulu" });
 test("사용자 중지 기록은 진행 시각과 종료 코드를 시간순으로 보여준다", async ({ page }, info) => {
     await page.setViewportSize({ width: 1040, height: 650 });
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
-    await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ clock: "24h" })));
     const { a } = await ensureProjects();
     await ensureProfile();
     const title = "오류 로그 확인";
@@ -226,7 +225,7 @@ test("390px에서도 오류·복구 버튼은 입력창 폭 안에 표시된다"
     const details = err.getByTestId("msg-turn-ended");
     await openDetails(details);
     const dialog = details.getByRole("dialog");
-    await expect(dialog).toContainText(/모델 응답 대기 한도: \d+초 \(설정 › 모델·키 › 모델 프로필 › 상세 설정에서 변경\)/);
+    await expect(dialog).toContainText(/모델 응답 대기 한도: \d+초 \(API로 연결한 모델은 설정 › 모델·키 › 모델 프로필 › 상세 설정에서 변경\)/);
     await expect(dialog).not.toContainText("Codex 이벤트:");
     expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth && node.getBoundingClientRect().width < innerWidth)).toBe(true);
     const close = dialog.getByRole("button", { name: "닫기", exact: true });

@@ -64,7 +64,7 @@ export function TimedNotice({ tone, seconds, onExpire, children, timerTestId, "d
 /** 떠 있는 오류 알림. 직접 닫거나 기기 설정의 시간이 지나면 사라지고, 설정에서 끄면 띄우지 않는다. 같은 문제의 차단·재확인은 각 상태가 계속 맡는다. */
 export function ErrorNotice({ onDismiss, ...banner }: Omit<BannerProps, "status" | "xstyle">) {
     const [open, setOpen] = useState(true);
-    const { noticeErrorSeconds: seconds } = usePrefs("noticeErrorSeconds");
+    const { noticeSeconds: seconds } = usePrefs("noticeSeconds");
     if (!open || !seconds) return null;
     const close = () => { setOpen(false); onDismiss?.(); };
     return <TimedNotice tone="error" seconds={seconds} onExpire={close} timerTestId="error-notice-timer">

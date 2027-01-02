@@ -14,8 +14,8 @@ export async function pushRegistration() {
     return registration;
 }
 export const pushConfiguration = () => api.getContract("PushConfig", "/web-push");
-export async function syncPush(registration: ServiceWorkerRegistration, enabled: boolean, vibrate: boolean,
-    updateVibration: boolean, current: () => boolean): Promise<boolean> {
+export async function syncPush(registration: ServiceWorkerRegistration, enabled: boolean,
+    resend: boolean, current: () => boolean): Promise<boolean> {
     if (!current() || (enabled && Notification.permission !== "granted")) return false;
     const existing = await registration.pushManager.getSubscription();
     if (!current() || (!enabled && !existing)) return false;
@@ -32,12 +32,12 @@ export async function syncPush(registration: ServiceWorkerRegistration, enabled:
     const existingKey = existing?.options.applicationServerKey && new Uint8Array(existing.options.applicationServerKey);
     if (existingKey && (existingKey.length !== key.length || existingKey.some((b, i) => b !== key[i])))
         throw new Error("이 앱은 다른 서버의 푸시를 사용 중입니다.");
-    if (saved && !updateVibration) return !!saved.last_error;
+    if (saved && !resend) return !!saved.last_error;
     if (Notification.permission !== "granted") return false;
     const subscription = existing ?? await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
     const server = await pushServerId();
     if (current() && Notification.permission === "granted") {
-        await api.put("/web-push", { ...subscription.toJSON(), expirationTime: undefined, scope: registration.scope, server, vibrate, expected_revision: saved?.revision ?? 0 });
+        await api.put("/web-push", { ...subscription.toJSON(), expirationTime: undefined, scope: registration.scope, server, vibrate: true, expected_revision: saved?.revision ?? 0 });
     }
     return false;
 }

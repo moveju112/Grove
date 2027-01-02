@@ -22,6 +22,13 @@ const MODEL_FAVORITES: &str = "model.favorites";
 const MODEL_FAVORITES_LIMIT: usize = 24;
 pub const DEFAULT_MODEL_CONCURRENCY: u64 = 10;
 pub(crate) const CLAUDE_ACTIVITY_LIMIT: &str = "runs.claude_activity_limit";
+/// 기본값으로 고정해 설정 화면에 내보내지 않는 항목. 저장값은 migration이 지웠고,
+/// 쓰기 API는 `grove exec --max-minutes` 같은 내부 호출을 위해 남긴다.
+pub const FIXED: &[&str] = &[
+    "context.input_reserve_tokens", "context.compaction_checks", "context.compact_min_tokens", "context.auto_compact_max_failures",
+    "runs.max_active", "runs.provider_max_active", "runs.account_max_active", "runs.budget.max_minutes", CLAUDE_ACTIVITY_LIMIT,
+    "approval.ttl_secs", "memory.interval_minutes", "exec.shell",
+];
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(deny_unknown_fields)]
@@ -128,13 +135,13 @@ pub fn registry() -> Vec<SettingDef> {
             key: "sessions.allow_unrelated",
             menu: "workflow",
             label: "모델의 관련 없는 대화 조회 허용",
-            description: "기본 끔: recall 도구는 현재 대화와 실제 상속한 원본의 분기 시점까지만 조회합니다. 켜면 같은 프로젝트의 다른 대화를, scope=all이면 모든 프로젝트의 대화를 조회할 수 있습니다. 사용자 직접 검색과는 별도이며 변경 즉시 실행 직전에 적용합니다. 이미 전달한 결과·사본은 회수하지 않습니다.",
+            description: "기본 켬: recall 도구가 같은 프로젝트의 다른 대화를, scope=all이면 모든 프로젝트의 대화를 조회할 수 있습니다. 끄면 현재 대화와 실제 상속한 원본의 분기 시점까지만 조회합니다. 사용자 직접 검색과는 별도이며 변경 즉시 실행 직전에 적용합니다. 이미 전달한 결과·사본은 회수하지 않습니다.",
             keywords: "session access recall privacy unrelated 대화 접근 조회 회상 개인정보",
             kind: "bool",
             options: &[],
             min: None,
             max: None,
-            default: json!(false),
+            default: json!(true),
             scopes: &["server","project","session"],
             applies: "immediate",
             advanced: true,
@@ -187,9 +194,9 @@ pub fn registry() -> Vec<SettingDef> {
         SettingDef {
             key: "agents.orchestration",
             menu: "agents",
-            label: "오케스트레이션",
-            description: "Solo에서는 기본 보조 역할만 호출하고, 켜면 작업자·검토자에게도 위임합니다. 제목·압축·메모리 정리는 별도로 동작해요. 상위 범위의 Solo 제한과 위임 권한은 유지합니다",
-            keywords: "agent orchestration solo delegation 역할 위임",
+            label: "에이전트 위임",
+            description: "작업자·검토자 에이전트에게 일을 맡길지 정해요. 끄면 기본 보조 역할만 써요. 물어보고는 맡길 때마다 승인을 받고, 자동은 한도 안에서 바로 맡겨요. 상위 범위에서 끈 위임은 하위에서 켤 수 없어요.",
+            keywords: "agent orchestration solo delegation spawn subagent 오케스트레이션 역할 자식 서브에이전트",
             kind: "enum",
             options: &["solo", "delegated"],
             min: None,
@@ -233,7 +240,7 @@ pub fn registry() -> Vec<SettingDef> {
             key: "tools.mode",
             menu: "workflow",
             label: "도구 실행 모드",
-            description: "기본값인 bypass는 일반 도구를 승인 없이 실행해요. ask 모드에서는 사전 허용하지 않은 도구에 승인을 요청해요. 금지한 도구와 에이전트 위임의 별도 정책은 유지돼요. 외부 CLI는 이 설정과 별개로 실행돼요.",
+            description: "기본값인 bypass는 일반 도구를 승인 없이 실행해요. ask 모드에서는 사전 허용하지 않은 도구에 승인을 요청해요. 파일 수정과 셸 명령은 ask에서도 바로 실행해요. 금지한 도구와 에이전트 위임의 별도 정책은 유지돼요. 외부 CLI는 이 설정과 별개로 실행돼요.",
             keywords: "bypass 자동 승인 도구 정책 policy",
             kind: "enum",
             options: &["ask", "bypass"],
@@ -759,13 +766,7 @@ pub fn full_access(c: &Connection, project: &str, session: &str) -> ApiResult<bo
 }
 
 pub async fn get_registry(State(app): State<App>, _p: Principal) -> Json<Vec<Value>> {
-    Json(REGISTRY.iter().filter(|d| d.key != MODEL_FAVORITES && (d.key != crate::voice::ENABLED || crate::voice::supported(&app.cfg))).map(|d| {
-        let mut value = json!(d);
-        if d.key == "exec.shell" {
-            value["options"] = json!(d.options.iter().filter(|choice| exec_option_reason(d.key, choice).is_none()).collect::<Vec<_>>());
-        }
-        value
-    }).collect())
+    Json(REGISTRY.iter().filter(|d| d.key != MODEL_FAVORITES && !FIXED.contains(&d.key) && (d.key != crate::voice::ENABLED || crate::voice::supported(&app.cfg))).map(|d| json!(d)).collect())
 }
 
 #[derive(Deserialize)]

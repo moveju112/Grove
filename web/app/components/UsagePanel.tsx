@@ -13,7 +13,6 @@ import { usageRange, number, type Period } from "./usage/dashboardModel";
 import { dashboardStyles } from "./usage/dashboard.stylex";
 import { SidebarUsage, useAccountUsage } from "./sidebar/SidebarUsage";
 import { TextInput } from "../design/Fields";
-import { usePrefs } from "../state/device";
 import { absoluteTime } from "../state/time";
 import { usePaneVisible } from "../state/paneVisibility";
 import { ServerActionButton } from "./pwa/ServerActionButton";
@@ -88,7 +87,6 @@ export function UsagePanel({ onClose, onAuthenticate }: { onClose: () => void; o
     const [start, setStart] = useState("");
     const [end, setEnd] = useState("");
     const heading = useRef<HTMLHeadingElement>(null);
-    const prefs = usePrefs();
     const valid = usageRange(period, start, end);
     const identity = JSON.stringify([period, start, end, new Date().getTimezoneOffset()]);
     const q = useQuery(valid ? `usage:dashboard:${identity}` : null, () => {
@@ -141,7 +139,7 @@ export function UsagePanel({ onClose, onAuthenticate }: { onClose: () => void; o
                     <GroveStack xstyle={dashboardStyles.date}><TextInput type="date" label="종료일" value={end} onChange={setEnd} /></GroveStack>
                 </GroveStack>}
                 {!valid && <GroveText type="supporting" color="secondary">시작일과 종료일을 선택해 주세요. 최대 400일까지 볼 수 있어요.</GroveText>}
-                {report && <GroveText xstyle={dashboardStyles.small} color="secondary">{absoluteTime(report.from, prefs)} ~ {absoluteTime(report.to, prefs)} · 2분마다 자동 갱신</GroveText>}
+                {report && <GroveText xstyle={dashboardStyles.small} color="secondary">{absoluteTime(report.from)} ~ {absoluteTime(report.to)} · 2분마다 자동 갱신</GroveText>}
             </GroveStack>
             {valid && !report && !q.error && <UsageDashboardPlaceholder />}
             {q.error != null && <GroveText role="alert" color="error">사용량을 불러오지 못했어요.{report ? " 마지막 조회값을 표시해요." : ""}</GroveText>}

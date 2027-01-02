@@ -490,19 +490,19 @@ test("대화에서 연 설정은 그 대화를 대상으로 저장하고 프로�
     await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(title) }).first().click();
     await (await openSessionMenu(sessionView(page, s.id))).getByRole("button", { name: "대화 설정" }).click();
     await expect(page.getByTestId("settings-origin").last()).toContainText(title);
-    await page.getByLabel("설정 검색").last().fill("요청당 시간 예산");
-    const row = page.getByTestId("setting-runs.budget.max_minutes").last();
+    await page.getByLabel("설정 검색").last().fill("idle 뒤 이전 대화");
+    const row = page.getByTestId("setting-context.auto_clear_minutes").last();
     await expect(settingsGroupHeader(row)).toContainText(`대화 “${title}”`);
-    await row.getByLabel("요청당 시간 예산(분)", { exact: true }).fill("10");
-    await row.getByLabel("요청당 시간 예산(분)", { exact: true }).blur();
+    await row.getByLabel("idle 뒤 이전 대화 요약(분)", { exact: true }).fill("10");
+    await row.getByLabel("idle 뒤 이전 대화 요약(분)", { exact: true }).blur();
     await expect(row).toContainText("저장됨");
-    await expectChoice(row.getByLabel("요청당 시간 예산(분) 적용 범위"), "session");
+    await expectChoice(row.getByLabel("idle 뒤 이전 대화 요약(분) 적용 범위"), "session");
     const se = await apiCall<{ items: { key: string; effective: unknown; source: string }[] }>("GET", `/settings/effective?session_id=${s.id}`);
-    expect(se.items.find((i) => i.key === "runs.budget.max_minutes")).toMatchObject({ effective: 10, source: "session" });
+    expect(se.items.find((i) => i.key === "context.auto_clear_minutes")).toMatchObject({ effective: 10, source: "session" });
     const pe = await apiCall<{ items: { key: string; source: string }[] }>("GET", `/settings/effective?project_id=${a.id}`);
-    expect(pe.items.find((i) => i.key === "runs.budget.max_minutes")?.source).not.toBe("session");
+    expect(pe.items.find((i) => i.key === "context.auto_clear_minutes")?.source).not.toBe("session");
     // 범위를 바꾸면 대상명도 정확히 바뀐다
-    await selectChoice(row.getByLabel("요청당 시간 예산(분) 적용 범위"), "project");
+    await selectChoice(row.getByLabel("idle 뒤 이전 대화 요약(분) 적용 범위"), "project");
     await expect(settingsGroupHeader(row)).toContainText(`프로젝트 “${a.name}”`);
 });
 
@@ -528,46 +528,46 @@ test("다른 pane의 대화가 갱신돼도 열린 설정의 대상과 입력은
     const settings = page.getByTestId("settings");
     await expect(settings.getByTestId("settings-origin")).toContainText(ta);
     await expect(settings.getByTestId("settings-origin")).not.toContainText(tb);
-    await settings.getByLabel("설정 검색").fill("요청당 시간 예산");
-    const row = settings.getByTestId("setting-runs.budget.max_minutes");
+    await settings.getByLabel("설정 검색").fill("idle 뒤 이전 대화");
+    const row = settings.getByTestId("setting-context.auto_clear_minutes");
     await expect(settingsGroupHeader(row)).toContainText(`대화 “${ta}”`);
-    await row.getByLabel("요청당 시간 예산(분)", { exact: true }).fill("20");
-    await row.getByLabel("요청당 시간 예산(분)", { exact: true }).blur();
+    await row.getByLabel("idle 뒤 이전 대화 요약(분)", { exact: true }).fill("20");
+    await row.getByLabel("idle 뒤 이전 대화 요약(분)", { exact: true }).blur();
     await expect(row).toContainText("저장됨");
     const ea = await apiCall<{ items: { key: string; effective: unknown }[] }>("GET", `/settings/effective?session_id=${sa.id}`);
     const eb = await apiCall<{ items: { key: string; effective: unknown }[] }>("GET", `/settings/effective?session_id=${sb.id}`);
-    expect(ea.items.find((i) => i.key === "runs.budget.max_minutes")?.effective).toBe(20);
-    expect(eb.items.find((i) => i.key === "runs.budget.max_minutes")?.effective).not.toBe(20);
+    expect(ea.items.find((i) => i.key === "context.auto_clear_minutes")?.effective).toBe(20);
+    expect(eb.items.find((i) => i.key === "context.auto_clear_minutes")?.effective).not.toBe(20);
     await page.getByRole("button", { name: "설정 닫기", exact: true }).click();
     await expect(right.getByLabel("메시지 입력")).toHaveValue("오른쪽 입력");
 });
 
 test("설정 직접 링크는 고급 항목으로 바로 이동한다", async ({ page }) => {
     await login(page);
-    await page.evaluate(() => (location.hash = "#setting-context.input_reserve_tokens"));
+    await page.evaluate(() => (location.hash = "#setting-context.auto_compact_percent"));
     await page.getByRole("button", { name: "설정", exact: true }).click();
-    await expect(page.getByTestId("setting-context.input_reserve_tokens")).toBeVisible();
-    await expect(page.getByTestId("setting-context.input_reserve_tokens")).toBeInViewport();
+    await expect(page.getByTestId("setting-context.auto_compact_percent")).toBeVisible();
+    await expect(page.getByTestId("setting-context.auto_compact_percent")).toBeInViewport();
 });
 
 test("서버 범위 설정은 대상·적용 시점을 보여 주고 저장 후 실제 적용값이 바뀐다", async ({ page }) => {
     await login(page);
     await page.getByRole("button", { name: "설정", exact: true }).click();
     await page.getByRole("tab", { name: "데몬 설정", exact: true }).click();
-    await page.getByLabel("설정 검색").fill("요청당 시간 예산");
-    const row = page.getByTestId("setting-runs.budget.max_minutes");
+    await page.getByLabel("설정 검색").fill("idle 뒤 이전 대화");
+    const row = page.getByTestId("setting-context.auto_clear_minutes");
     await expect(settingsGroupHeader(row)).toContainText("서버 전체");
-    await row.getByLabel("요청당 시간 예산(분)", { exact: true }).fill("30");
+    await row.getByLabel("idle 뒤 이전 대화 요약(분)", { exact: true }).fill("30");
     await expect(row).toContainText("저장 안 됨");
-    await row.getByLabel("요청당 시간 예산(분)", { exact: true }).blur();
+    await row.getByLabel("idle 뒤 이전 대화 요약(분)", { exact: true }).blur();
     await expect(row.getByRole("status")).toHaveText("저장됨");
     await expect(row.getByRole("status")).toHaveAccessibleDescription("다음 요청부터 적용");
-    await expect(row.getByLabel("요청당 시간 예산(분)", { exact: true })).toHaveValue("30");
+    await expect(row.getByLabel("idle 뒤 이전 대화 요약(분)", { exact: true })).toHaveValue("30");
     const eff = await apiCall<{ items: { key: string; effective: unknown }[] }>("GET", "/settings/effective");
-    expect(eff.items.find((i) => i.key === "runs.budget.max_minutes")?.effective).toBe(30);
+    expect(eff.items.find((i) => i.key === "context.auto_clear_minutes")?.effective).toBe(30);
     // 고급 항목도 펼치기 없이 메뉴에 바로 보인다
     await page.getByLabel("설정 검색").fill("");
     await page.getByRole("button", { name: "도구·권한", exact: true }).click();
     await expect(page.getByRole("button", { name: /고급 항목 \d+개 펼치기/ })).toHaveCount(0);
-    await expect(page.getByTestId("setting-approval.ttl_secs")).toBeVisible();
+    await expect(page.getByTestId("setting-tools.mode")).toBeVisible();
 });

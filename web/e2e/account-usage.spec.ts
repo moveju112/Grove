@@ -284,29 +284,17 @@ for (const [width, theme] of [[390, "dark"], [1280, "light"]] as const) test(`${
     await quotas.screenshot({ path: info.outputPath("usage-model.png") });
 });
 
-test("설정에서 탐색 영역 사용량을 숨기면 요약과 조회를 멈추고 새로고침 뒤에도 유지한다", async ({ page }, info) => {
-    let queries = 0;
+test("예전에 탐색 영역 사용량을 숨긴 기기에서도 사용 한도를 보여 주고 설정에는 항목이 없다", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ showSidebarUsage: false })));
     await page.setViewportSize({ width: 1280, height: 844 });
-    await page.route("**/api/v1/usage/accounts", (route) => { queries++; return route.fulfill({ json: report }); });
+    await page.route("**/api/v1/usage/accounts", (route) => route.fulfill({ json: report }));
     await login(page);
     const summary = page.getByRole("complementary", { name: "탐색" }).getByRole("region", { name: "사용 한도", exact: true });
     await expect(summary).toBeVisible();
     await openSettings(page, "local");
     await page.getByLabel("설정 검색").fill("사용량");
-    const setting = page.getByTestId("setting-sidebar-usage").getByRole("combobox", { name: "사용량 표시", exact: true });
-    await selectChoice(setting, "false");
-    await expect(summary).toHaveCount(0);
-    await page.screenshot({ path: info.outputPath("sidebar-usage-hidden.png") });
-    await page.reload();
-    await expect(page.getByRole("complementary", { name: "탐색" })).toBeVisible();
-    queries = 0;
-    await page.waitForTimeout(500);
-    await expect(summary).toHaveCount(0);
-    expect(queries).toBe(0);
-    await openSettings(page, "local");
-    await page.getByLabel("설정 검색").fill("사용량");
-    await selectChoice(setting, "true");
-    await expect(summary).toBeVisible();
+    await expect(page.getByTestId("setting-sidebar-usage")).toHaveCount(0);
+    await expect(page.getByRole("combobox", { name: "사용량 표시", exact: true })).toHaveCount(0);
 });
 
 test("통계 조회가 실패해도 Codex 주간 한도와 크레딧을 표시하고 다시 열면 오래된 값을 갱신한다", async ({ page }) => {

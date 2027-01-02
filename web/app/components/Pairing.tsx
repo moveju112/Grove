@@ -327,7 +327,7 @@ export function PairingLogin({ initialLink = "", checking = false, onDone, onCan
                     <GroveText as="p" display="block" type="inherit" color="inherit">기기 승인 대기 중</GroveText>
                     <Card variant="muted" padding={4}><Code data-testid="pairing-code">{pending.verification_code}</Code></Card>
                     <GroveText as="p" display="block" type="supporting" color="secondary">등록된 기기의 설정에서 이 코드를 대조해 승인하세요. 첫 기기는 서버 터미널에서 승인해 주세요.</GroveText>
-                    <GroveText as="p" display="block" type="supporting" color="secondary">승인 요청 만료 <When at={pending.expires_at} absolute /></GroveText>
+                    <GroveText as="p" display="block" type="supporting" color="secondary">승인 요청 만료 <When at={pending.expires_at} /></GroveText>
                 </GroveStack> : <>
                     <GroveStack direction="horizontal" gap={1} role="group" aria-label="연결 방식">
                         {(["link", "qr"] as const).map((value) => <GroveButton key={value} type="button" appearance="choice"

@@ -91,18 +91,18 @@ test("미저장 값과 저장 실패를 본문·그룹 제목에 함께 표시�
     await login(page);
     await page.getByTestId("sidebar").getByRole("button", { name: "설정", exact: true }).click();
     await page.getByRole("tab", { name: "데몬 설정", exact: true }).click();
-    await page.getByLabel("설정 검색").fill("요청당 시간 예산");
-    const row = page.getByTestId("setting-runs.budget.max_minutes");
+    await page.getByLabel("설정 검색").fill("idle 뒤 이전 대화");
+    const row = page.getByTestId("setting-context.auto_clear_minutes");
     const group = row.locator("xpath=ancestor::*[@data-ui='settings-group'][1]");
     const heading = group.locator(":scope > header");
-    await row.getByLabel("요청당 시간 예산(분)", { exact: true }).fill("30");
+    await row.getByLabel("idle 뒤 이전 대화 요약(분)", { exact: true }).fill("30");
     await expect(heading).toContainText("저장 안 됨");
-    await page.route("**/api/v1/settings/server/-/runs.budget.max_minutes", (route) =>
+    await page.route("**/api/v1/settings/server/-/context.auto_clear_minutes", (route) =>
         route.fulfill({ status: 422, json: { error: { code: "invalid_input", message: "설정 저장 확인용 오류", retryable: false } } }));
     await heading.getByRole("heading").click();
     await expect(row.getByRole("status").filter({ hasText: "저장 실패" })).toContainText("기존 값 유지");
     await expect(heading).toContainText("저장 안 됨 · 오류");
-    await expect(row.getByLabel("요청당 시간 예산(분)", { exact: true })).toHaveValue("30");
+    await expect(row.getByLabel("idle 뒤 이전 대화 요약(분)", { exact: true })).toHaveValue("30");
 });
 
 test("그룹의 적용 대상은 선택한 범위를 따른다", async ({ page }) => {
@@ -110,13 +110,13 @@ test("그룹의 적용 대상은 선택한 범위를 따른다", async ({ page }
     await login(page);
     await page.getByTestId("project-row").getByRole("button", { name: a.name, exact: true }).click();
     await openProjectSettings(page);
-    await page.getByLabel("설정 검색").fill("요청당 시간 예산");
-    const row = page.getByTestId("setting-runs.budget.max_minutes");
+    await page.getByLabel("설정 검색").fill("idle 뒤 이전 대화");
+    const row = page.getByTestId("setting-context.auto_clear_minutes");
     const heading = row.locator("xpath=ancestor::*[@data-ui='settings-group'][1]").locator(":scope > header");
     await expect(heading).toContainText(a.name);
-    await selectChoice(row.getByLabel("요청당 시간 예산(분) 적용 범위", { exact: true }), "server");
+    await selectChoice(row.getByLabel("idle 뒤 이전 대화 요약(분) 적용 범위", { exact: true }), "server");
     await expect(heading).toContainText("서버 전체");
     await expect(heading).not.toContainText(a.name);
-    await selectChoice(row.getByLabel("요청당 시간 예산(분) 적용 범위", { exact: true }), "project");
+    await selectChoice(row.getByLabel("idle 뒤 이전 대화 요약(분) 적용 범위", { exact: true }), "project");
     await expect(heading).toContainText(a.name);
 });

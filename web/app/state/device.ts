@@ -79,14 +79,9 @@ export function isActivityAnimated(display: Prefs["activityDisplay"]): boolean {
     return display === "animatedAll";
 }
 
-// 화면 위쪽 알림을 띄워 두는 시간(초). 0이면 그 종류를 띄우지 않는다.
+// 오류·질문·답변 완료의 화면 위쪽 알림을 띄워 두는 시간(초). 0이면 띄우지 않는다.
 export const NOTICE_SECONDS = [0, 5, 10, 20, 30, 60] as const;
 export type NoticeSeconds = (typeof NOTICE_SECONDS)[number];
-export const topNoticeKinds = [
-    ["noticeErrorSeconds", "오류 알림"],
-    ["noticeQuestionSeconds", "질문 알림"],
-    ["noticeDoneSeconds", "답변 완료 알림"],
-] as const;
 
 /// 이 기기 표시 설정.
 export type Prefs = {
@@ -105,23 +100,16 @@ export type Prefs = {
     sessionVineSize: (typeof vineSizeOptions)[number]["value"];
     sessionVineStyle: (typeof vineStyleOptions)[number]["value"];
     sessionVineGroups: (typeof VINE_GROUPS)[number];
-    clock: "system" | "24h" | "12h";
-    timeStyle: "absolute" | "relative";
     notifyDone: boolean;
     notifyApproval: boolean;
     notifyServer: boolean;
     notifySound: AttentionSound | "off";
-    notifyVibrate: boolean;
     notifyPush: boolean;
-    noticeErrorSeconds: NoticeSeconds;
-    noticeQuestionSeconds: NoticeSeconds;
-    noticeDoneSeconds: NoticeSeconds;
+    noticeSeconds: NoticeSeconds;
     recentWindows: RecentWindow[];
     recentWindow: RecentWindow;
     /// 모델 목록에 계열별 최신 버전 외의 이전 모델도 보인다.
     showAllModels: boolean;
-    /// 탐색 영역 아래쪽에 Claude·Codex 사용 한도 요약을 보인다.
-    showSidebarUsage: boolean;
 };
 
 // 예전 클라이언트는 작업 공간을 연 뒤에만 배치용 기기 ID를 만들었다.
@@ -141,33 +129,33 @@ export const themeOptions = [
 ] as const;
 
 export const defaultPrefs: Prefs = {
-    theme: "system", fontSize: 14, navigationLayout: "landscape", enterToSend: false, confirmTerminalPaste: true, clock: "system", timeStyle: "absolute",
-    notifyDone: true, notifyApproval: true, notifyServer: true, notifySound: DEFAULT_ATTENTION_SOUND, notifyVibrate: true, notifyPush: true,
-    noticeErrorSeconds: 20, noticeQuestionSeconds: 20, noticeDoneSeconds: 20,
+    theme: "system", fontSize: 14, navigationLayout: "landscape", enterToSend: false, confirmTerminalPaste: true,
+    notifyDone: true, notifyApproval: true, notifyServer: true, notifySound: DEFAULT_ATTENTION_SOUND, notifyPush: true,
+    noticeSeconds: 20,
     recentWindows: [...DEFAULT_RECENT_WINDOWS], recentWindow: DEFAULT_RECENT_WINDOW,
     showAllModels: false,
-    showSidebarUsage: true,
     runningSendMode: "steer",
     progressVisibility: "collapse",
     keyboardShortcuts: DEFAULT_SHORTCUTS,
     activityDisplay: "animatedAll", sessionVineLength: "medium", sessionVineSpeed: "normal", sessionVineSize: "normal", sessionVineStyle: "orbit", sessionVineGroups: 2,
 };
-const CLOCKS: readonly Prefs["clock"][] = ["system", "24h", "12h"];
-const TIME_STYLES: readonly Prefs["timeStyle"][] = ["absolute", "relative"];
 const RUNNING_SEND_MODES: readonly FollowKind[] = ["queue", "steer", "interrupt"];
 const VINE_LENGTHS: readonly Prefs["sessionVineLength"][] = ["short", "medium", "long"];
 const VINE_SPEEDS: readonly Prefs["sessionVineSpeed"][] = ["slow", "normal", "fast"];
 const PREFS_EVENT = "grove-prefs";
+const OLD_NOTICE_PREFS = ["noticeErrorSeconds", "noticeQuestionSeconds", "noticeDoneSeconds"] as const;
+// 없애거나 기본값으로 고정한 설정. 예전 기기에 남은 저장값은 읽지 않는다.
+const REMOVED_PREFS = ["reasoning", "design", "sessionVines", "clock", "timeStyle", "notifyVibrate", "showSidebarUsage", ...OLD_NOTICE_PREFS];
 
 export function loadPrefs(): Prefs {
     try {
-        const { reasoning: _legacyReasoning, design: _legacyDesign, sessionVines, ...saved } = JSON.parse(localStorage.getItem(PREF_KEY) ?? "{}") as Partial<Prefs> & { reasoning?: unknown; design?: unknown; sessionVines?: unknown };
+        const stored = JSON.parse(localStorage.getItem(PREF_KEY) ?? "{}") as Partial<Prefs> & Record<string, unknown>;
+        const { sessionVines } = stored;
+        const saved: Partial<Prefs> & Record<string, unknown> = { ...stored };
+        for (const key of REMOVED_PREFS) delete saved[key];
         const prefs = { ...defaultPrefs, ...saved };
         if (!themeOptions.some(({ value }) => value === prefs.theme)) prefs.theme = defaultPrefs.theme;
         if (!navigationLayoutOptions.some(({ value }) => value === prefs.navigationLayout)) prefs.navigationLayout = defaultPrefs.navigationLayout;
-        // 다른 버전이 남긴 알 수 없는 시간 형식은 기본값으로 읽는다(저장값은 사용자가 바꿀 때까지 그대로 둔다).
-        if (!CLOCKS.includes(prefs.clock)) prefs.clock = defaultPrefs.clock;
-        if (!TIME_STYLES.includes(prefs.timeStyle)) prefs.timeStyle = defaultPrefs.timeStyle;
         if (!RUNNING_SEND_MODES.includes(prefs.runningSendMode)) prefs.runningSendMode = defaultPrefs.runningSendMode;
         if (!progressVisibilityOptions.some(({ value }) => value === prefs.progressVisibility)) prefs.progressVisibility = defaultPrefs.progressVisibility;
         prefs.keyboardShortcuts = normalizeShortcuts(prefs.keyboardShortcuts);
@@ -176,9 +164,11 @@ export function loadPrefs(): Prefs {
         // 켜기·끄기만 있던 때의 저장값은 끄기만 그대로 두고 나머지는 기본 소리로 읽는다.
         if ((saved.notifySound as unknown) === false) prefs.notifySound = "off";
         else if (prefs.notifySound !== "off" && !attentionSoundOptions.some(({ value }) => value === prefs.notifySound)) prefs.notifySound = defaultPrefs.notifySound;
-        for (const [key] of topNoticeKinds) if (!NOTICE_SECONDS.includes(prefs[key])) prefs[key] = defaultPrefs[key];
+        // 종류마다 따로 두던 시간은 가장 긴 값 하나로 합친다. 모두 껐을 때만 끈 상태를 이어받는다.
+        if (saved.noticeSeconds === undefined) prefs.noticeSeconds = Math.max(...OLD_NOTICE_PREFS.map((key) =>
+            NOTICE_SECONDS.find((seconds) => seconds === stored[key]) ?? defaultPrefs.noticeSeconds)) as NoticeSeconds;
+        if (!NOTICE_SECONDS.includes(prefs.noticeSeconds)) prefs.noticeSeconds = defaultPrefs.noticeSeconds;
         if (typeof prefs.showAllModels !== "boolean") prefs.showAllModels = defaultPrefs.showAllModels;
-        if (typeof prefs.showSidebarUsage !== "boolean") prefs.showSidebarUsage = defaultPrefs.showSidebarUsage;
         // 없앤 절약 모드("animated")를 쓰던 기기는 모든 분할 영역이 움직이는 애니메이션으로 옮긴다.
         if ((saved.activityDisplay as string | undefined) === "animated") prefs.activityDisplay = "animatedAll";
         else if (!activityDisplayOptions.some(({ value }) => saved.activityDisplay === value)) {
