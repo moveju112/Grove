@@ -903,6 +903,8 @@ P4의 플랫폼 통합에 앞서 Android·PC의 구조적 제약은 P0 시제품
 - [x] EXEC-011 백그라운드 완료 결과를 모델 호출 없이 원래 세션에 저장한다. 검증: `tests/integration/tasks.rs`(note 1개, 다음 턴 모델 입력에 포함).
 - [x] EXEC-012 결과 기록의 중복 방지·클라이언트 재연결 전달을 구현한다. 검증: 상태 전이 guard로 note 1회(`tests/integration/tasks.rs`), `message.created`·`task.changed` 이벤트 cursor 재전송.
 - [x] EXEC-013 재시작으로 결과를 확인할 수 없는 작업은 결과 불명으로 표시한다. 검증: `tests/integration/tasks.rs::shutdown_cancels_and_crash_leftovers_become_unknown`.
+> 2027-01-02 사용자 결정으로 원격 감시 기능을 제거했다(저장된 기록은 남긴다). EXEC-014~017의 원격 감시 구현·시험은 더 이상 제품에 없다.
+
 - [x] EXEC-014 원격 job 상태 API 등록·조회·감시 취소를 구현한다. 검증: 대화별 등록(멱등)·목록·조회·지금 확인·감시 취소와 재시작 뒤 이어 감시, 기한 경과 `timed_out`(`tests/integration/remote_watches.rs` 6개, `remote_watches::tests`, `web/e2e/remote-watch.spec.ts`). 실제 외부 HTTPS 서비스는 loopback fixture와 별개로 미검증.
 - [x] EXEC-015 승인된 정확한 HTTPS URL만 조회하고 redirect·원격 mutation을 실행하지 않는다. 검증: HTTPS·사용자 정보/fragment 없는 URL만 등록, GET만·인증/쿠키 없음, 3xx는 따라가지 않고 `redirect_refused`로 중단, 5xx·비 JSON은 기록 후 계속(`redirect_stops_watch_and_transient_errors_keep_watching`). 시험 전용 loopback 평문 예외는 설정으로만 켠다(RULEBOOK §33).
 - [x] EXEC-016 원격 감시 취소와 원격 작업 자체 취소를 분리한다. 검증: 감시 취소는 revision 비교 후 조회만 멈추고 `remote_job_cancelled: false`를 돌려주며 원격에 추가 요청이 없다(`cancel_stops_only_watching_and_failure_value_fails`, E2E).
@@ -957,6 +959,8 @@ P4의 플랫폼 통합에 앞서 Android·PC의 구조적 제약은 P0 시제품
 - [x] AGENT-014 자동 위임 여부는 사용자 정책으로 제어하고 기본값을 확정한다. 검증: 설정 `agents.delegation`(off/ask/auto, 기본 ask), `tests/integration/agents.rs`(기본 승인 대기·off 시 delegation_disabled·auto).
 - [x] AGENT-015 workflow 목록·생성·본문 조회·편집·삭제·활성화/비활성화를 구현한다. 검증: `tests/integration/definitions.rs::custom_definitions_lifecycle`.
 - [x] AGENT-016 workflow 변경의 새 턴 적용 시점과 세션 표시를 일치시킨다. 검증: WORKFLOW-006과 같은 구현. 요청 접수 때 워크플로 snapshot을 고정하고, 실행 중 표시는 이번 요청의 워크플로와 "바꾸면 다음 요청부터 적용"을 함께 보여 준다(`tests/integration/turns.rs::disabled_or_deleted_workflow_never_changes_active_turn_and_next_turn_uses_default`, `web/e2e/effort.spec.ts`).
+> 2027-01-02 사용자 결정으로 Goal 기능을 제거했다(저장된 기록은 남긴다). AGENT-017·018의 구현·시험은 더 이상 제품에 없다.
+
 - [x] AGENT-017 Goal/task 목록·추가·변경·완료·취소·순서를 영속 저장한다. 검증: `goals` 테이블·API·`goal` 도구, `tests/integration/goals.rs`(추가·상태·순서·revision 충돌·재시작 후 유지), e2e Goal.
 - [x] AGENT-018 미완료 Goal 알림과 idle reminder가 무한 자동 턴을 만들지 않게 한다. 검증: 미완료 Goal은 다음 요청 지침에만 포함, 자동 턴 없음(`tests/integration/goals.rs::model_manages_goals_reminder_reaches_next_turn_and_no_auto_turns`).
 - [x] AGENT-019 세션 간 작업 생성·결과 보고의 reportsBack 가능 여부를 명시한다. 검증: 에이전트가 지시한 턴만 부모에 보고, 사용자가 자식 대화에 직접 보낸 턴은 보고하지 않음(`tests/integration/agents.rs`).

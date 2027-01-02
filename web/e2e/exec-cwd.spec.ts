@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { apiCall, ensureProfile, login, openDetails, openProjectSettings, requireToolApproval, script, sessionView, state } from "./helpers";
+import { apiCall, ensureProfile, login, openProjectSettings, requireToolApproval, script, state } from "./helpers";
 import { frames } from "./fixture";
 
 async function setup(page: Page) {
@@ -61,38 +61,4 @@ test("기본 작업 위치 설정은 없고 cwd를 생략한 모델 셸은 실�
             expect("stdout" in result ? result.stdout : result.stdout_tail).toBe(`${explicit ? join(root, "work") : root}\n`);
         }
     }
-});
-
-test("작업 접수 응답을 잃어도 같은 키는 중복 실행하지 않고 실행 root를 유지한다", async ({ page }) => {
-    const { root, project, session } = await setup(page);
-    await apiCall("POST", "/recent/touch", { kind: "session", project_id: project.id, resource_id: session.id });
-    await page.reload();
-    await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(project.name) }).click();
-    const panel = sessionView(page, session.id).getByTestId("tasks-panel");
-    await openDetails(panel, "작업");
-    const keys: string[] = [];
-    await page.route(`**/api/v1/sessions/${session.id}/tasks`, async (route) => {
-        if (route.request().method() !== "POST") return route.fallback();
-        keys.push(route.request().headers()["idempotency-key"] ?? "");
-        if (keys.length !== 1) return route.fallback();
-        const accepted = await route.fetch();
-        expect(accepted.status()).toBe(201);
-        await route.abort("connectionreset");
-    });
-    await panel.getByLabel("백그라운드 명령").fill("pwd -P; printf once >> counter");
-    await panel.getByRole("button", { name: "실행", exact: true }).click();
-    const retry = panel.getByRole("button", { name: "같은 요청 결과 확인", exact: true });
-    await expect(retry).toBeVisible();
-    await retry.click();
-    await expect(retry).toHaveCount(0);
-    expect(keys).toHaveLength(2);
-    expect(keys[0]).toBeTruthy();
-    expect(keys[1]).toBe(keys[0]);
-    const list = await apiCall<{ tasks: Task[] }>("GET", `/sessions/${session.id}/tasks`);
-    expect(list.tasks).toHaveLength(1);
-    const ended = await apiCall<Task>("GET", `/tasks/${list.tasks[0]!.id}/wait?timeout_ms=10000`);
-    expect(ended.status).toBe("completed");
-    expect(ended.cwd).toBe(".");
-    expect(ended.stdout_tail).toBe(`${root}\n`);
-    expect(readFileSync(join(root, "counter"), "utf8")).toBe("once");
 });

@@ -101,7 +101,7 @@ async function setProjectToolPermission(projectId: string, mode: "ask" | null, f
 export async function openDetails(panel: Locator, tool?: string, scope: Locator | Page = panel.page()) {
     if (tool) await openTool(scope, tool);
     await expect(panel).toBeAttached();
-    const tab = panel.locator("xpath=ancestor-or-self::*[@role='tabpanel' and ancestor::*[@data-ui='workbench']]").first();
+    const tab = panel.locator("xpath=ancestor-or-self::*[@role='tabpanel' and ancestor::*[@data-testid='tool-dock']]").first();
     if (await tab.count()) {
         const button = panel.page().locator(`[role=tab][aria-controls="${await tab.getAttribute("id")}"]`);
         await openToolDock(button);
@@ -122,68 +122,81 @@ export async function openDetails(panel: Locator, tool?: string, scope: Locator 
 /// 탭이 숨겨져 있으면 같은 pane의 패널 버튼으로 먼저 연다.
 async function openToolDock(tab: Locator) {
     if (await tab.isVisible()) return;
-    const workbench = tab.locator("xpath=ancestor::*[@data-ui='workbench'][1]");
-    await focusToolPane(workbench);
-    await paneTrigger(workbench).click();
+    const host = tab.locator("xpath=ancestor::*[@data-ui='side-host'][1]");
+    await focusToolPane(host);
+    await paneTrigger(host).click();
     await expect(tab).toBeVisible();
 }
 
 /// 데스크톱 탭 줄과 모바일 본문 헤더에서 같은 pane의 패널 버튼을 찾는다.
 export function toolTrigger(scope: Locator | Page) {
-    const bench = scope.locator('[data-ui="workbench"]').filter({ visible: true }).first();
-    return paneTrigger(bench);
+    return paneTrigger(toolHost(scope));
+}
+
+/// 대화·프로젝트 화면과 그 옆 패널을 함께 담는 자리.
+const toolHost = (scope: Locator | Page) => scope.locator('[data-ui="workbench"]').filter({ visible: true }).first()
+    .locator("xpath=ancestor::*[@data-ui='side-host'][1]");
+
+/// 화면의 도구 패널. 넓은 화면에서는 대화 옆에 있어 대화 요소 안에서 찾을 수 없다.
+export function toolDock(scope: Locator | Page) {
+    return scope.locator('[data-ui="workbench"]').first().locator("xpath=ancestor::*[@data-ui='side-host'][1]").getByTestId("tool-dock");
+}
+
+/// 도구 패널 머리줄의 대화 메뉴를 연다.
+export async function openSessionMenu(scope: Locator | Page) {
+    await focusToolPane(toolHost(scope));
+    const trigger = toolTrigger(scope);
+    if (await trigger.getAttribute("aria-expanded") !== "true") await trigger.click();
+    const dock = toolDock(scope);
+    await dock.getByRole("button", { name: "대화 메뉴", exact: true }).click();
+    const menu = dock.getByRole("dialog", { name: "대화 메뉴", exact: true });
+    await expect(menu).toBeVisible();
+    return menu;
 }
 
 /// 모바일은 같은 버튼을 상단 바에 둔다.
-function paneTrigger(bench: Locator) {
+function paneTrigger(host: Locator) {
     const named = { name: "도구 패널", exact: true } as const;
-    return bench.locator("xpath=ancestor::*[@data-testid='pane'][1]").getByRole("button", named)
-        .or(bench.page().getByRole("banner").getByRole("button", named));
+    return host.getByTestId("pane").getByRole("button", named)
+        .or(host.page().getByRole("banner").getByRole("button", named));
 }
 
-async function focusToolPane(bench: Locator) {
-    const pane = bench.locator("xpath=ancestor::*[@data-testid='pane'][1]");
+async function focusToolPane(host: Locator) {
+    const pane = host.getByTestId("pane");
     const activeTab = pane.getByRole("tablist", { name: "열린 대화와 화면" }).getByRole("tab", { selected: true }).getByTestId("tab-title");
     if (await pane.getAttribute("data-focused") === "false" && await activeTab.isVisible()) await activeTab.focus();
 }
 
 /// 보이는 대화·프로젝트 화면의 도구 탭을 연다.
 export async function openTool(scope: Locator | Page, name: string) {
-    const bench = scope.locator('[data-ui="workbench"]').filter({ visible: true }).first();
-    await focusToolPane(bench);
+    await focusToolPane(toolHost(scope));
     const trigger = toolTrigger(scope);
     if (await trigger.getAttribute("aria-expanded") !== "true") await trigger.click();
-    const tab = bench.getByRole("tab", { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:\\s|$)`) });
+    const tab = toolDock(scope).getByRole("tab", { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:\\s|$)`) });
     await expect(tab).toBeVisible();
     await tab.click();
     await expect(tab).toHaveAttribute("aria-selected", "true");
 }
 
-/// 열린 도구 패널의 탭이 가로로 넘치거나 잘리지 않고 모두 보이는지 확인한다.
-/// 좁은 화면은 4칸씩 줄바꿈하고 칸마다 44px 터치 영역을 갖는다.
+/// 열린 도구 패널의 탭이 넘치지 않고 모두 보이는지 확인한다. 좁은 화면에서 탭이 많으면 3칸씩 두 줄로 놓는다.
 export async function expectToolTabsFit(scope: Locator | Page, narrow: boolean) {
-    const strip = scope.getByTestId("tool-dock").filter({ visible: true }).getByRole("tablist", { name: /도구$/ });
-    const shape = await strip.evaluate((node) => {
-        const dock = node.closest('[data-testid="tool-dock"]')!.getBoundingClientRect();
-        return {
-            overflow: node.scrollWidth - node.clientWidth,
-            tabs: [...node.querySelectorAll<HTMLElement>('[role="tab"]')].map((tab) => {
-                const box = tab.getBoundingClientRect();
-                return { name: tab.textContent ?? "", inside: box.left >= dock.left - 0.5 && box.right <= dock.right + 0.5,
-                    clipped: tab.scrollWidth - tab.clientWidth, width: box.width, height: box.height, top: Math.round(box.top) };
-            }),
-        };
-    });
+    const strip = toolDock(scope).filter({ visible: true }).getByRole("tablist", { name: /도구$/ });
+    const shape = await strip.evaluate((node) => ({
+        overflow: node.scrollWidth - node.clientWidth,
+        tabs: [...node.querySelectorAll<HTMLElement>('[role="tab"]')].map((tab) => {
+            const box = tab.getBoundingClientRect();
+            return { name: tab.textContent ?? "", clipped: tab.scrollWidth - tab.clientWidth, width: box.width, height: box.height, top: Math.round(box.top) };
+        }),
+    }));
     expect(shape.overflow, JSON.stringify(shape)).toBeLessThanOrEqual(1);
     for (const tab of shape.tabs) {
-        expect(tab.inside, `${tab.name} 탭이 패널 밖으로 나감`).toBe(true);
-        expect(tab.clipped, `${tab.name} 탭의 글자·배지가 칸을 넘침`).toBeLessThanOrEqual(0);
+        expect(tab.clipped, `${tab.name} 탭의 글자가 칸을 넘침`).toBeLessThanOrEqual(0);
         if (narrow) {
             expect(tab.width, tab.name).toBeGreaterThanOrEqual(44);
             expect(tab.height, tab.name).toBeGreaterThanOrEqual(44);
         }
     }
-    expect(new Set(shape.tabs.map((tab) => tab.top)).size).toBe(narrow ? Math.ceil(shape.tabs.length / 4) : 1);
+    expect(new Set(shape.tabs.map((tab) => tab.top)).size).toBe(narrow && shape.tabs.length > 4 ? Math.ceil(shape.tabs.length / 3) : 1);
 }
 
 export async function openContext(view: Locator) {
@@ -225,7 +238,7 @@ export async function openProjectFiles(page: Page) {
     await openTool(head, "파일");
     await page.getByRole("button", { name: "파일 탭으로 열기", exact: true }).filter({ visible: true }).click();
     // 닫히는 중인 도구 패널의 파일 화면에 조작하지 않도록 파일 탭만 남을 때까지 기다린다.
-    await expect(page.getByTestId("project-view").getByTestId("files-view").filter({ visible: true })).toHaveCount(0);
+    await expect(page.getByTestId("tool-dock").getByTestId("files-view").filter({ visible: true })).toHaveCount(0);
     await expect(page.getByTestId("files-view").filter({ visible: true })).toHaveCount(1);
 }
 
@@ -236,7 +249,7 @@ export async function openProjectTerminal(page: Page, projectName: string, termi
     const projectScreen = projectScreenButton(page);
     if (await projectScreen.isVisible()) await projectScreen.click();
     const project = page.getByTestId("project-view").filter({ visible: true }).first();
-    const list = project.getByTestId("terminal-list");
+    const list = toolDock(project).getByTestId("terminal-list");
     await openDetails(list, "터미널", project);
     await list.getByRole("button", { name: terminalName, exact: true }).click();
 }
@@ -250,7 +263,7 @@ export async function openProjectSettings(page: Page) {
     if (!await view.isVisible()) await back.click();
     await expect(view).toBeVisible();
     await openTool(view, "설정");
-    await view.getByRole("button", { name: "프로젝트 설정", exact: true }).click();
+    await toolDock(view).getByRole("button", { name: "프로젝트 설정", exact: true }).click();
     await expect(page.getByTestId("settings")).toBeVisible();
 }
 

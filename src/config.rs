@@ -22,8 +22,6 @@ pub struct Config {
     pub approval_ttl_secs: i64,
     /// 예약 실행 점검 주기(ms). 기본 15초.
     pub scheduler_tick_ms: u64,
-    /// 원격 감시에서 loopback IP의 평문 HTTP를 허용한다(시험 전용, 기본 false). 그 밖의 대상은 항상 HTTPS만 쓴다.
-    pub remote_watch_insecure_loopback: bool,
     /// GitHub CLI 실행 파일(PROJECT-012 저장소 검색). 기본 `gh`(PATH), `GROVE_GH`로 바꾼다.
     pub gh_command: String,
     /// 내부 보조 명령(`continuation-mcp`)에 쓸 grove 실행 파일. None이면 현재 실행 파일을 쓴다.
@@ -65,7 +63,6 @@ impl Config {
             web_base: crate::web::normalize_base(&std::env::var("GROVE_WEB_BASE").unwrap_or_default())?,
             approval_ttl_secs: std::env::var("GROVE_APPROVAL_TTL_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(30 * 60),
             scheduler_tick_ms: std::env::var("GROVE_SCHEDULER_TICK_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(15_000).clamp(100, 600_000),
-            remote_watch_insecure_loopback: std::env::var("GROVE_REMOTE_WATCH_INSECURE_LOOPBACK").is_ok_and(|v| v == "1"),
             gh_command: std::env::var("GROVE_GH").ok().filter(|v| !v.trim().is_empty()).unwrap_or_else(|| "gh".into()),
             release_mirror: std::env::var_os("GROVE_RELEASE_MIRROR").map(PathBuf::from),
             voice_dir: std::env::var_os("GROVE_VOICE_DIR").map(PathBuf::from),
@@ -137,7 +134,7 @@ mod tests {
             web_base: "/".into(),
             approval_ttl_secs: 60,
             scheduler_tick_ms: 15_000,
-            remote_watch_insecure_loopback: false, gh_command: "gh".into(), release_mirror: None, voice_dir: None, internal_exe: None,
+            gh_command: "gh".into(), release_mirror: None, voice_dir: None, internal_exe: None,
         }
     }
     /// OS별 데이터 경로 규칙(ARCH-009). 절대 경로 판정은 실행 OS 기준이라 Unix 형식 값으로 확인한다.

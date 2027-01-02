@@ -564,9 +564,6 @@ pub fn system_prompt(def: &Value, project_root: &str, tools_enabled: bool) -> St
     if let Some(style) = output_style_prompt(def["output_style"].as_str()) {
         parts.push(style);
     }
-    if let Some(r) = def["goals_reminder"].as_str() {
-        parts.push(r.trim().to_string());
-    }
     if def["agent_run"].is_object() {
         parts.push(
             "# Delegated task\nYou are a child agent working on a task delegated by a parent conversation. \
@@ -2069,10 +2066,6 @@ pub(crate) fn enqueue_with_attachments(
     }
     if tools && !managed_cli {
         def["deferred_tools"] = crate::deferred_tools::snapshot();
-    }
-    // 미완료 Goal은 알림으로만 넣는다(자동 턴 없음, AGENT-018).
-    if let Some(r) = crate::goals::reminder(tx, session_id)? {
-        def["goals_reminder"] = json!(r);
     }
     // 접수 한도(FAIR-003): 넘치면 아무것도 기록하지 않고 거부한다(재시도 가능).
     crate::fair::admit(tx, owner)?;

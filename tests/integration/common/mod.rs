@@ -36,7 +36,6 @@ pub fn config(data_dir: &Path) -> Config {
         web_base: "/".into(),
         approval_ttl_secs: 1800,
         scheduler_tick_ms: 100,
-        remote_watch_insecure_loopback: true,
         gh_command: "gh".into(),
         release_mirror: Some(data_dir.join("update-source.json")),
         voice_dir: Some(data_dir.join("voice-fixture")),

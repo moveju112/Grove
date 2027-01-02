@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mkdtempSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { apiCall, ensureProfile, ensureProjects, login, script, sessionView, state, toolTrigger } from "./helpers";
+import { apiCall, ensureProfile, ensureProjects, login, script, sessionView, state, toolDock, toolTrigger } from "./helpers";
 import { frames } from "./fixture";
 
 async function swipe(page: Page, x: number, y: number, toX: number, toY = y, steps = 8) {
@@ -357,7 +357,7 @@ test("모바일 표와 버튼에서 서랍을 열 수 있고 넓은 표는 본�
     const box = (await button.boundingBox())!;
     await swipe(page, box.x + box.width / 2, box.y + box.height / 2, 35);
     await expect(right).toHaveJSProperty("open", true);
-    await expect(view.getByTestId("tool-dock")).toBeHidden();
+    await expect(toolDock(view)).toBeHidden();
     await right.getByRole("button", { name: "열린 세션 닫기", exact: true }).tap();
     await expect(right).toHaveJSProperty("open", false);
     const headerButton = page.getByRole("banner").getByRole("button", { name: "새 대화", exact: true });
@@ -372,7 +372,7 @@ test("모바일 표와 버튼에서 서랍을 열 수 있고 넓은 표는 본�
     await right.getByRole("button", { name: "열린 세션 닫기", exact: true }).tap();
     await expect(view).toBeVisible();
     await button.tap();
-    await expect(view.getByTestId("tool-dock")).toBeVisible();
+    await expect(toolDock(view)).toBeVisible();
 });
 
 test("최근 시간 범위는 느린 재조회 중에도 목록·높이를 유지하고 방문한 범위는 재요청하지 않는다", async ({ page }) => {

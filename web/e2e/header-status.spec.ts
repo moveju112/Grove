@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { apiCall, freshProject, login, openTool, setWorkspaceTabs, state } from "./helpers";
+import { apiCall, freshProject, login, openTool, setWorkspaceTabs, state, toolDock } from "./helpers";
 import type { ServerUpdateStatus } from "../app/api/updateSettings";
 
 for (const width of [390, 1280]) {
@@ -118,21 +118,19 @@ test("마우스를 움직이지 않았는데 도구 패널이 닫히며 드러�
     const session = await apiCall<{ id: string }>("POST", `/projects/${project.id}/sessions`, { title: "초록점 가림" });
     await setWorkspaceTabs(project.id, { schema: 1, focused_leaf: "main", root: { type: "leaf", id: "main", active_tab: "session",
         tabs: [{ id: "session", kind: "session", project_id: project.id, resource_id: session.id, title: "초록점 가림" }] } });
-    // 도구 패널과 초록점이 겹치는 배치는 상단 바가 있는 세로 모드다.
-    await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ navigationLayout: "portrait" })));
+    // 도구 패널과 초록점이 겹치는 배치는 패널이 상단 바까지 덮는 좁은 창이다.
+    await page.setViewportSize({ width: 700, height: 860 });
     await login(page);
     const pane = page.getByTestId("pane").filter({ visible: true });
-    await openTool(pane, "파일");
+    await openTool(pane, "변경");
     const trigger = page.getByRole("button", { name: "업데이트 확인", exact: true });
     const panel = page.getByRole("dialog", { name: "업데이트 확인", exact: true });
-    // 창 크기와 상관없이 닫기 버튼 바로 밑에 초록점이 오게 해 겹친 배치를 만든다.
-    const close = pane.getByRole("button", { name: "도구 패널 닫기", exact: true });
-    const [dot, button] = await Promise.all([trigger.boundingBox(), close.boundingBox()]);
-    const x = Math.max(dot!.x, button!.x) + 4;
-    const y = Math.max(dot!.y, button!.y) + 4;
-    expect(x).toBeLessThan(Math.min(dot!.x + dot!.width, button!.x + button!.width));
-    expect(y).toBeLessThan(Math.min(dot!.y + dot!.height, button!.y + button!.height));
-    await page.mouse.click(x, y);
+    const dot = (await trigger.boundingBox())!;
+    const x = dot.x + 4;
+    const y = dot.y + 4;
+    await page.mouse.move(x, y);
+    await page.keyboard.press("Escape");
+    await expect(toolDock(pane)).toBeHidden();
     await expect.poll(() => trigger.evaluate((node) => node.matches(":hover"))).toBe(true);
     // hover로 열리는 지연(300ms)이 지나도 닫혀 있어야 한다.
     await page.waitForTimeout(600);

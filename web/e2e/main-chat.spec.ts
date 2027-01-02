@@ -111,12 +111,12 @@ for (const width of [390, 1280]) {
                 await expect(peek).toHaveAttribute("data-covers");
                 await shot("5-좁은창");
                 await peek.getByRole("button", { name: "작업 과정 닫기", exact: true }).click();
-                await expect(peek).toHaveCount(0);
+                await expect(peek).toBeHidden();
                 await expect(view.getByLabel("메시지 입력")).toHaveValue("쓰던 글");
                 await head.click();
                 await expect(peek).toBeVisible();
                 await page.keyboard.press("Escape");
-                await expect(peek).toHaveCount(0);
+                await expect(peek).toBeHidden();
                 await expect(head).toBeFocused();
                 await view.getByLabel("메시지 입력").fill("");
                 await page.setViewportSize({ width, height: 900 });

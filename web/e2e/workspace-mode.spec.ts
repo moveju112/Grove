@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { apiCall, composerOption, login, openDetails, selectChoice, state } from "./helpers";
+import { apiCall, composerOption, login, openDetails, selectChoice, state, toolDock } from "./helpers";
 
 /// 다른 시험과 저장소를 공유하지 않도록 새 프로젝트 폴더에 저장소를 만든다(모드는 기본값 그대로).
 async function freshRepo(tag: string) {
@@ -25,7 +25,7 @@ test("단일 모드는 워크스페이스를 만들지 않고, 프로젝트 모�
     await login(page);
     await page.getByTestId("sidebar").getByTestId("projects").getByRole("button", { name: new RegExp(p.name) }).first().click();
     const view = page.getByTestId("project-view").filter({ visible: true });
-    const panel = view.getByTestId("worktrees-panel");
+    const panel = toolDock(view).getByTestId("worktrees-panel");
     await openDetails(panel, "워크스페이스");
 
     // 단일 모드: 모드 전환만 보이고 워크스페이스를 만들 입력이 없다. 새 대화의 워크스페이스 선택도 없다.

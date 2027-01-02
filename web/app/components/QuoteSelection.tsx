@@ -37,9 +37,8 @@ export function QuoteSelection({ within, onQuote }: { within: RefObject<HTMLElem
             const gap = coarse ? 28 : 8;
             const below = last.bottom + gap;
             const top = below + BUTTON_HEIGHT <= window.innerHeight ? below : Math.max(8, first.top - gap - BUTTON_HEIGHT);
-            // 열린 도구 패널 밑에 깔리지 않게 대화가 보이는 폭 안에 둔다.
-            const dock = root.closest('[data-ui="workbench"]')?.querySelector('[data-testid="tool-dock"]')?.getBoundingClientRect();
-            const edge = dock && dock.width > 0 && dock.left > 80 && dock.left < window.innerWidth ? dock.left : window.innerWidth;
+            // 옆 패널에 걸치지 않게 대화가 보이는 폭 안에 둔다.
+            const edge = root.getBoundingClientRect().right;
             const left = Math.min(edge - 40, Math.max(40, last.left + last.width / 2));
             setSpot((current) => current && current.text === text && current.top === top && current.left === left ? current : { text, top, left });
         };

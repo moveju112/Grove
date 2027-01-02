@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { frames } from "./fixture";
-import { apiCall, composerOption, ensureProfile, ensureProjects, expectChoice, freshProject, login, openContext, openDetails, openProjectFiles, openTool, openUsage, projectScreenButton, requireToolApproval, script, selectChoice, sessionView, settingsGroupHeader, splitRecentItem, startProjectConversation, state } from "./helpers";
+import { apiCall, composerOption, ensureProfile, ensureProjects, expectChoice, freshProject, login, openContext, openDetails, openProjectFiles, openSessionMenu, openTool, openUsage, projectScreenButton, requireToolApproval, script, selectChoice, sessionView, settingsGroupHeader, splitRecentItem, startProjectConversation, state, toolDock } from "./helpers";
 
 test("CSP·보안 헤더와 PWA manifest를 제공한다", async ({ request }) => {
     const r = await request.get("/");
@@ -184,67 +184,20 @@ test("자식 에이전트 위임을 승인하면 자식 대화가 생기고 결�
     expect(turns).toHaveLength(1);
     expect(turns[0]!.status).toBe("completed");
     expect(turns[0]!.error).toBeNull();
-    const runs = view.getByTestId("agent-runs");
-    await openTool(view, "에이전트");
+    const runs = toolDock(view).getByTestId("tasks-panel");
+    await openTool(view, "작업");
     await expect(runs.getByTestId("agent-run").first()).toHaveAttribute("data-status", "completed");
-    await openDetails(runs);
-    await expect(runs.getByTestId("agent-counts")).toContainText("완료1");
+    await expect(runs.getByTestId("agent-run")).toContainText("완료");
     await runs.screenshot({ path: test.info().outputPath("agent-runs.png") });
     // 자식 대화를 열면 부모 연결이 보인다
-    await runs.getByRole("button", { name: "자식 대화" }).first().click();
-    await expect(page.getByTestId("pane")).toHaveCount(2);
-    const child = page.getByTestId("session-view").nth(1);
-    await openTool(child, "에이전트");
-    await expect(child.getByTestId("agent-runs")).toContainText("부모 대화 열기");
+    const list = await apiCall<{ runs: { child_session_id: string }[] }>("GET", `/sessions/${s.id}/agent-runs`);
+    await runs.getByRole("button", { name: "reviewer 대화 열기", exact: true }).click();
+    const child = sessionView(page, list.runs[0]!.child_session_id);
+    await openTool(child, "작업");
+    await expect(toolDock(child).getByTestId("tasks-panel")).toContainText("부모 대화 열기");
     await expect(child.getByTestId("msg-who").first()).toHaveText("부모 에이전트의 지시");
     await expect(child.getByTestId("msg-assistant").last()).toContainText("자식 검토 결과");
     await composerOption(view, "도구", false);
-});
-
-test("Goal을 추가·완료·순서 변경하고 다른 화면의 변경이 실시간 반영된다", async ({ page }) => {
-    const { a } = await ensureProjects();
-    const s = await apiCall<{ id: string }>("POST", `/projects/${a.id}/sessions`, { title: "Goal 대화" });
-    await apiCall("POST", "/recent/touch", { kind: "session", project_id: a.id, resource_id: s.id });
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.emulateMedia({ colorScheme: "dark" });
-    await login(page);
-    await page.getByRole("button", { name: "사이드바", exact: true }).click();
-    await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: /Goal 대화/ }).first().click();
-    const panel = page.getByTestId("goals-panel");
-    await openTool(page, "Goal");
-    await openDetails(panel);
-    const input = panel.getByLabel("새 Goal");
-    const add = panel.getByRole("button", { name: "추가" });
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => { release = resolve; });
-    await page.route(`**/sessions/${s.id}/goals`, async (route) => {
-        if (route.request().method() === "POST") await gate;
-        await route.continue();
-    });
-    try {
-        await input.fill("첫째");
-        await add.click();
-        await expect(add).toBeDisabled();
-        await input.fill("둘째");
-        release();
-        await expect(panel.getByTestId("goal").filter({ hasText: "첫째" })).toHaveCount(1);
-        await expect(input).toHaveValue("둘째");
-        await add.click();
-        await expect(panel.getByTestId("goal").filter({ hasText: "둘째" })).toHaveCount(1);
-    } finally { release(); await page.unrouteAll({ behavior: "wait" }); }
-    await panel.getByRole("button", { name: "둘째 위로" }).click();
-    await expect(panel.getByTestId("goal").first()).toContainText("둘째");
-    await selectChoice(panel.getByTestId("goal").filter({ hasText: "첫째" }).getByRole("combobox"), "true");
-    await expect(panel.getByTestId("goal").filter({ hasText: "첫째" })).toHaveAttribute("data-status", "done");
-    await expect(panel.getByRole("heading")).toContainText("남은 목표 1개");
-    await expect(panel.getByTestId("goal-progress")).toContainText("50% 완료");
-    // 다른 기기(API)에서 추가하면 이벤트로 반영
-    await apiCall("POST", `/sessions/${s.id}/goals`, { title: "밖에서 추가" });
-    await expect(panel.getByTestId("goal").filter({ hasText: "밖에서 추가" })).toHaveCount(1);
-    await expect(panel.getByTestId("goal-progress")).toContainText("33% 완료");
-    await expect(panel).toBeVisible();
-    expect(await panel.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
-    await panel.screenshot({ path: test.info().outputPath("goals.png") });
 });
 
 test("Git 변경에서 hunk 하나만 올리고 커밋하면 나머지 변경은 작업 트리에 남는다", async ({ page }) => {
@@ -435,7 +388,7 @@ test("파일 화면에서 열고 고쳐 저장하며, 외부 변경은 충돌로
     await page.screenshot({ path: info.outputPath("files-image.png") });
 });
 
-test("백그라운드 작업은 시작·취소할 수 있지만 결과는 작업 목록에서만 확인한다", async ({ page }) => {
+test("백그라운드 작업은 작업 탭에서 출력을 보고 취소하며 대화에는 결과를 남기지 않는다", async ({ page }) => {
     const { a } = await ensureProjects();
     const sess = await apiCall<{ id: string; title: string }>("POST", `/projects/${a.id}/sessions`, { title: "작업 대화" });
     await apiCall("POST", "/recent/touch", { kind: "session", project_id: a.id, resource_id: sess.id });
@@ -443,24 +396,20 @@ test("백그라운드 작업은 시작·취소할 수 있지만 결과는 작업
     await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: /작업 대화/ }).first().click();
     // 앞선 시험이 분할 배치를 남겼을 수 있어 이 대화 화면 안에서만 찾는다.
     const view = sessionView(page, sess.id);
-    const panel = view.getByTestId("tasks-panel");
+    const panel = toolDock(view).getByTestId("tasks-panel");
     await openTool(view, "작업");
-    await openDetails(panel);
-    await panel.getByLabel("백그라운드 명령").fill("echo 백그라운드-완료");
-    await panel.getByRole("button", { name: "실행", exact: true }).click();
-    await expect(panel.getByTestId("task-row").first()).toHaveAttribute("data-status", "completed");
-    await panel.getByTestId("task-row").first().getByRole("button", { name: "출력" }).click();
-    await expect(panel.getByTestId("task-output")).toContainText("백그라운드-완료");
-    // 오래 걸리는 작업 취소
-    await panel.getByLabel("백그라운드 명령").fill("sleep 30");
-    await panel.getByRole("button", { name: "실행", exact: true }).click();
-    const runningRow = panel.locator('[data-testid="task-row"][data-status="running"]');
-    await expect(runningRow).toHaveCount(1);
-    await expect(panel.getByTestId("task-counts")).toContainText("실행 중1완료1");
-    await panel.screenshot({ path: test.info().outputPath("tasks.png") });
-    await runningRow.getByRole("button", { name: "취소" }).click();
+    await apiCall("POST", `/sessions/${sess.id}/tasks`, { command: "echo 백그라운드-완료" });
+    const done = panel.locator('[data-testid="task-row"][data-status="completed"]');
+    await expect(done).toHaveCount(1);
+    if (await done.getByTestId("task-output").count() === 0) await done.getByRole("button", { expanded: false }).click();
+    await expect(done.getByTestId("task-output")).toContainText("백그라운드-완료");
+    // 돌고 있는 작업은 펼치지 않아도 출력을 이어 보인다.
+    await apiCall("POST", `/sessions/${sess.id}/tasks`, { command: "echo 처음; sleep 4; echo 나중; sleep 30" });
+    const running = panel.locator('[data-testid="task-row"][data-status="running"]');
+    await expect(running.getByTestId("task-output")).toContainText("처음");
+    await expect(running.getByTestId("task-output")).toContainText("나중", { timeout: 15_000 });
+    await running.getByRole("button", { name: "취소", exact: true }).click();
     await expect(panel.locator('[data-testid="task-row"][data-status="cancelled"]')).toHaveCount(1);
-    await expect(panel.getByTestId("task-counts")).toContainText("취소됨 1");
     await expect(view.getByTestId("msg-task-result")).toHaveCount(0);
 });
 
@@ -473,7 +422,7 @@ test("터미널을 열어 입력·출력하고 새로고침으로 복원한 뒤 
     const projectView = page.getByTestId("project-view").filter({ visible: true });
     await expect(projectView.or(projectScreen).first()).toBeVisible();
     if (!await projectView.isVisible()) await projectScreen.click();
-    const list = projectView.getByTestId("terminal-list");
+    const list = toolDock(projectView).getByTestId("terminal-list");
     await openTool(projectView, "터미널");
     await openDetails(list, "터미널", projectView);
     await list.getByRole("button", { name: "새 터미널" }).click();
@@ -539,8 +488,7 @@ test("대화에서 연 설정은 그 대화를 대상으로 저장하고 프로�
     await apiCall("POST", "/recent/touch", { kind: "session", project_id: a.id, resource_id: s.id });
     await login(page);
     await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(title) }).first().click();
-    await openTool(sessionView(page, s.id), "대화");
-    await page.locator(`[data-testid=session-view][data-session="${s.id}"]`).first().getByRole("button", { name: "대화 설정" }).click();
+    await (await openSessionMenu(sessionView(page, s.id))).getByRole("button", { name: "대화 설정" }).click();
     await expect(page.getByTestId("settings-origin").last()).toContainText(title);
     await page.getByLabel("설정 검색").last().fill("요청당 시간 예산");
     const row = page.getByTestId("setting-runs.budget.max_minutes").last();
@@ -575,8 +523,7 @@ test("다른 pane의 대화가 갱신돼도 열린 설정의 대상과 입력은
     const right = page.getByTestId("pane").nth(1);
     await right.getByLabel("메시지 입력").fill("오른쪽 입력");
     const left = page.locator(`[data-testid=session-view][data-session="${sa.id}"]`);
-    await openTool(left, "대화");
-    await left.getByRole("button", { name: "대화 설정" }).click();
+    await (await openSessionMenu(left)).getByRole("button", { name: "대화 설정" }).click();
     await apiCall("POST", `/sessions/${sb.id}/messages`, { text: "다른 대화의 새 메시지" });
     const settings = page.getByTestId("settings");
     await expect(settings.getByTestId("settings-origin")).toContainText(ta);

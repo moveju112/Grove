@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { mkdtempSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { apiCall, login, openTool, startProjectConversation, state } from "./helpers";
+import { apiCall, login, openTool, startProjectConversation, state, toolDock } from "./helpers";
 
 // DESIGN.md "빈 대화 화면": 보조 기능은 깊이로 숨기고, 기본 화면은 위치 한 줄·입력창·빈 본문만 남긴다.
 // 버튼을 다시 늘어놓는 변경이 들어오면 이 시험이 막는다.
@@ -75,11 +75,11 @@ test("모바일 빈 프로젝트는 상단 한 줄·입력창만 보이고 보�
     // 숨긴 기능은 한 단계 안에서 바로 열린다.
     const trigger = topbar.getByRole("button", { name: "도구 패널", exact: true });
     await trigger.click();
-    await expect(view.getByRole("tab", { name: "변경", exact: true })).toBeVisible();
-    await view.getByRole("button", { name: "도구 패널 닫기", exact: true }).click();
+    await expect(toolDock(view).getByRole("tab", { name: "변경", exact: true })).toBeVisible();
+    await toolDock(view).getByRole("button", { name: "도구 패널 닫기", exact: true }).click();
     await openTool(view, "파일");
     for (const name of ["프로젝트", "휴지통", "예약"]) {
-        await expect(view.getByRole("tab", { name, exact: true })).toHaveCount(0);
+        await expect(toolDock(view).getByRole("tab", { name, exact: true })).toHaveCount(0);
     }
     await expect(page.getByRole("button", { name: "보관된 대화 보기", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "파일 탭으로 열기", exact: true })).toBeVisible();

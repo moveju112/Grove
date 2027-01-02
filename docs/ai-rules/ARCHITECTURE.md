@@ -11,6 +11,7 @@ Grove는 단일 Rust crate 서버와 공용 웹앱/PWA로 구성된다.
 | HTTP 경계 | `src/auth.rs`, `src/error.rs`, `src/idem.rs`, `src/web.rs` |
 | 실행·복구 | `src/runner.rs`, `src/startup.rs`, `src/approvals.rs`, `src/tasks.rs` |
 | 메인 대화(Canopy) | `src/main_chat.rs`, `web/app/components/MainChat.tsx`, `web/app/components/MainPeek.tsx` |
+| 대화 옆 패널 | `web/app/components/ui/SidePanel.tsx`, `web/app/components/ui/Controls.tsx`(`Workbench`) |
 | 모델·CLI | `src/provider/`, `src/agent_auth.rs`, `src/history.rs` |
 | 턴 한정 CLI MCP | `src/continuations/bridge.rs`, `src/provider/cli.rs` |
 | 음성 입력 | `src/voice.rs`, `web/app/components/voice/` |

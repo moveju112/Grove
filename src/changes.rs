@@ -444,6 +444,18 @@ pub struct FileChangeGroup {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub has_cli_snapshot: Option<bool>,
+    /// 이 턴에서 바뀐 서로 다른 파일 수. 이 값과 아래 두 값은 이전 서버의 응답에 없다.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub files: Option<usize>,
+    /// 요청 글의 앞부분. 모델에만 보낸 이어서 진행 지시와 직접 도구 요청에는 없다.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub prompt: Option<String>,
+    /// 요청을 받은 시각. 직접 도구 요청은 첫 변경 시각이다.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub requested_at: Option<String>,
 }
 
 #[derive(Serialize, ts_rs::TS)]
@@ -474,13 +486,17 @@ pub async fn page(State(app): State<App>, _p: Principal, Path(id): Path<String>,
         // 표시한 턴의 전체 건수만 구한다. 페이지 밖의 원문·행을 내려받지 않아도 그룹 작업의 의미는 유지한다.
         let mut st = c.prepare(
             "WITH visible AS (SELECT turn_id FROM file_changes WHERE session_id = ?1 AND seq < ?2 ORDER BY seq DESC LIMIT ?3) \
-             SELECT turn_id, COALESCE(SUM(stored AND undone_at IS NULL), 0), COALESCE(SUM(stored AND undone_at IS NOT NULL), 0), \
-             MAX(stored AND call_id IS NULL) \
-             FROM file_changes WHERE session_id = ?1 AND seq <= ?4 AND \
-             (turn_id IN (SELECT turn_id FROM visible) OR (turn_id IS NULL AND EXISTS(SELECT 1 FROM visible WHERE turn_id IS NULL))) GROUP BY turn_id")?;
+             SELECT f.turn_id, COALESCE(SUM(f.stored AND f.undone_at IS NULL), 0), COALESCE(SUM(f.stored AND f.undone_at IS NOT NULL), 0), \
+             MAX(f.stored AND f.call_id IS NULL), COUNT(DISTINCT f.path), \
+             CASE WHEN json_extract(m.content, '$.source.kind') = 'continue' THEN NULL ELSE m.history_preview END, \
+             COALESCE(t.created_at, MIN(f.created_at)) \
+             FROM file_changes f LEFT JOIN turns t ON t.id = f.turn_id LEFT JOIN message_history m ON m.id = t.request_message_id \
+             WHERE f.session_id = ?1 AND f.seq <= ?4 AND \
+             (f.turn_id IN (SELECT turn_id FROM visible) OR (f.turn_id IS NULL AND EXISTS(SELECT 1 FROM visible WHERE turn_id IS NULL))) GROUP BY f.turn_id")?;
         let groups = st.query_map(params![id, before, limit, through_seq], |r| Ok(FileChangeGroup {
             turn_id: r.get(0)?, applied: r.get(1)?, undone: r.get(2)?,
             has_cli_snapshot: r.get::<_, bool>(3)?.then_some(true),
+            files: r.get(4)?, prompt: r.get(5)?, requested_at: r.get(6)?,
         }))?.collect::<Result<_, _>>()?;
         Ok(FileChangePage { items, groups, total, applied, through_seq, next_before_seq })
     }).await?;

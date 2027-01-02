@@ -20,9 +20,8 @@ import { When } from "./When";
 import { requestFocus, useFocusRequest } from "../state/focus";
 import { appendQuote } from "../state/quote";
 import { useComposerMemoryStore } from "../state/useComposerMemory";
-import { useCapability } from "../state/capabilities";
-import { SessionFind } from "./SessionFind";
 import { QuoteSelection } from "./QuoteSelection";
+import { SessionMenu } from "./SessionMenu";
 import { queueText } from "../state/queue";
 import { ApiError, api, isLoggedIn, isTransportError, newKey } from "../api/client";
 import { readConversation } from "../state/workspaceStartup";
@@ -33,13 +32,12 @@ import { acceptSent, acceptedInFollowups, acceptedInMessages, useOutgoing, type 
 import { Composer, type FollowKind, type RunCommand, type SendOptions } from "./Composer";
 import { modelOptionCapabilities } from "../state/sendOptions";
 import { Icon } from "./icons";
-import { AgentRunsPanel, useAgentRuns } from "./AgentRunsPanel";
+import { useAgentRuns } from "./agentRuns";
 import { ChangesPanel } from "./ChangesPanel";
 import { FilesView } from "./FilesView";
 import { ContextMeter } from "./ContextMeter";
 import { HelpTip } from "./HelpTip";
 import { TasksPanel } from "./TasksPanel";
-import { RemoteWatchesPanel } from "./RemoteWatchesPanel";
 import type { Opener } from "./Workspace";
 import { WorktreeSelect } from "./WorktreesPanel";
 import { loadScrollPosition, saveScrollPosition } from "../state/scrollPosition";
@@ -57,12 +55,9 @@ import { PendingServerActionButton, ServerActionButton } from "./pwa/ServerActio
 import { Stack } from "../ui/Stack";
 import { Spinner } from "../ui/Spinner";
 import { CHAT_COLUMN_WIDTH, chatLayout } from "./chat-layout.stylex";
-import { LoadingBar } from "./LoadingScreen";
 import { AnsweredQuestion, answeredQuestions, QuestionCard } from "./QuestionCard";
 import { AssistantResponse, cliWorkAnswer, liveDetail, splitResponse, type ResponseContent } from "./AssistantResponse";
 import { assistantTranscript, type AssistantRow } from "./assistantTranscript";
-
-const GoalsPanel = lazy(() => import("./GoalsPanel").then(({ GoalsPanel }) => ({ default: GoalsPanel })));
 
 type Props = { tabId: string; sessionId: string; projectId: string; open: Opener; onTitleChange: (title: string) => void;
     /** Canopy 옆에서 작업 과정만 본다. 이어서 말하기는 Canopy의 입력창이 맡으므로 입력창과 대화 관리는 두지 않는다. */
@@ -92,7 +87,6 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange, 
     const failedTurn = !active && lastTurn && ["failed", "interrupted"].includes(lastTurn.status) && !lastTurn.acknowledged_at ? lastTurn : undefined;
     const completedTurnId = lastTurn?.status === "completed" ? lastTurn.id : undefined;
     const calls = useQuery<ToolCallRow[]>(`calls:${sessionId}`, () => readConversation.calls(sessionId));
-    const workflows = useQuery<Definition[]>("definitions:workflow", () => api.get("/definitions?kind=workflow"));
     const partial = useLive((live) => {
         const snapshot = live.partials[sessionId] as (ResponseContent & { turn_id: string; tool_calls: string[] }) | null | undefined;
         return visible && active?.status === "running" && snapshot?.turn_id === active.id ? snapshot : undefined;
@@ -139,8 +133,6 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange, 
 
     // 자동 스크롤(UI-009): 맨 아래 근처를 보고 있을 때만 새 내용을 따라 내려간다. 위를 읽는 중이면 위치를 그대로 두고 알림만 띄운다.
     const msgsRef = useRef<HTMLDivElement>(null);
-    // 찾기 API가 없는 이전 서버에서는 눌러야 실패하는 탭을 보이지 않는다.
-    const canFind = useCapability("session_find_v1") === true;
     const composerMemory = useComposerMemoryStore();
     // 입력창이 만든 초안 칸에 덧붙인다. 여기서 칸을 구독하면 입력창의 복구 초깃값보다 먼저 만들어지므로 누를 때만 찾는다.
     const composerCell = <T,>(field: string, empty: T) => composerMemory.cell<T>(`session:${sessionId}`, tabId, field, () => empty);
@@ -586,61 +578,16 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange, 
     const archived = !!s.archived_at;
     const blocked = archived ? "보관된 세션입니다" : unknown.length > 0 ? "결과 확인이 필요한 작업을 먼저 검토하세요" : active ? null : null;
 
-    const findTool = canFind ? [{ id: "find", label: "찾기", content: (close: () => void) => <SessionFind key={`find:${sessionId}`} sessionId={sessionId}
-        onPick={(seq) => {
-            requestFocus(sessionId, seq);
-            // 패널이 대화를 덮는 폭이면(모바일 전체 화면 포함) 닫아 이동한 메시지를 보여 준다.
-            const dock = msgsRef.current?.closest('[data-ui="workbench"]')?.querySelector('[data-testid="tool-dock"]');
-            if (dock && msgsRef.current && dock.getBoundingClientRect().left < msgsRef.current.getBoundingClientRect().right) close();
-        }} /> }] : [];
     const answering = (answer: MainAnswer, at: string) => <MainAnswerMessage answer={answer} at={at} open={open}
         onReply={(target) => { setReplyTo({ project_id: target.project_id, project_name: target.project_name, session_id: target.session_id, title: target.title }); focusComposer(); }} />;
 
     return (
         <Stack as="section" gap={2} xstyle={chatLayout.view} data-testid="session-view" data-session={sessionId}>
-            <Workbench label="대화 도구" tools={peek ? [] : main ? findTool : [
+            <Workbench label="대화 도구" tools={peek || main ? [] : [
                 { id: "changes", label: "변경", content: <ChangesPanel key={`changes:${sessionId}`} sessionId={sessionId} projectId={projectId} open={open} disabled={archived} /> },
-                { id: "files", label: "파일", lazy: true, content: <FilesView tabId={`${tabId}:files`} projectId={projectId} /> },
-                { id: "tasks", label: "작업", activity: background.data?.tasks.filter((t) => t.status === "running").length, content: <TasksPanel key={`tasks:${sessionId}`} sessionId={sessionId} disabled={archived} /> },
-                { id: "goals", label: "Goal", content: <Suspense fallback={<LoadingBar label="Goal 불러오는 중…" />}>
-                    <GoalsPanel sessionId={sessionId} disabled={archived} />
-                </Suspense> },
-                { id: "agents", label: "에이전트", activity: delegated.data?.runs.filter((r) => r.status === "running").length, content: <AgentRunsPanel sessionId={sessionId} projectId={projectId} open={open} onError={setErr} /> },
-                { id: "watches", label: "원격 감시", content: <RemoteWatchesPanel key={`remote-watches:${sessionId}`} sessionId={sessionId} disabled={archived} /> },
-                ...findTool,
-                { id: "session", label: "대화", content: <Panel title="대화 관리">
-                    <Select label="워크플로우" value={s.workflow_id ?? "default"}
-                        disabled={archived || !!serverBlocked} disabledMessage={serverBlocked ?? undefined}
-                        onChange={(value) => void act(() => api.patch(`/sessions/${sessionId}`, { expected_revision: s.revision, workflow_id: value === "default" ? null : value }))}
-                        options={(workflows.data ?? []).filter((w) => w.enabled || w.id === s.workflow_id)
-                            .map((w) => ({ value: w.id, label: `워크플로우: ${w.name}${!w.enabled ? " (꺼짐 · 다음 요청은 기본 워크플로우)" : ""}` }))} />
-                    <WorktreeSelect projectId={projectId} sessionId={sessionId} current={s.worktree_id} disabled={archived || !!s.active_turn || !!serverBlocked} onError={setErr} />
-                    <ServerActionButton variant="secondary" density="compact" onClick={() => {
-                        const title = prompt("대화 이름", s.title);
-                        if (title && title !== s.title) void act(() => api.patch(`/sessions/${sessionId}`, { expected_revision: s.revision, title }));
-                    }}>이름 바꾸기</ServerActionButton>
-                    {!archived && <ServerActionButton variant="secondary" density="compact"
-                        title="모델로 짧은 제목을 만듭니다(모델 비용 발생)" onClick={() => void act(async () => {
-                            const r = await api.post<{ applied: boolean; message?: string }>(`/sessions/${sessionId}/title`, {});
-                            if (!r.applied) setErr(`제목을 바꾸지 않았습니다: ${r.message ?? ""}`);
-                        })}>제목 생성</ServerActionButton>}
-                    <ServerActionButton variant="secondary" density="compact" disabled={archived || forking.busy} onClick={() => {
-                        const inherit = confirm("모델 컨텍스트도 이어받을까요?\n확인: 대화와 컨텍스트 계승 / 취소: 대화 기록만 표시하고 새 컨텍스트");
-                        void act(() => fork(s.last_message_seq, inherit));
-                    }}>{forking.busy ? "분기 중…" : "분기"}</ServerActionButton>
-                    <ServerActionButton variant="secondary" density="compact" onClick={() => void act(() => api.patch(`/sessions/${sessionId}`, { expected_revision: s.revision, archived: !archived }))}>
-                        {archived ? "복원" : "보관"}
-                    </ServerActionButton>
-                    <GroveButton variant="secondary" appearance="icon" aria-label="대화 설정" title="대화 설정" onClick={() => open({ kind: "settings", project_id: projectId, resource_id: `session:${sessionId}`, title: `설정 · ${s.title}` })}>
-                        <Icon name="settings" />
-                    </GroveButton>
-                    {archived && <ServerActionButton variant="destructive" density="compact" onClick={() => {
-                        const t = prompt(`영구 삭제는 되돌릴 수 없습니다. 메시지·실행 기록이 모두 지워집니다.\n확인하려면 대화 제목을 그대로 입력하세요: ${s.title}`);
-                        if (t === null) return;
-                        void act(() => api.post(`/sessions/${sessionId}/delete`, { expected_revision: s.revision, confirm_title: t }));
-                    }}>영구 삭제</ServerActionButton>}
-                </Panel> },
-            ]}>
+                { id: "tasks", label: "작업", activity: [...background.data?.tasks ?? [], ...delegated.data?.runs ?? []].filter((job) => job.status === "running").length,
+                    content: <TasksPanel key={`tasks:${sessionId}`} sessionId={sessionId} projectId={projectId} open={open} /> },
+            ]} menu={(close) => <SessionMenu session={s} close={close} open={open} act={act} onError={setErr} forking={forking.busy} fork={(inherit) => fork(s.last_message_seq, inherit)} />}>
             <ToolsTrigger />
             {(s.parent_session_id || err || focusMiss || latest.data?.rewind_boundary_seq != null) && <ChatColumn>
             {s.parent_session_id && (
@@ -998,7 +945,7 @@ const MessageView = memo(function MessageView({ m }: { m: Message }) {
         const work = (m.content as { pending_work: { tasks: { id: string }[]; agents: { id: string }[] } }).pending_work;
         return <GroveText as="div" display="block" type="supporting" color="warning" role="status" data-testid="msg-completion-deferred">
             이 응답 시점에는 소유 작업 결과 반영 전이라 완료를 보류했습니다(진행 중: 백그라운드 {work.tasks.length}개 · 자식 {work.agents.length}개).
-            결과를 받은 뒤 모델이 이어서 답합니다. 실행 상태와 결과는 작업·자식 목록에서 확인할 수 있습니다.
+            결과를 받은 뒤 모델이 이어서 답합니다. 실행 상태와 결과는 작업 목록에서 확인할 수 있습니다.
         </GroveText>;
     }
     if (m.role === "note" && nt0 === "remote_watch_result") {

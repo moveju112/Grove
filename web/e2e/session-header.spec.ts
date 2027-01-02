@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { frames } from "./fixture";
-import { apiCall, closeMobileSidebar, ensureProfile, ensureProjects, login, openContext, openTool, script, sessionView, toolTrigger } from "./helpers";
+import { apiCall, closeMobileSidebar, ensureProfile, ensureProjects, login, openContext, openSessionMenu, script, sessionView, toolDock, toolTrigger } from "./helpers";
 
 for (const width of [390, 1400]) {
     test.describe(`${width}px 대화 헤더`, () => {
@@ -52,15 +52,15 @@ for (const width of [390, 1400]) {
             await trigger.press("Tab");
             await expect(context.getByRole("button", { name: "대화 압축", exact: true })).toBeFocused();
             await page.keyboard.press("Escape");
-            await openTool(view, "대화");
-            await expect(view.getByRole("combobox", { name: "워크플로우", exact: true })).toBeVisible();
-            await expect(view.getByRole("button", { name: "분기", exact: true })).toBeVisible();
+            const menu = await openSessionMenu(view);
+            await expect(menu.getByRole("button", { name: "작업 위치·워크플로우", exact: true })).toBeVisible();
+            await expect(menu.getByRole("button", { name: "분기", exact: true })).toBeVisible();
             const renamed = `${title} 이름 변경`;
             page.once("dialog", (dialog) => dialog.accept(renamed));
-            await view.getByRole("button", { name: "이름 바꾸기", exact: true }).click();
+            await menu.getByRole("button", { name: "이름 바꾸기", exact: true }).click();
             await expect.poll(async () => (await apiCall<{ title: string }>("GET", `/sessions/${session.id}`)).title).toBe(renamed);
             if (width > 760) await expect(page.getByTestId("tab-title").filter({ visible: true })).toContainText([renamed]);
-            await view.getByRole("button", { name: "도구 패널 닫기", exact: true }).click();
+            await toolDock(view).getByRole("button", { name: "도구 패널 닫기", exact: true }).click();
             expect(await apiCall<unknown[]>("GET", `/sessions/${session.id}/turns`)).toHaveLength(1);
 
             const marker = `running-${title}`;

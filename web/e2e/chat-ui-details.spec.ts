@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { Message } from "../app/api/generated";
 import { frames } from "./fixture";
-import { apiCall, ensureProfile, ensureProjects, login, openTool, script, sessionView, state, toolTrigger } from "./helpers";
+import { apiCall, ensureProfile, ensureProjects, login, openTool, script, sessionView, state, toolDock, toolTrigger } from "./helpers";
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
@@ -196,17 +196,15 @@ test("답변 표는 긴 파일 링크가 있어도 옆 열을 누르지 않고 �
     await page.screenshot({ path: info.outputPath("markdown-table-files-390.png") });
 });
 
-test("모바일 도구의 탭·닫기는 화면 안에 있고 패널을 닫아도 입력 초안이 남는다", async ({ page }, info) => {
+test("모바일 도구의 탭·닫기는 화면 안에 있고 창 폭이 바뀌어도 열린 채로 남는다", async ({ page }, info) => {
     const { view } = await conversation(page);
     const composer = view.getByLabel("메시지 입력", { exact: true });
     await composer.fill("대화 초안 보존");
-    await openTool(view, "Goal");
-    const tools = view.getByRole("dialog", { name: "대화 도구", exact: true, includeHidden: true });
+    await openTool(view, "변경");
+    const tools = toolDock(view);
     await expect(tools).toBeInViewport({ ratio: 1 });
     expect((await tools.boundingBox())!.height).toBeGreaterThanOrEqual(844 - 2);
-    const draft = view.getByTestId("goals-panel").getByLabel("새 Goal", { exact: true });
-    await draft.fill("패널 초안 보존");
-    const close = view.getByRole("button", { name: "도구 패널 닫기", exact: true });
+    const close = toolDock(view).getByRole("button", { name: "도구 패널 닫기", exact: true });
     const bounds = (await close.boundingBox())!;
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
     await page.screenshot({ path: info.outputPath("tools-390.png") });
@@ -216,21 +214,15 @@ test("모바일 도구의 탭·닫기는 화면 안에 있고 패널을 닫아�
     expect(viewport.content).toBeLessThanOrEqual(viewport.width);
     const tabs = tools.getByRole("tablist", { name: "대화 도구", exact: true });
     await tabs.getByRole("tab", { selected: true }).press("End");
-    await expect(tabs.getByRole("tab", { name: "원격 감시", exact: true })).toBeInViewport();
-    await tabs.getByRole("tab", { name: "Goal", exact: true }).click();
-    await expect(draft).toHaveValue("패널 초안 보존");
+    await expect(tabs.getByRole("tab", { name: "작업", exact: true })).toBeFocused();
+    await tabs.getByRole("tab", { name: "변경", exact: true }).click();
     await close.click();
     await expect(tools).toBeHidden();
     await expect(toolTrigger(view)).toBeFocused();
-    await openTool(view, "Goal");
-    await expect(draft).toHaveValue("패널 초안 보존");
+    await openTool(view, "변경");
     await page.setViewportSize({ width: 1280, height: 844 });
-    await expect(draft).toHaveValue("패널 초안 보존");
-    await expect.poll(() => tools.evaluate((node) => ({
-        modal: node.matches(":modal"), compact: matchMedia("(max-width: 760px)").matches, width: innerWidth,
-    }))).toEqual({ modal: false, compact: false, width: 1280 });
+    await expect(tools).toHaveJSProperty("tagName", "ASIDE");
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(draft).toHaveValue("패널 초안 보존");
     await expect.poll(() => tools.evaluate((node) => node.matches(":modal"))).toBe(true);
     await page.keyboard.press("Escape");
     await expect(tools).toBeHidden();

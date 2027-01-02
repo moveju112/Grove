@@ -541,7 +541,7 @@ pub struct DeleteBody {
 }
 
 /// 보관된 대화의 영구 삭제(SESSION-004, DB-018). 되돌릴 수 없으므로 보관 상태에서만, 다른 기록이 의존하지 않을 때만 허용한다.
-/// 삭제 범위: 메시지·턴·도구 호출·작업·Goal·대화 범위 설정·최근 항목·이 대화의 이벤트 payload·작업 로그 파일.
+/// 삭제 범위: 메시지·턴·도구 호출·작업·대화 범위 설정·최근 항목·이 대화의 이벤트 payload·작업 로그 파일.
 /// 예약 실행 기록·알림은 남기고 대화 연결만 끊는다.
 pub async fn delete_permanently(State(app): State<App>, p: Principal, headers: HeaderMap, Path(id): Path<String>, Json(b): Json<DeleteBody>) -> ApiResult<Response> {
     let h = idem::body_hash("session.delete", &json!({ "i": id, "r": b.expected_revision }));
@@ -574,7 +574,9 @@ pub async fn delete_permanently(State(app): State<App>, p: Principal, headers: H
             tids.lock().unwrap().extend(ids);
         }
         for sql in [
+            // 제거된 기능(Goal·원격 감시)이 남긴 기록. 원격 감시는 작업을 참조하므로 먼저 지운다.
             "DELETE FROM goals WHERE session_id = ?1",
+            "DELETE FROM remote_watches WHERE session_id = ?1",
             "DELETE FROM continuations WHERE session_id = ?1",
             // 초기 설정 실행 기록은 작업과 함께 사라진다(PROJECT-010).
             "DELETE FROM setup_runs WHERE task_id IN (SELECT id FROM tasks WHERE session_id = ?1)",
@@ -736,73 +738,6 @@ pub async fn search(State(app): State<App>, _p: Principal, Query(q): Query<Searc
         })
         .await?;
     Ok(Json(v))
-}
-
-#[derive(Deserialize)]
-pub struct FindQuery {
-    pub q: Option<String>,
-    pub limit: Option<i64>,
-    pub offset: Option<i64>,
-}
-
-/// 대화 안에서 찾은 메시지 하나. 화면은 `seq`로 그 메시지에 이동한다.
-#[derive(Serialize, ts_rs::TS)]
-pub struct MessageHit {
-    pub seq: i64,
-    pub role: String,
-    pub created_at: String,
-    /// 검색어가 있으면 일치한 곳 앞뒤, 없으면 메시지 첫머리
-    pub snippet: String,
-}
-
-#[derive(Serialize, ts_rs::TS)]
-pub struct MessageHitPage {
-    pub items: Vec<MessageHit>,
-    /// 조건에 맞는 전체 메시지 수(offset·limit 적용 전)
-    pub total: i64,
-}
-
-/// 한 대화 안에서 찾기. 검색어가 없으면 내가 보낸 메시지를, 있으면 본문이 일치한 질문·답변을 최신 순으로 돌려준다.
-/// 이 대화의 메시지 페이지가 내보내는 행만 대상이다. 되감은 행과 분기 원본 대화의 행은 이동할 수 없으므로 넣지 않는다.
-pub async fn find(State(app): State<App>, _p: Principal, Path(id): Path<String>, Query(q): Query<FindQuery>) -> ApiResult<Json<MessageHitPage>> {
-    let limit = q.limit.unwrap_or(30).clamp(1, 100);
-    let offset = q.offset.unwrap_or(0);
-    if !(0..=100_000).contains(&offset) {
-        return Err(ApiError::invalid("offset은 0~100000이어야 합니다"));
-    }
-    let needle = q.q.unwrap_or_default().trim().to_lowercase();
-    if needle.chars().count() > 200 {
-        return Err(ApiError::invalid("검색어는 200자 이하여야 합니다"));
-    }
-    let search_match = crate::history_storage::search_match(&needle);
-    let page = app
-        .db
-        .call(move |c| {
-            get(c, &id)?;
-            if needle.is_empty() {
-                // 미리 저장한 첫머리만 읽어 압축된 원문을 풀지 않는다.
-                let mine = "FROM messages WHERE session_id = ?1 AND rewound_at IS NULL AND role = 'user' AND history_has_text = 1";
-                let total = c.query_row(&format!("SELECT COUNT(*) {mine}"), [&id], |r| r.get(0))?;
-                let mut st = c.prepare(&format!("SELECT seq, role, created_at, history_preview {mine} ORDER BY seq DESC LIMIT ?2 OFFSET ?3"))?;
-                let items = st.query_map(params![id, limit, offset], |r| {
-                    Ok(MessageHit { seq: r.get(0)?, role: r.get(1)?, created_at: r.get(2)?, snippet: r.get::<_, Option<String>>(3)?.unwrap_or_default().replace('\n', " ") })
-                })?.collect::<Result<Vec<_>, _>>()?;
-                return Ok(MessageHitPage { items, total });
-            }
-            let matched = "FROM message_history m WHERE m.session_id = ?1 AND m.rewound_at IS NULL AND m.role IN ('user','assistant') \
-                AND (?3 IS NULL OR m.history_search_id IN (SELECT rowid FROM message_search WHERE message_search MATCH ?3)) \
-                AND instr(lower(COALESCE(json_extract(m.content, '$.text'), '')), ?2) > 0";
-            let total = c.query_row(&format!("SELECT COUNT(*) {matched}"), params![id, needle, search_match], |r| r.get(0))?;
-            let mut st = c.prepare(&format!(
-                "SELECT m.seq, m.role, m.created_at, json_extract(m.content, '$.text') {matched} ORDER BY m.seq DESC LIMIT ?4 OFFSET ?5"
-            ))?;
-            let items = st.query_map(params![id, needle, search_match, limit, offset], |r| {
-                Ok(MessageHit { seq: r.get(0)?, role: r.get(1)?, created_at: r.get(2)?, snippet: excerpt(&r.get::<_, String>(3)?, &needle) })
-            })?.collect::<Result<Vec<_>, _>>()?;
-            Ok(MessageHitPage { items, total })
-        })
-        .await?;
-    Ok(Json(page))
 }
 
 pub async fn show(State(app): State<App>, _p: Principal, Path(id): Path<String>) -> ApiResult<Json<Session>> {

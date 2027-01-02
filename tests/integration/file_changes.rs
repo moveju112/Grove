@@ -47,6 +47,9 @@ async fn change_pages_preserve_whole_group_undo_and_redo() {
     assert_eq!(first["total"], 121);
     assert_eq!(first["items"].as_array().unwrap().len(), 50);
     assert_eq!(first["groups"][0]["applied"], 121);
+    assert_eq!(first["groups"][0]["files"], 121);
+    assert_eq!(first["groups"][0]["prompt"], "bulk");
+    assert!(first["groups"][0]["requested_at"].is_string() || first["groups"][0]["requested_at"].is_number());
     let before = first["next_before_seq"].as_i64().unwrap();
     let (_, second) = s.get(&format!("/api/v1/sessions/{sid}/file-changes/page?limit=50&before_seq={before}")).await;
     assert_eq!(second["items"].as_array().unwrap().len(), 50);

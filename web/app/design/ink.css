@@ -64,7 +64,7 @@ html:root {
     & [data-viewport-mode="wide"] *:has(> [data-ui="workspace-body"]) { background: var(--bg); }
     & [data-viewport-mode="wide"] [data-ui="workspace-body"] { padding: 10px 10px 10px 4px; }
     & [data-viewport-mode="wide"] [data-ui="workspace-header"] + [data-ui="workspace-body"] { padding-top: 0; }
-    & [data-viewport-mode="wide"] :is([data-testid="pane"], [data-testid="main-peek"]) { border-radius: 18px; overflow: clip; box-shadow: 0 1px 3px light-dark(rgb(0 0 0 / 0.06), transparent); }
+    & [data-viewport-mode="wide"] :is([data-testid="pane"], [data-ui="side-panel"]) { border-radius: 18px; overflow: clip; box-shadow: 0 1px 3px light-dark(rgb(0 0 0 / 0.06), transparent); }
     & [data-testid="pane"] > :has(> :is([role="tablist"], [data-ui="main-title"])) { background: transparent; border: 0; align-items: center; padding: 7px 8px 3px; }
     & [data-testid="pane"] [role="tablist"][aria-label="열린 대화와 화면"] { column-gap: 4px; }
     & [data-testid="pane"] [role="tablist"][aria-label="열린 대화와 화면"] > [role="tab"] { border: 0; border-radius: 10px; }

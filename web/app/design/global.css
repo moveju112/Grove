@@ -42,12 +42,9 @@ html, body {
 [data-usage-quota-bar="model"] .ui-progress-bar-track { height: 4px; }
 [data-usage-quota-bar] .ui-progress-bar-fill[data-variant="warning"] { background-color: var(--warn); }
 [data-usage-quota-bar] .ui-progress-bar-fill[data-variant="error"] { background-color: var(--err); }
-/* 도구 패널 탭은 Tab의 좌우 여백과 선택 밑줄이 함께 읽는 간격을 줄인다. 넓은 화면은 8개와 진행 중 배지를 한 줄에 담고,
-   좁은 화면은 칸을 거의 채워 긴 이름에서도 밑줄이 글자보다 짧아지지 않게 한다. */
-[data-tool-tabs="row"] { --spacing-3: 8px; }
+/* 휴대폰에서 도구 탭이 많으면 숨는 탭이 없도록 3칸씩 줄을 나눈다. 탭 줄은 TabList의 안쪽 요소라 xstyle이 닿지 않는다. */
 [data-tool-tabs="rows"] { --spacing-3: 4px; }
-/* 좁은 화면의 도구 패널 탭은 4칸씩 줄바꿈한다. 탭 줄은 TabList의 안쪽 요소라 xstyle이 닿지 않는다. */
-[data-tool-tabs="rows"] > .ui-tab-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+[data-tool-tabs="rows"] > .ui-tab-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 /* 입력 요소의 브라우저 크기 조절을 끈다. */
 [data-ui="composer"] textarea { resize: none; }
 /* 메시지 입력은 캐럿으로 위치를 표시한다. 입력 카드 안에 초점 테두리를 중복해서 그리지 않는다. */

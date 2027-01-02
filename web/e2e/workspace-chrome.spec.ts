@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import type { Layout } from "../app/state/layout";
-import { apiCall, ensureProfile, ensureProjects, expectSelectedProject, login, openSettings, openTool, sessionView, setWorkspaceTabs } from "./helpers";
+import { apiCall, ensureProfile, ensureProjects, expectSelectedProject, login, openSessionMenu, openSettings, sessionView, setWorkspaceTabs } from "./helpers";
 
 for (const theme of ["light", "dark"] as const) {
     test(`${theme}: 탭과 프로젝트 제목은 단정하게 유지하고 설정은 작업을 유지하는 별도 창에서 연다`, async ({ page }, info) => {
@@ -67,8 +67,7 @@ for (const theme of ["light", "dark"] as const) {
         await expect(view.getByLabel("메시지 입력")).toHaveValue("설정을 열고 닫아도 보존되는 초안");
         await expect(page.getByTestId("sidebar").getByRole("button", { name: "설정", exact: true })).toBeFocused();
 
-        await openTool(view, "대화");
-        await view.getByRole("button", { name: "대화 설정", exact: true }).click();
+        await (await openSessionMenu(view)).getByRole("button", { name: "대화 설정", exact: true }).click();
         await expect(page.getByTestId("settings-origin")).toContainText("상단 탭 디자인 확인");
         await page.getByRole("button", { name: "설정 닫기", exact: true }).click();
         await expect(tabs.getByRole("tab")).toHaveCount(2);

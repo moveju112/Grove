@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from "@playwright/test";
-import { apiCall, ensureProjects, login, openProjectSettings, openTool, sessionView } from "./helpers";
+import { apiCall, ensureProjects, login, openProjectSettings, openSessionMenu, sessionView } from "./helpers";
 
 async function iconOnly(button: Locator) {
     await expect(button).toHaveText("");
@@ -35,10 +35,10 @@ for (const width of [390, 1400]) {
             if (width < 760) await page.getByRole("button", { name: "사이드바", exact: true }).click();
             await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(title) }).click();
             const view = sessionView(page, session.id);
-            await openTool(view, "대화");
-            const settings = view.getByRole("button", { name: "대화 설정", exact: true });
+            const menu = await openSessionMenu(view);
+            const settings = menu.getByRole("button", { name: "대화 설정", exact: true });
             await page.screenshot({ path: info.outputPath("session-settings-icon.png"), fullPage: true });
-            await iconOnly(settings);
+            await settings.click();
             await expect(page.getByTestId("settings-origin")).toContainText(title);
             await page.getByRole("button", { name: "설정 닫기", exact: true }).click();
             await expect(view).toBeVisible();

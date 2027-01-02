@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mkdtempSync } from "node:fs";
 import { join } from "node:path";
-import { apiCall, composerOption, ensureProfile, login, openDetails, openProjectSettings, script, selectChoice, sessionView, state } from "./helpers";
+import { apiCall, composerOption, ensureProfile, login, openProjectSettings, openTool, script, selectChoice, sessionView, state, toolDock } from "./helpers";
 import { frames } from "./fixture";
 
 type Run = { id: string; status: string; child_session_id: string; last_turn_id: string; result: string | null };
@@ -98,9 +98,9 @@ test("설정한 역할만 안내·실행하고 승인 응답 유실 뒤에도 �
         expect((await latestTurn(session.id)).tool_calls[0]!.result.error?.code).toBe("delegation_disabled");
         const after = (await apiCall<{ runs: Run[] }>("GET", `/sessions/${session.id}/agent-runs`)).runs;
         expect(after).toEqual(list);
-        await openDetails(view.getByTestId("agent-runs"), "에이전트", view);
-        await expect(view.getByTestId("agent-run")).toHaveAttribute("data-status", "completed");
-        await view.getByTestId("agent-runs").getByRole("button", { name: "자식 대화", exact: true }).click();
+        await openTool(view, "작업");
+        await expect(toolDock(view).getByTestId("agent-run")).toHaveAttribute("data-status", "completed");
+        await toolDock(view).getByRole("button", { name: /대화 열기$/ }).click();
         await expect(sessionView(chat, list[0]!.child_session_id).getByTestId("msg-assistant").last()).toContainText("보존할 검토 결과");
     } finally {
         await chat.close();
@@ -129,19 +129,19 @@ test("승인 대기 중 철회를 실행 직전에 검사하고 solo 전환 뒤�
         await script({ frames: frames.text(["작업 진행 중"]).slice(0, 1), hang: true, marker: "Delegated task" });
         await view.getByLabel("메시지 입력").fill(start);
         await view.getByRole("button", { name: "보내기", exact: true }).click();
-        const run = view.getByTestId("agent-run");
-        await openDetails(view.getByTestId("agent-runs"), "에이전트", view);
+        const run = toolDock(view).getByTestId("agent-run");
+        await openTool(view, "작업");
         await expect(run).toHaveAttribute("data-status", "running");
         await save(page, "agents.orchestration", "오케스트레이션", "solo");
-        await openDetails(view.getByTestId("agent-runs"), "에이전트", view);
+        await openTool(view, "작업");
         await run.getByRole("button", { name: "취소", exact: true }).click();
         await expect(run).toHaveAttribute("data-status", "cancelled");
         await expect(view.getByTestId("msg-agent-result")).toHaveCount(1);
         await chat.reload();
-        await openDetails(sessionView(chat, session.id).getByTestId("agent-runs"), "에이전트", sessionView(chat, session.id));
-        await expect(sessionView(chat, session.id).getByTestId("agent-run")).toHaveAttribute("data-status", "cancelled");
-        await sessionView(chat, session.id).getByRole("button", { name: "도구 패널 닫기", exact: true }).click();
-        await expect(sessionView(chat, session.id).getByTestId("tool-dock")).toBeHidden();
+        await openTool(sessionView(chat, session.id), "작업");
+        await expect(toolDock(sessionView(chat, session.id)).getByTestId("agent-run")).toHaveAttribute("data-status", "cancelled");
+        await toolDock(sessionView(chat, session.id)).getByRole("button", { name: "도구 패널 닫기", exact: true }).click();
+        await expect(toolDock(sessionView(chat, session.id))).toBeHidden();
         const noSpawn = await modelTool(session.id, { action: "spawn", agent_id: "reviewer", brief: "solo 거부" }, "solo 거부 확인");
         const reloaded = sessionView(chat, session.id);
         await reloaded.getByLabel("메시지 입력").fill(noSpawn);

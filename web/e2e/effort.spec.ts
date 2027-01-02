@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { frames } from "./fixture";
-import { apiCall, composerOption, composerSetting, ensureProfile, ensureProjects, login, openSettings, openUsage, openTool, script, selectChoice, state } from "./helpers";
+import { apiCall, composerOption, composerSetting, ensureProfile, ensureProjects, login, openSessionMenu, openUsage, script, selectChoice, state } from "./helpers";
 
 // UI-020: 추론 강도 선택(auto·낮음·중간·높음)과 /effort 명령. auto는 provider에 보내지 않는다.
 const requests = async () => (await (await fetch(`http://127.0.0.1:${state().fixturePort}/requests`)).json()) as Record<string, unknown>[];
@@ -56,10 +56,13 @@ test("꺼진 워크플로를 고른 대화는 선택이 남고, 이번 요청은
     await login(page);
     await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(title) }).first().click();
     const view = page.getByTestId("session-view");
-    await openTool(view, "대화");
-    const wf = view.getByRole("combobox", { name: "워크플로우", exact: true });
+    await (await openSessionMenu(view)).getByRole("button", { name: "작업 위치·워크플로우", exact: true }).click();
+    const place = page.getByRole("dialog", { name: "작업 위치·워크플로우", exact: true });
+    const wf = place.getByRole("combobox", { name: "워크플로우", exact: true });
     await expect(wf).toHaveAttribute("data-selected-value", id);
     await expect(wf).toContainText("꺼짐 · 다음 요청은 기본 워크플로우");
+    await page.keyboard.press("Escape");
+    await expect(place).toBeHidden();
     await page.keyboard.press("Escape");
     await composerOption(view, "보내기 방식", "model");
     const before = (await requests()).length;

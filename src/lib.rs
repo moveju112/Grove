@@ -39,7 +39,6 @@ pub mod external_editor;
 pub mod git;
 pub mod git_context;
 pub mod followups;
-pub mod goals;
 pub mod idem;
 pub mod model_capabilities;
 pub mod model_limits;
@@ -71,7 +70,6 @@ pub mod notifications;
 pub mod web_push;
 pub mod schedules;
 pub mod continuations;
-pub mod remote_watches;
 pub mod terminals;
 mod terminal_capture;
 pub mod titles;
@@ -147,7 +145,6 @@ pub const CAPABILITIES: &[&str] = &[
     "terminal_capture_v1",
     "device_activity_v1",
     "voice_input_v1",
-    "session_find_v1",
     "main_chat_v1",
     "update_apply_v1",
 ];
@@ -331,9 +328,6 @@ pub fn router(app: App) -> Router {
         .route("/sessions/{id}/followups", get(followups::get_list).post(followups::post_add))
         .route("/sessions/{id}/followups/{fid}", axum::routing::delete(followups::delete))
         .route("/sessions/{id}/followups/{fid}/start", post(followups::post_start))
-        .route("/sessions/{id}/goals", get(goals::get_list).post(goals::post_add))
-        .route("/sessions/{id}/goals/reorder", post(goals::post_reorder))
-        .route("/sessions/{id}/goals/{goal_id}", axum::routing::patch(goals::patch))
         .route("/sessions/{id}/agent-runs", get(agents::list))
         .route("/main", get(main_chat::show))
         .route("/main/seen", post(main_chat::seen))
@@ -400,7 +394,6 @@ pub fn router(app: App) -> Router {
         .route("/projects/{id}/git/commits/{rev}", get(git::show_commit))
         .route("/projects/{id}/git/compare", get(git::compare))
         .route("/sessions/search", get(sessions::search))
-        .route("/sessions/{id}/find", get(sessions::find))
         .route("/recall", get(recall::get))
         .route("/memory", get(memory::list))
         .route("/sessions/{id}/delete", post(sessions::delete_permanently))
@@ -419,10 +412,6 @@ pub fn router(app: App) -> Router {
         .route("/turns/{id}/retry", post(runner::retry))
         .route("/turns/{id}/acknowledge", post(runner::acknowledge))
         .route("/recovery", get(runner::recovery))
-        .route("/sessions/{id}/remote-watches", get(remote_watches::list).post(remote_watches::create))
-        .route("/remote-watches/{id}", get(remote_watches::show))
-        .route("/remote-watches/{id}/cancel", post(remote_watches::cancel))
-        .route("/remote-watches/{id}/check", post(remote_watches::check_now))
         .route("/tool-calls", get(approvals::list))
         .route("/tool-calls/{id}", get(approvals::show))
         .route("/tool-calls/{id}/decision", post(approvals::decide))
