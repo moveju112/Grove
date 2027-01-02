@@ -128,7 +128,8 @@ class Verification(unittest.TestCase):
             return 0
 
         metadata = '{"target_directory": "/tmp/grove-custom-target"}'
-        with patch.dict(os.environ), patch.object(build, "run", side_effect=run), patch.object(build, "out", return_value=metadata) as out, redirect_stdout(StringIO()) as output:
+        with patch.dict(os.environ), patch.object(build, "run", side_effect=run), patch.object(build, "out", return_value=metadata) as out, \
+                patch.object(build, "e2e_workers", return_value=1), redirect_stdout(StringIO()) as output:
             try:
                 build.main(["test", *args])
             except SystemExit as e:
@@ -222,6 +223,15 @@ class Verification(unittest.TestCase):
                 self.assertEqual(code, 2)
                 self.assertEqual(calls, [])
 
+    def test_repeat_requires_selected_e2e_and_disables_retries(self):
+        for args in [["--typecheck", "--e2e-repeat", "5"], ["--e2e", "e2e/scroll.spec.ts", "--e2e-repeat", "1"]]:
+            with self.subTest(args=args):
+                calls, code, _ = self.execute(*args)
+                self.assertEqual((calls, code), ([], 2))
+        calls, code, _ = self.execute("--e2e", "e2e/scroll.spec.ts", "--e2e-repeat", "5")
+        self.assertEqual(code, 0)
+        self.assertEqual(calls[-1][1], ["npx", "playwright", "test", "e2e/scroll.spec.ts", "--repeat-each", "5", "--retries", "0"])
+
     def test_full_is_explicit_and_covers_all_suites(self):
         calls, code, _ = self.execute("--full")
         self.assertEqual(code, 0)
@@ -271,6 +281,73 @@ class Verification(unittest.TestCase):
             build.run("intentional failure", [sys.executable, "-c", "raise SystemExit(23)"])
         self.assertEqual(raised.exception.code, 23)
         self.assertEqual(build.LOG[-1]["exit"], 23)
+
+
+class ParallelE2e(unittest.TestCase):
+    """실제 서버·브라우저 대신 파일 이름대로 통과·실패하는 대역으로 실행 순서와 판정을 확인한다."""
+
+    STUB = (
+        "import os, re, sys\n"
+        "log, target = sys.argv[1], sys.argv[5]\n"
+        "seen = open(log).read().splitlines() if os.path.exists(log) else []\n"
+        "open(log, 'a').write(' '.join(sys.argv[5:-2]) + '\\n')\n"
+        "bad = 'broken' in target or ('loaded' in target and not any('loaded' in line for line in seen))\n"
+        "print('  1 failed' if bad else '  1 passed (1.0s)')\n"
+        "raise SystemExit(int(bad))\n"
+    )
+
+    def execute(self, files, *, workers=2, fast="0", repeat=None):
+        args = build.argparse.Namespace(e2e_repeat=repeat)
+        with tempfile.TemporaryDirectory(prefix="grove-par-") as tmp:
+            log = os.path.join(tmp, "log")
+            with patch.object(build, "e2e_workers", return_value=workers), patch.object(build, "e2e_files", return_value=files), \
+                    patch.object(build, "e2e_isolated", side_effect=lambda cmd: [sys.executable, "-c", self.STUB, log, *cmd]), \
+                    redirect_stdout(StringIO()) as output, patch("sys.stderr", new_callable=StringIO):
+                try:
+                    build.run_e2e(args, ["npx", "playwright", "test"], tmp, {"GROVE_E2E_FAST": fast})
+                    code = 0
+                except SystemExit as e:
+                    code = e.code
+            return code, output.getvalue(), Path(log).read_text().splitlines()
+
+    def test_every_file_runs_once_when_all_pass(self):
+        code, _, ran = self.execute(["a.spec.ts", "b.spec.ts", "c.spec.ts"])
+        self.assertEqual(code, 0)
+        self.assertEqual(sorted(ran), [r"(^|/)a\.spec\.ts$", r"(^|/)b\.spec\.ts$", r"(^|/)c\.spec\.ts$"])
+
+    def test_load_sensitive_failure_is_rerun_alone_and_named(self):
+        code, output, ran = self.execute(["loaded.spec.ts", "b.spec.ts"])
+        self.assertEqual(code, 0)
+        self.assertEqual(len(ran), 3)
+        self.assertIn("단독 재실행에서 통과(부하에 민감한 시험): loaded.spec.ts", output)
+
+    def test_confirmed_failure_fails_the_step_after_the_other_files(self):
+        code, _, ran = self.execute(["broken.spec.ts", "b.spec.ts", "c.spec.ts"])
+        self.assertEqual(code, 1)
+        self.assertEqual(len(ran), 4)
+
+    def test_common_failure_is_not_rerun_file_by_file(self):
+        files = [f"broken{i}.spec.ts" for i in range(build.E2E_RECHECK_FILES + 1)]
+        code, _, ran = self.execute(files)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(ran), len(files))
+
+    def test_fast_mode_stops_after_a_confirmed_failure_but_resumes_after_a_recovered_one(self):
+        rest = [f"z{i}.spec.ts" for i in range(30)]
+        code, _, ran = self.execute(["broken.spec.ts", *rest], fast="1")
+        self.assertEqual(code, 1)
+        self.assertLess(len(ran), len(rest))
+        code, _, ran = self.execute(["loaded.spec.ts", *rest], fast="1")
+        self.assertEqual(code, 0)
+        self.assertEqual(len(ran), len(rest) + 2)
+
+    def test_repeats_are_split_and_a_failure_is_never_hidden(self):
+        code, _, ran = self.execute(["a.spec.ts"], repeat=5)
+        self.assertEqual(code, 0)
+        self.assertEqual(sorted(line.split()[2] for line in ran), ["2", "3"])
+        code, _, ran = self.execute(["loaded.spec.ts"], repeat=5)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(ran), 2)
 
 
 class PlaywrightPolicy(unittest.TestCase):
