@@ -8,6 +8,8 @@ use tokio::{io::AsyncReadExt, process::Command};
 
 pub(super) const CODE_MODE_ENV: &str = "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE";
 
+pub(super) const AUTO_COMPACT_ENV: &str = "CLAUDE_CODE_AUTO_COMPACT_WINDOW";
+
 pub(super) async fn code_mode_enabled() -> bool {
     tokio::task::spawn_blocking(|| {
         user_root(SourceId::ClaudeUser, |key| std::env::var_os(key))

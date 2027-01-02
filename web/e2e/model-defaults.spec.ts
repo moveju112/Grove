@@ -23,7 +23,7 @@ async function fixture() {
     const primary = await create("a"), secondary = await create("b");
     const backups: { project: string; key: string; value: unknown }[] = [];
     for (const [project, key] of [[a.id, defaultsKey], [a.id, summaryKey], [b.id, defaultsKey],
-        [a.id, "context.auto_compact_percent"], [a.id, "context.input_reserve_tokens"], [a.id, "context.auto_clear_minutes"]]) {
+        [a.id, "context.early_compact"], [a.id, "context.auto_compact_percent"], [a.id, "context.input_reserve_tokens"], [a.id, "context.auto_clear_minutes"]]) {
         const effective = await apiCall<Effective>("GET", `/settings/effective?project_id=${project}`);
         backups.push({ project: project!, key: key!, value: effective.items.find((item) => item.key === key)?.layers[key === summaryKey ? "server" : "project"]?.value ?? null });
     }
@@ -285,6 +285,14 @@ test("기본/요약 모델은 이름·전송 대상으로 고르고 revision 충
         for (let i = 0; i < 3; i++) await apiCall("POST", `/sessions/${session.id}/messages`, { text: `${f.prefix} summary ${i}` });
         const baseline = await apiCall<{ reserve_tokens: number }>("GET", `/sessions/${session.id}/context?profile_id=${f.secondary.id}`);
         const previousReserve = effective.items.find((item) => item.key === "context.input_reserve_tokens")!.effective as number;
+        await search.fill("긴 대화 일찍 압축");
+        const early = page.getByTestId("setting-context.early_compact");
+        const earlyValue = async () => (await apiCall<Effective>("GET", `/settings/effective?project_id=${f.a.id}`)).items.find((item) => item.key === "context.early_compact")?.effective;
+        expect(await earlyValue()).toBe(false);
+        for (const on of [true, false]) {
+            await selectChoice(early.getByLabel("긴 대화 일찍 압축", { exact: true }), String(on));
+            await expect.poll(earlyValue).toBe(on);
+        }
         for (const [key, query, value] of [
             ["context.auto_compact_percent", "자동 압축 기준", "50"],
             ["context.input_reserve_tokens", "입력 여유분", "500"],

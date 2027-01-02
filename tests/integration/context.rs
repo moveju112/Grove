@@ -211,6 +211,39 @@ async fn auto_compaction_runs_before_first_model_call_over_threshold() {
     assert_eq!(notes_of(&s, &sid, "compaction_failed").await.len(), 1);
 }
 
+/// 긴 대화 일찍 압축: 사용률 기준이 꺼져 있어도 약 20만 token부터 압축하고, 끄면 그대로 둔다.
+#[tokio::test]
+async fn early_compaction_triggers_at_fixed_size_only_when_enabled() {
+    let s = TestServer::start().await;
+    let f = Fixture::start().await;
+    let prof = profile_with_window(&s, &f.base, 1_000_000).await;
+    let p = s.create_project("early").await;
+    let sid = s.create_session(p["id"].as_str().unwrap()).await["id"].as_str().unwrap().to_string();
+    let path = format!("/api/v1/settings/session/{sid}/context.early_compact");
+    let (st, v) = s.send(Method::PUT, &path, json!({ "expected_revision": 0, "value": true })).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    f.push(fixture::text(&"a".repeat(420_000)));
+    turn(&s, &sid, &prof, "첫째", false).await;
+    f.push(fixture::text(&"b".repeat(420_000)));
+    turn(&s, &sid, &prof, "둘째", false).await;
+    assert!(notes_of(&s, &sid, "compaction").await.is_empty(), "기준보다 작으면 압축하지 않는다");
+
+    let (st, v) = s.send(Method::PUT, &path, json!({ "expected_revision": 1, "value": false })).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    f.push(fixture::text("셋째 답"));
+    turn(&s, &sid, &prof, "셋째", false).await;
+    assert!(notes_of(&s, &sid, "compaction").await.is_empty(), "끄면 압축하지 않는다");
+
+    let (st, v) = s.send(Method::PUT, &path, json!({ "expected_revision": 2, "value": true })).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    f.push_for(SUMMARY, fixture::text("이른 요약"));
+    f.push(fixture::text("넷째 답"));
+    turn(&s, &sid, &prof, "넷째", false).await;
+    assert_eq!(notes_of(&s, &sid, "compaction").await.len(), 1);
+    let last = f.requests().last().unwrap()["messages"].to_string();
+    assert!(last.contains("이른 요약") && last.contains("넷째") && last.len() < 10_000);
+}
+
 #[tokio::test]
 async fn automatic_compaction_stops_before_the_original_request_with_steering() {
     let s = TestServer::start().await;
