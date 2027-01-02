@@ -653,7 +653,7 @@ export function Workspace() {
     const projectPanel = (
         <ScrollableArea axis="block" label="프로젝트 목록" height="100%" data-testid="sidebar-scroll">
         <Stack gap={1} paddingInline={2}>
-            <MainChatEntry open={open} selected={selectedProjectId === MAIN_PROJECT} />
+            {!portrait && <MainChatEntry open={open} selected={selectedProjectId === MAIN_PROJECT} />}
             <Stack as="section" gap={portrait ? 1 : 0} data-testid="projects" xstyle={portrait && dockStyles.projectSection}
                 onDragOver={(event) => {
                     if (event.defaultPrevented || !draggingProject || !event.dataTransfer.types.includes(DRAG_PROJECT)) return;
@@ -683,6 +683,7 @@ export function Workspace() {
                         data-folder-drop={dropFolderId === null || undefined} xstyle={[workspaceStyles.projectListHeading, portrait && dockStyles.projectTitle, dropFolderId === null && workspaceStyles.folderDrop]}>
                         <Heading level={2} type="navigation" color={portrait ? undefined : "secondary"} xstyle={portrait && dockStyles.title}>{showUnfiledDrop ? "폴더 밖으로 이동" : "프로젝트"}</Heading>
                     </StackItem>
+                    {portrait && <MainChatEntry compact open={open} selected={selectedProjectId === MAIN_PROJECT} />}
                     {create()}
                     <ActionMenu label="프로젝트 목록 옵션">
                         <Stack gap={1}>
@@ -779,7 +780,7 @@ export function Workspace() {
                 <NavigationContext layout={layout} projects={projects.data ?? NO_PROJECTS}
                     splitProject={geometry.panes.length > 1 ? selectedProject : undefined}
                     open={open} onBrowseProjects={() => setSidebar(true)} sidebarOpen={sidebar} narrow={narrow} />
-                {portrait && !wideSidebar && <Stack direction="horizontal" align="center" gap={0} role="group" aria-label="빠른 탐색" data-testid="dock-controls"><HostSwitcher compact />{dockControls}</Stack>}
+                {portrait && !wideSidebar && <Stack direction="horizontal" align="center" gap={0} role="group" aria-label="빠른 탐색" data-testid="dock-controls"><HostSwitcher compact /><MainChatEntry compact open={open} selected={selectedProjectId === MAIN_PROJECT} />{dockControls}</Stack>}
                 {connection}
                 {narrow && <Stack as="div" ref={setHeaderTools} direction="horizontal" gap={0} data-testid="header-tools" />}
                 {narrow && <Button variant="secondary" appearance="icon" aria-label="새 대화" title="새 대화"

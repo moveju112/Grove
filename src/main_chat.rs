@@ -270,7 +270,9 @@ pub(crate) fn visible(text: &str) -> &str {
     let text = text.split_once(FENCE).map_or(text, |(text, _)| text);
     // 울타리가 나뉘어 도착하는 동안 앞부분만 잠깐 보이지 않게 한다.
     let tail = text.rfind("\n```").map(|at| at + 1).or_else(|| text.starts_with("```").then_some(0));
-    match tail { Some(at) if FENCE.starts_with(&text[at..]) => &text[..at], _ => text }.trim_end()
+    // 앞에 열린 울타리가 남아 있으면 다른 코드 블록을 닫는 줄이다.
+    let opens = |at: usize| text[..at].lines().filter(|line| line.starts_with("```")).count() % 2 == 0;
+    match tail { Some(at) if FENCE.starts_with(&text[at..]) && opens(at) => &text[..at], _ => text }.trim_end()
 }
 
 fn requests(text: &str) -> Option<Result<Vec<Request>, ()>> {
