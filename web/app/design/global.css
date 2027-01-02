@@ -1,12 +1,4 @@
-/* Pretendard v1.3.9, SIL OFL 1.1 (public/fonts/OFL.txt). 컴포넌트 표현은 Grove 테마가 소유한다. */
-@font-face {
-    font-family: "Pretendard";
-    src: url("/fonts/PretendardVariable.woff2") format("woff2");
-    font-weight: 100 900;
-    font-style: normal;
-    font-display: swap;
-}
-
+/* Pretendard v1.3.9(SIL OFL 1.1, public/fonts/OFL.txt)는 나눈 파일을 fonts.css가 불러온다. 컴포넌트 표현은 Grove 테마가 소유한다. */
 :root {
     --font-size: 14px;
     --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);

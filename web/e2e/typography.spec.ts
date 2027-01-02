@@ -19,7 +19,7 @@ for (const width of [390, 1400]) {
                 await page.getByRole("button", { name: "페어링 링크·QR로 등록" }).click();
                 await expect(page.getByRole("textbox", { name: "페어링 링크" })).toHaveCSS("font-family", family);
                 await expect(page.getByRole("button", { name: "연결", exact: true })).toHaveCSS("font-family", family);
-                await expect(page.locator('link[rel="preload"][as="font"]')).toHaveAttribute("href", "/fonts/PretendardVariable.woff2");
+                await expect(page.locator('link[rel="preload"][as="font"]')).toHaveAttribute("href", "/fonts/grove-sans.woff2");
                 expect(await page.evaluate(() => [...document.fonts].some((font) => font.family === "Pretendard" && font.status === "loaded"))).toBe(true);
 
                 const { a } = await ensureProjects();
@@ -62,7 +62,7 @@ for (const width of [390, 1400]) {
 }
 
 test("폰트를 불러오지 못해도 로그인 입력과 버튼은 같은 대체 글꼴로 읽을 수 있다", async ({ page }) => {
-    await page.route("**/fonts/PretendardVariable.woff2", (route) => route.abort());
+    await page.route("**/fonts/grove-sans*.woff2", (route) => route.abort());
     await page.goto("/");
     await page.locator("html[data-hydrated=true]").waitFor({ state: "attached" });
     await page.evaluate(() => document.fonts.ready);

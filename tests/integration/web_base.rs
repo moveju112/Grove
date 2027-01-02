@@ -43,6 +43,33 @@ async fn static_mount_preserves_api_and_asset_boundaries() {
     }
 }
 
+/// 미리 압축한 사본은 브라우저가 받을 수 있을 때만 보내고, 형식은 원본과 같다.
+#[tokio::test]
+async fn hashed_assets_use_precompressed_copies_only_when_accepted() {
+    let dir = tempfile::tempdir().unwrap();
+    let web = dir.path().join("web");
+    std::fs::create_dir_all(web.join("assets")).unwrap();
+    for (file, body) in [("index.html", "shell"), ("assets/app.js", "original"), ("assets/app.js.br", "brotli"), ("assets/app.js.gz", "gzip"), ("assets/only.js", "only")] {
+        std::fs::write(web.join(file), body).unwrap();
+    }
+    let mut cfg = config(&dir.path().join("data"));
+    cfg.web_dir = Some(web);
+    let server = TestServer::start_with(dir, cfg).await;
+    for (path, accept, encoding, body) in [
+        ("app.js", "gzip, deflate, br", Some("br"), "brotli"), ("app.js", "gzip, deflate", Some("gzip"), "gzip"),
+        ("app.js", "identity", None, "original"), ("only.js", "gzip, br", None, "only"),
+    ] {
+        let response = reqwest::Client::new().get(format!("{}/assets/{path}", server.base)).header("accept-encoding", accept).send().await.unwrap();
+        let header = |name: &str| response.headers().get(name).map(|value| value.to_str().unwrap().to_owned());
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(header("content-encoding").as_deref(), encoding, "{path} {accept}");
+        assert_eq!(header("vary").as_deref(), Some("accept-encoding"));
+        assert!(header("content-type").unwrap().contains("javascript"), "{path} {accept}");
+        assert!(header("cache-control").unwrap().contains("immutable"));
+        assert_eq!(response.text().await.unwrap(), body);
+    }
+}
+
 /// 수정 시각이 더 이르거나 같은 초에 바뀐 배포(되돌리기 포함)도 브라우저가 새 화면으로 받아야 한다.
 #[tokio::test]
 async fn shell_documents_ignore_modification_time_validators() {

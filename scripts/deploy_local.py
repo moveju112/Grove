@@ -557,11 +557,15 @@ def publish_pages(archive, manifest):
     try:
         run(["tar", "-xzf", archive, "-C", stage])
         web = next(os.path.join(root, "web") for root, dirs, _ in os.walk(stage) if "web" in dirs)
+        # 데몬용 압축 사본은 올리지 않는다. Pages는 원본을 직접 압축해 보낸다.
+        for name in os.listdir(os.path.join(web, "assets")):
+            if name.endswith((".br", ".gz")):
+                os.remove(os.path.join(web, "assets", name))
         commit = manifest.get("commit") or subprocess.run(["git", "-C", REPO, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
         run([wrangler(), "pages", "deploy", web, "--project-name", PAGES_PROJECT, "--branch", "main",
              "--commit-hash", commit[:40], "--commit-message", f"grove {manifest['version']} {manifest['source_hash'][:12]}", "--commit-dirty=true"],
             cwd=stage)  # relay의 Worker용 wrangler.jsonc를 Pages 설정으로 읽지 않게 한다.
-        assets = [f for f in manifest["files"] if f["path"].startswith("web/assets/")]
+        assets = [f for f in manifest["files"] if f["path"].startswith("web/assets/") and not f["path"].endswith((".br", ".gz"))]
         deadline = time.time() + 120
         while True:
             mismatched = []

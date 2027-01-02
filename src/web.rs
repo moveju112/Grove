@@ -214,9 +214,11 @@ pub fn static_routes(app: &App) -> Router<App> {
     };
     let index = dir.join("index.html");
     let csp_cache = std::sync::Arc::new(CspCache { path: index.clone(), cur: std::sync::Mutex::new(None) });
+    // 이름에 내용 hash가 있는 자산만 빌드가 함께 만든 .br·.gz 사본으로 보낸다. 사본이 없거나 브라우저가 받지 않으면 원본을 보낸다.
     // 해시된 자산은 장기 cache, 나머지(index, sw, manifest)는 매번 재검증
     let assets = Router::new()
-        .nest_service("/assets", ServeDir::new(dir.join("assets")))
+        .nest_service("/assets", ServeDir::new(dir.join("assets")).precompressed_br().precompressed_gzip())
+        .layer(SetResponseHeaderLayer::overriding(header::VARY, HeaderValue::from_static("accept-encoding")))
         .layer(SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=31536000, immutable")));
     let files = ServeDir::new(&dir).fallback(ServeFile::new(index));
     let rest = Router::new()

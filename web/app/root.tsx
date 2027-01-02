@@ -5,6 +5,7 @@ import "@astryxdesign/core/astryx.css";
 import "./design/grove.css";
 import "./design/grove-soft.css";
 import "./design/grove-comfort.css";
+import "./design/fonts.css";
 import "./design/global.css";
 import "./design/ink.css";
 import { DesignProvider } from "./design/DesignProvider";
@@ -37,7 +38,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 <meta charSet="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
                 <meta name="theme-color" content="#ebebe8" />
-                <link rel="preload" href="/fonts/PretendardVariable.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+                <link rel="preload" href="/fonts/grove-sans.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
                 <link rel="manifest" href={deployment.manifest} />
                 <link rel="icon" href={deployment.icon} type="image/svg+xml" />
                 <link rel="apple-touch-icon" href={deployment.appleTouchIcon} />
