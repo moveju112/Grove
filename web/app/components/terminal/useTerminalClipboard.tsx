@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Terminal } from "@xterm/xterm";
-import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
+import { Checkbox } from "../../ui/Checkbox";
 import { Stack } from "../../ui/Stack";
 import { Heading, Text } from "../../ui/Text";
 import { Button } from "../../design/Button";
@@ -130,7 +130,7 @@ export function useTerminalClipboard(focused: boolean, connected: boolean, block
     const clipboardUI = <>
         {error && !confirmation && <Text as="p" display="block" type="supporting" color="error" role="alert">{error}</Text>}
         {confirmation && <CreationDialog label="여러 줄 붙여넣기" onClose={dismiss} width="28em" footer={<>
-            <CheckboxInput label="다시 묻지 않기" value={dontAsk} onChange={setDontAsk} />
+            <Checkbox label="다시 묻지 않기" value={dontAsk} onChange={setDontAsk} />
             <Stack direction="horizontal" justify="end" gap={2}>
                 <Button type="button" variant="secondary" onClick={dismiss}>취소</Button>
                 <ServerActionButton type="button" onClick={approve}>붙여넣기</ServerActionButton>

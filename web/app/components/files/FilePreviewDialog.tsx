@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { Stack } from "../../ui/Stack";
 import { Heading, Text } from "../../ui/Text";
-import { Tab, TabList } from "@astryxdesign/core/TabList";
+import { Tab, TabList } from "../../ui/Tabs";
 import { ApiError, api } from "../../api/client";
 import type { FileContent, GitEntry } from "../../api/generated";
 import { useQuery } from "../../state/store";
@@ -54,7 +54,7 @@ export function FilePreviewDialog({ projectId, path, notice, onOpen, onClose, re
             {content && <Button variant="secondary" density="compact" disabled={file.loading} onClick={onOpen}>편집기에서 열기</Button>}
             <Button appearance="icon" aria-label="닫기" onClick={onClose}><Icon name="close" /></Button>
         </Stack>
-        {entry && <TabList value={showChanges ? "changes" : "body"} onChange={setTab} role="tablist" aria-label="파일 보기" hasDivider>
+        {entry && <TabList value={showChanges ? "changes" : "body"} onChange={setTab} aria-label="파일 보기" hasDivider>
             <Tab value="body" label="본문" panelId={panelId} /><Tab value="changes" label="변경점" panelId={panelId} />
         </TabList>}
         <Stack id={panelId} role={entry ? "tabpanel" : undefined} aria-label={showChanges ? "변경점" : "본문"}

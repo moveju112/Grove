@@ -3,7 +3,7 @@ import { Text as GroveText } from "../../ui/Text";
 import { Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "../../ui/Table";
 import { Button as GroveButton } from "../../design/Button";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ScrollableArea } from "@astryxdesign/core/ScrollableArea";
+import { ScrollableArea } from "../../ui/ScrollableArea";
 import {
     browserEnvironment, capabilityIssue, detectBrowserCapabilities, observeBrowserCapabilities, PERMISSION_LABEL,
     type BrowserCapabilities,

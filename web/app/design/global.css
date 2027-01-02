@@ -21,13 +21,25 @@ body > [data-astryx-theme] { min-height: 100%; }
 [hidden] { display: none !important; }
 /* 상단 배너의 닫기 버튼에 32px 터치 영역을 확보한다. */
 #app-notices { --size-element-sm: 32px; }
-/* Astryx Button의 label 슬롯까지 채워 탐색·설정의 짧은 제목도 왼쪽에 둔다.
-   공용 어댑터의 콘텐츠만 선택하며 spinner·터치 확장·상태 슬롯은 건드리지 않는다. */
-.astryx-button[data-grove-button-layout="fill"] > span > span:has(> [data-grove-button-content]) {
-    flex: 1 1 0;
-    min-width: 0;
-}
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+/* 슬라이더의 초점은 입력 전체가 아니라 손잡이에 표시한다. */
+.astryx-slider-control:focus-visible { outline: none; }
+.astryx-slider-control:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--focus); outline-offset: 1px; }
+.astryx-slider-control:focus-visible::-moz-range-thumb { outline: 2px solid var(--focus); outline-offset: 1px; }
+/* 코드의 문법 색. 글자를 쪼개지 않고 범위에 칠한다(app/ui/highlight). */
+::highlight(syntax-keyword) { color: var(--color-syntax-keyword); }
+::highlight(syntax-string) { color: var(--color-syntax-string); }
+::highlight(syntax-comment) { color: var(--color-syntax-comment); }
+::highlight(syntax-number) { color: var(--color-syntax-number); }
+::highlight(syntax-function) { color: var(--color-syntax-function); }
+::highlight(syntax-type) { color: var(--color-syntax-type); }
+::highlight(syntax-tag) { color: var(--color-syntax-tag); }
+::highlight(syntax-attribute) { color: var(--color-syntax-attribute); }
+::highlight(syntax-property) { color: var(--color-syntax-property); }
+::highlight(syntax-operator) { color: var(--color-syntax-operator); }
+::highlight(syntax-constant) { color: var(--color-syntax-constant); }
+::highlight(syntax-punctuation) { color: var(--color-syntax-punctuation); }
+::highlight(syntax-variable) { color: var(--color-syntax-variable); }
 /* 탐색 하단 사용 한도는 여러 바를 좁은 높이에 담도록 트랙을 얇게 하고, 모델 전용 한도는 더 얇게 한다. */
 [data-testid="sidebar-usage"] .astryx-progress-bar-track { height: 6px; }
 [data-testid="sidebar-usage"] [data-testid="account-usage-model"] .astryx-progress-bar-track { height: 3px; }
@@ -39,7 +51,7 @@ body > [data-astryx-theme] { min-height: 100%; }
    좁은 화면은 칸을 거의 채워 긴 이름에서도 밑줄이 글자보다 짧아지지 않게 한다. */
 [data-tool-tabs="row"] { --spacing-3: 8px; }
 [data-tool-tabs="rows"] { --spacing-3: 4px; }
-/* 좁은 화면의 도구 패널 탭은 4칸씩 줄바꿈한다. 탭 줄은 Astryx 내부 요소라 TabList의 xstyle이 닿지 않는다. */
+/* 좁은 화면의 도구 패널 탭은 4칸씩 줄바꿈한다. 탭 줄은 TabList의 안쪽 요소라 xstyle이 닿지 않는다. */
 [data-tool-tabs="rows"] > .astryx-tab-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 /* Astryx의 바깥 제어 상자가 아니라 실제 입력 요소의 브라우저 크기 조절을 끈다. */
 [data-ui="composer"] textarea { resize: none; }

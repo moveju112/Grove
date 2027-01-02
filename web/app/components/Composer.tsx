@@ -4,7 +4,7 @@ import { Card } from "../ui/Card";
 import { Notice } from "../design/Notice";
 import { CHAT_COLUMN_WIDTH, chatLayout } from "./chat-layout.stylex";
 import { Select } from "../design/Select";
-import { Switch } from "@astryxdesign/core/Switch";
+import { Switch } from "../ui/Switch";
 import { composerStyles } from "./composer.stylex";
 import { ComposerInput } from "./ComposerInput";
 import { hardwareEnter } from "./composerKeys";
@@ -626,7 +626,7 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
                         <Divider />
                         <Stack minHeight={44} justify="center">
                             <Switch label="Fast" value={fastEnabled}
-                                width="100%" size="sm" labelPosition="start" labelSpacing="spread"
+                                width="100%" isSpread
                                 isDisabled={!fastEnabled && !fastTier} labelTooltip="켜면 사용량이 늘어날 수 있어요."
                                 onChange={(on) => update({ serviceTier: on ? fastTier!.id : "default" })} />
                         </Stack>

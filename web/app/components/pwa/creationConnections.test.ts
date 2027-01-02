@@ -34,7 +34,7 @@ it("프로젝트 등록·clone은 막되 경로 입력·복사·취소를 비활
     expect(html).toContain("clone 후 프로젝트로 추가");
     expect(html).not.toMatch(/<fieldset[^>]*disabled/);
     expect(html).not.toMatch(/<input[^>]*disabled/);
-    const cancel = html.match(/<button(?=[^>]*aria-label="취소")[^>]*>/)?.[0];
+    const cancel = html.match(/<button[^>]*>(?=(?:<[^>]*>)*취소<)/)?.[0];
     expect(cancel).toBeDefined();
     expect(cancel).not.toContain('disabled=""');
 });
@@ -64,7 +64,7 @@ it("터미널 보조키 차단은 로컬 보조키 해제까지 막지 않는다
         onKey: vi.fn(), onToggle: vi.fn(), onReset: vi.fn(),
     }));
     expect(html).toContain('title="오프라인"');
-    const reset = html.match(/<button(?=[^>]*aria-label="보조키 해제")[^>]*>/)?.[0];
+    const reset = html.match(/<button[^>]*>(?=(?:<[^>]*>)*보조키 해제<)/)?.[0];
     expect(reset).toBeDefined();
     expect(reset).not.toContain('disabled=""');
 });

@@ -75,8 +75,7 @@ export function EncryptedConnection({ children }: { children: ReactNode }) {
         }}>
             <GroveHeading level={1} color="inherit">Grove 연결</GroveHeading>
             <TextInput label="서버 연결 링크" value={link} onChange={(value) => { setLink(value); setError(null); }} autoComplete="off" hasSpellCheck={false} isRequired />
-            <FileInput label="연결 QR 사진" accept="image/*" capture="environment" value={null} onChange={(files) => {
-                const file = Array.isArray(files) ? files[0] : files;
+            <FileInput label="연결 QR 사진" accept="image/*" capture="environment" onChange={([file]) => {
                 if (file) void scanPairingImage(file).then(setLink).catch((cause: unknown) => {
                     setError(cause instanceof Error ? cause.message : "QR 이미지를 읽지 못했습니다.");
                 });

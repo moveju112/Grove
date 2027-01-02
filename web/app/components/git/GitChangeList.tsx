@@ -1,6 +1,6 @@
 import { Heading, Text } from "../../ui/Text";
 import { List } from "../../ui/List";
-import { ScrollableArea } from "@astryxdesign/core/ScrollableArea";
+import { ScrollableArea } from "../../ui/ScrollableArea";
 import { Stack } from "../../ui/Stack";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "../../design/Button";

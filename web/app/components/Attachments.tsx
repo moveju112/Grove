@@ -210,8 +210,7 @@ export function AttachmentPicker({ draft, disabled, onIssue }: { draft: ReturnTy
         disabled={disabled} onClick={android ? undefined : () => pickFile()}><Icon name="attachment" /></GroveButton>;
     return <GroveStack direction="horizontal" align="center" gap={0} width={32} data-testid="attachment-picker">
         <GroveStack hidden><FileInput ref={input} isMultiple label="첨부파일 선택" isLabelHidden
-            isDisabled={disabled} value={null}
-            onChange={(files) => { if (files) void draft.add(Array.isArray(files) ? files : [files]); }} /></GroveStack>
+            isDisabled={disabled} onChange={(files) => void draft.add(files)} /></GroveStack>
         {android ? <Popover label="첨부 방식" isOpen={open && !disabled} onOpenChange={setOpen} placement="above" alignment="start"
             width={208} padding={2} isModal={false} content={<GroveStack gap={1}>
                 <GroveButton type="button" variant="secondary" onClick={() => pickFile("image/*")}>사진 선택</GroveButton>

@@ -1,5 +1,5 @@
 import { Suspense, useState } from "react";
-import { ChatMessage } from "@astryxdesign/core/Chat";
+import { ChatMessage } from "../ui/Chat";
 import { api } from "../api/client";
 import type { MainJob, Project, ToolCallRow } from "../api/generated";
 import { Button } from "../design/Button";
@@ -42,7 +42,7 @@ export function MainAnswerMessage({ answer, at, open, onReply }: { answer: MainA
     const project = useQuery<Project>(`project:${answer.project_id}`, () => api.get(`/projects/${answer.project_id}`));
     const root = project.data?.root_path;
     const target = answer.session_id ? { ...answer, session_id: answer.session_id } : null;
-    return <ChatMessage sender="assistant" density="compact" data-testid="main-answer" data-job={answer.job_id}
+    return <ChatMessage sender="assistant" data-testid="main-answer" data-job={answer.job_id}
         name={<Origin project={answer.project_name} title={answer.title} status={ENDED[answer.status]} error={answer.status === "failed"} />}>
         {answer.text && <FileRefContext.Provider value={root ? (path, line) => open({ kind: "file", project_id: answer.project_id, resource_id: path, filePath: path, fileLine: line,
             title: line ? `${path}:${line}` : path }, "right") : null}>
@@ -85,7 +85,7 @@ function LiveJob({ job, waiting, copyId, open, act }: {
     // 진행 중에는 지금 쓰고 있는 글 한 단락만 보인다. 명령과 파일 변경은 작업 과정에서 본다.
     const writing = partial ? splitResponse(partial).answer.trim() || partial.response_parts?.at(-1)?.trim() || "" : "";
     const status = waiting ?? (approvals.length ? "승인을 기다리는 중" : questions.length ? "답변을 기다리는 중" : "진행 중");
-    return <ChatMessage sender="assistant" density="compact" data-testid="main-job" data-job={job.id}
+    return <ChatMessage sender="assistant" data-testid="main-job" data-job={job.id}
         name={<Stack as="span" direction="horizontal" align="center" gap={2}>
             {waiting || questions.length || approvals.length ? <Icon name="clock" size={16} /> : <Spinner />}
             <Origin project={job.project_name} title={job.title} status={status} />

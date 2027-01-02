@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api/client";
 import { type QueueInfo, queueText } from "../state/queue";
 import { useQuery } from "../state/store";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
+import { Collapsible } from "../ui/Collapsible";
 import { UsageDashboard, UsageDashboardPlaceholder } from "./usage/UsageDashboard";
 import { usageRange, number, type Period } from "./usage/dashboardModel";
 import { dashboardStyles } from "./usage/dashboard.stylex";
@@ -148,7 +148,7 @@ export function UsagePanel({ onClose, onAuthenticate }: { onClose: () => void; o
             {!report && quotas}
             {report && <GroveStack xstyle={dashboardStyles.flow} aria-busy={q.loading}>
                 <UsageDashboard report={report} quotas={quotas} />
-                <Collapsible trigger="실행 현황·추정 비용" defaultIsOpen={false}>
+                <Collapsible trigger="실행 현황·추정 비용">
                     <GroveStack gap={4} paddingBlock={3}>
                         <CapacitySection />
                         <GroveText type="supporting" color="secondary">추정 비용 {report.estimated_cost.length

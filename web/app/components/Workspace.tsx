@@ -7,7 +7,7 @@ import { LayoutPanel } from "@astryxdesign/core/Layout";
 import { LayoutHeader } from "../ui/Layout";
 import { useResizable } from "@astryxdesign/core/Resizable";
 import { StatusDot } from "../ui/StatusDot";
-import { ScrollableArea } from "@astryxdesign/core/ScrollableArea";
+import { ScrollableArea } from "../ui/ScrollableArea";
 import { Popover } from "@astryxdesign/core/Popover";
 import { Banner } from "../ui/Banner";
 import { Center } from "../ui/Center";
