@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { frames } from "./fixture";
-import { apiCall, ensureProfile, freshProject, login, releaseScript, script, sessionView, state } from "./helpers";
+import { apiCall, ensureProfile, freshProject, login, openSettings, releaseScript, script, selectChoice, sessionView, state } from "./helpers";
 
 // 메인 대화: 한 번 말하면 여러 프로젝트의 대화가 나눠 일하고, 진행·질문·답변 전체를 메인에서 보고 바로 이어서 말한다.
 const MAIN = "main chat of Grove";
@@ -97,6 +97,17 @@ for (const width of [390, 1280]) {
             expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
             const head = answers.filter({ hasText: "5분으로 바꿨어." }).last().getByTestId("main-origin");
+            // 작업 과정도 일반 대화처럼 `진행사항 보기` 설정을 따른다. 기본값에서는 진행 글만 보이고 도구 작업 줄은 숨긴다.
+            await page.route(`**/api/v1/sessions/${worked}/messages*`, async (route) => {
+                const response = await route.fetch(), body = await response.json() as { items: { role: string; content: Record<string, unknown> }[] };
+                const last = body.items.filter((item) => item.role === "assistant").at(-1);
+                if (last) Object.assign(last.content, {
+                    response_parts: ["설정 파일을 확인할게.", last.content.text],
+                    cli_work: [{ kind: "text", phase: "commentary", text: "설정 파일을 확인할게." }, { kind: "tool", index: 0 }, { kind: "text", phase: "final_answer", text: last.content.text }],
+                    cli_activity: [{ kind: "command", name: "shell", status: "completed", program: "ls" }],
+                });
+                await route.fulfill({ response, json: body });
+            });
             await head.click();
             if (width >= 760) {
                 // 넓은 화면은 Canopy를 둔 채 옆에서 보고, 닫으면 쓰던 글과 초점이 그대로다.
@@ -104,6 +115,13 @@ for (const width of [390, 1280]) {
                 await expect(peek.getByTestId("session-view")).toContainText("5분으로 바꿨어.");
                 await expect(peek.getByLabel("메시지 입력")).toHaveCount(0);
                 await expect(peek).not.toHaveAttribute("data-covers");
+                await expect(peek).toContainText("설정 파일을 확인할게.");
+                await expect(peek).not.toContainText("명령 실행");
+                await openSettings(page, "local");
+                await page.getByLabel("설정 검색").fill("대화 표시");
+                await selectChoice(page.getByRole("combobox", { name: "진행사항 보기" }), "detailed");
+                await page.getByRole("button", { name: "설정 닫기", exact: true }).click();
+                await expect(peek).toContainText("명령 실행 · ls");
                 await view.getByLabel("메시지 입력").fill("쓰던 글");
                 await shot("4-옆패널");
                 // 나란히 놓기에 좁은 창에서는 대화 자리를 덮는다.
