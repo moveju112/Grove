@@ -1,0 +1,95 @@
+# 공개 릴리즈의 Rust 전체 검사와 패키징을 GitHub에서 실행한다. 쓰기 권한과 서명 키는 주지 않는다.
+# 서명·태그·게시는 키가 있는 호스트의 `python3 scripts/push_release.py --cloud`가 이 결과를 받아 처리한다.
+name: release-build
+run-name: release-build ${{ inputs.commit || github.sha }}
+
+on:
+  # 캐시를 다음 릴리즈가 다시 쓰도록 항상 main에서 실행하고, 빌드할 커밋은 입력으로 받는다.
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: 빌드할 커밋(전체 SHA)
+        required: true
+  # 릴리즈 절차를 고친 PR은 같은 빌드로 확인한다.
+  pull_request:
+    paths:
+      - .github/workflows/release-build.yml
+      - scripts/push_release.py
+      - scripts/build.py
+      - scripts/debian.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-build-${{ inputs.commit || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # 검사와 패키징은 서로 기다리지 않는다. 둘 다 통과한 실행의 산출물만 게시에 쓴다.
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            relay/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: web
+      - run: npm ci --no-audit --no-fund
+        working-directory: relay
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+      - name: Rust tests
+        run: TMPDIR=$(mktemp -d /dev/shm/grove-test-XXXXXX) cargo nextest run --locked --no-fail-fast
+
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            relay/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: web
+      - run: npm ci --no-audit --no-fund
+        working-directory: relay
+      - run: |
+          rustup toolchain install
+          rustup target add aarch64-unknown-linux-gnu
+      - uses: Swatinem/rust-cache@v2
+      - name: Install cross build tools
+        run: |
+          python3 -m venv "$RUNNER_TEMP/zig"
+          "$RUNNER_TEMP/zig/bin/pip" install --quiet ziglang==0.17.1 cargo-zigbuild==0.25.1
+          echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
+      - name: Package
+        run: |
+          export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
+          python3 scripts/build.py package --targets linux-x64,linux-arm64 --deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grove-release
+          path: dist/release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
