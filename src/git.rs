@@ -76,7 +76,7 @@ pub struct GitOut {
     pub stderr: String,
 }
 
-fn command(root: &std::path::Path, args: &[&str], read_only: bool) -> tokio::process::Command {
+pub(crate) fn command(root: &std::path::Path, args: &[&str], read_only: bool) -> tokio::process::Command {
     let mut cmd = tokio::process::Command::new("git");
     if read_only {
         cmd.arg("--no-optional-locks");

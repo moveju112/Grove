@@ -196,6 +196,8 @@ pub async fn list(State(app): State<App>, _p: Principal, Path(project_id): Path<
     let o = git(&root, &["worktree", "list", "--porcelain"], true).await?;
     let owned: Vec<PathBuf> = rows.iter().map(|w| canon(FsPath::new(&w.path))).collect();
     let main = canon(&root);
+    // Canopy가 잠깐 쓰고 지우는 폴더는 사용자의 워크스페이스가 아니다.
+    let temporary = canon(&app.cfg.data_dir).join("work-copies");
     let mut unowned = vec![];
     for block in String::from_utf8_lossy(&o.stdout).split("\n\n") {
         let mut path = None;
@@ -209,7 +211,7 @@ pub async fn list(State(app): State<App>, _p: Principal, Path(project_id): Path<
         }
         if let Some(p) = path {
             let c = canon(FsPath::new(&p));
-            if c != main && !owned.contains(&c) {
+            if c != main && !owned.contains(&c) && !c.starts_with(&temporary) {
                 unowned.push(json!({ "path": p, "branch": branch }));
             }
         }

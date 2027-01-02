@@ -71,6 +71,7 @@ pub(crate) async fn start_with_diagnostics(cfg: Config, clock: SharedClock) -> R
         .map_err(|e| StartupError::api(&cfg, e))?;
 
     // 시작하기 전에 서버가 내려간 맡긴 일은 실행된 적이 없으므로 차례대로 시작한다.
+    if let Err(error) = crate::work_copies::sweep(&app).await { tracing::warn!(code = error.code, "남은 임시 작업 폴더를 정리하지 못했습니다"); }
     crate::main_chat::kick(&app).await;
 
     let mut background = vec![];
