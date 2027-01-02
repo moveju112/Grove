@@ -156,6 +156,15 @@ async fn missing_or_network_sources_are_recorded_as_failures_without_network_acc
 }
 
 #[tokio::test]
+async fn apply_is_refused_outside_an_updater_install() {
+    let s = TestServer::start().await;
+    let (status, body) = s.post("/api/v1/updates/apply", json!({ "expected_revision": 0 })).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["error"]["code"], "update_unsupported");
+    assert_eq!(s.get(SETTINGS).await.1["apply"], Value::Null);
+}
+
+#[tokio::test]
 async fn active_work_is_reported_and_never_cancelled_by_checking() {
     let s = TestServer::start().await;
     let project = s.create_project("update-busy").await;

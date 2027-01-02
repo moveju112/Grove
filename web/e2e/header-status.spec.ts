@@ -22,10 +22,13 @@ for (const width of [390, 1280]) {
     });
 }
 
-test("초록점 호버로 메뉴를 열고, 눌렀을 때만 데몬 업데이트를 확인한다", async ({ page }) => {
+test("초록점 호버로 메뉴를 열면 한 번만 확인하고, 눌러 다시 확인하는 동안 카드가 닫히지 않는다", async ({ page }) => {
     const checks: string[] = [];
-    page.on("request", (request) => {
-        if (request.method() === "POST" && request.url().endsWith("/updates/check")) checks.push(request.url());
+    // 닫힘 지연(200ms)보다 오래 걸리는 확인이어야 누른 뒤 카드가 닫히는 회귀가 드러난다.
+    await page.route("**/api/v1/updates/check", async (route) => {
+        checks.push(route.request().url());
+        await new Promise((done) => setTimeout(done, 800));
+        await route.continue();
     });
     await login(page);
     const trigger = page.getByRole("button", { name: "업데이트 확인", exact: true });
@@ -33,24 +36,81 @@ test("초록점 호버로 메뉴를 열고, 눌렀을 때만 데몬 업데이트
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
     await trigger.hover();
     const daemon = panel.getByRole("button", { name: "데몬 업데이트 확인" });
-    await expect(daemon).toBeEnabled();
-    await daemon.hover();
-    await expect(trigger).toHaveAttribute("aria-expanded", "true");
-    expect(checks).toHaveLength(0);
-    await daemon.click();
     await expect(panel).toContainText("데몬 업데이트 소스가 준비되지 않았어요");
     expect(checks).toHaveLength(1);
     const result = await apiCall<ServerUpdateStatus>("GET", "/updates/settings");
     expect(result.last_check?.error).toBe("local_source_unavailable");
-    await page.keyboard.press("Escape");
+    const top = (await panel.getByRole("button", { name: "웹 업데이트 확인" }).boundingBox())!.y;
+    await daemon.click();
+    await expect(panel.getByRole("button", { name: "데몬 확인 중…" })).toBeFocused();
+    await page.waitForTimeout(500);
+    await expect(panel).toBeVisible();
+    await expect(daemon).toBeEnabled();
+    await expect(panel).toContainText("데몬 업데이트 소스가 준비되지 않았어요");
+    expect((await panel.getByRole("button", { name: "웹 업데이트 확인" }).boundingBox())!.y).toBe(top);
+    expect(checks).toHaveLength(2);
+    // 카드의 빈 곳을 눌러도 닫히지 않고, 마우스가 떠나면 닫힌다.
+    await panel.getByText("서버 연결됨").click();
+    await page.waitForTimeout(400);
+    await expect(panel).toBeVisible();
+    await page.mouse.move(900, 700);
     await expect(panel).toBeHidden();
+    // 방금 확인한 결과가 있으면 다시 열어도 확인하지 않는다.
     await trigger.press("Enter");
     await expect(daemon).toBeEnabled();
     await page.keyboard.press("Tab");
     await expect(daemon).toBeFocused();
+    expect(checks).toHaveLength(2);
     await page.keyboard.press("Escape");
     await expect(panel).toBeHidden();
     await expect(trigger).toBeFocused();
+});
+
+for (const mobile of [false, true]) test.describe(mobile ? "모바일 데몬 업데이트" : "PC 데몬 업데이트", () => {
+    if (mobile) test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+    test("옛 버전의 결과를 버리고, 새 버전을 찾으면 업데이트 버튼으로 바뀌어 작업이 끝나길 기다린다", async ({ page }, info) => {
+        // 시험 서버는 updater 설치본이 아니므로 설치본의 응답만 대신한다. 실제 전환은 scripts/test_update.py가 검증한다.
+        const real = await apiCall<ServerUpdateStatus>("GET", "/updates/settings");
+        const version = real.server.version;
+        const found = (current: string, available: string) => ({ status: "available", channel: "stable", checked_at: new Date().toISOString(),
+            settings_revision: real.settings.revision, release: { current, available, kind: "upgrade", channel: "stable", platform: "linux-x64", artifact: true, protocol: 1, schema: 1 } });
+        const status = { ...real, automatic_application: "enabled", apply: null as string | null, last_check: found("0.1.69", "0.1.70"),
+            readiness: { idle: false, busy: { active_turns: 1, running_terminals: 2 } } };
+        let applied = 0;
+        await page.route("**/api/v1/updates/settings", (route) => route.fulfill({ json: status }));
+        await page.route("**/api/v1/updates/check", (route) => {
+            status.last_check = found(version, "99.0.0");
+            return route.fulfill({ json: { last_check: status.last_check } });
+        });
+        await page.route("**/api/v1/updates/apply", (route) => {
+            applied++;
+            status.apply = "waiting";
+            return route.fulfill({ status: 202, json: { accepted: true } });
+        });
+        await login(page);
+        const trigger = page.getByRole("button", { name: "업데이트 확인", exact: true });
+        const panel = page.getByRole("dialog", { name: "업데이트 확인", exact: true });
+        if (mobile) await trigger.tap(); else await trigger.hover();
+        const update = panel.getByRole("button", { name: "99.0.0로 업데이트" });
+        await expect(update).toBeEnabled();
+        await expect(panel).not.toContainText("0.1.70");
+        await expect(panel).toContainText("대화 1개 · 터미널 2개가 끝나면 업데이트해요.");
+        await expect(panel).toBeInViewport({ ratio: 1 });
+        await page.screenshot({ path: info.outputPath("daemon-update.png") });
+        if (mobile) await update.tap(); else await update.click();
+        await expect(panel.getByRole("button", { name: "업데이트 대기 중" })).toBeDisabled();
+        await page.waitForTimeout(400);
+        await expect(panel).toBeVisible();
+        expect(applied).toBe(1);
+        status.apply = "failed";
+        await expect(panel.getByRole("alert")).toContainText("업데이트하지 못했어요");
+        await expect(update).toBeEnabled();
+        if (mobile) {
+            await page.touchscreen.tap(20, 500);
+            await expect(panel).toBeHidden();
+        }
+    });
 });
 
 test("마우스를 움직이지 않았는데 도구 패널이 닫히며 드러난 초록점은 메뉴를 열지 않는다", async ({ page }) => {

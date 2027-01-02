@@ -270,7 +270,15 @@ try:
             time.sleep(0.5)
         raise AssertionError(f"자동 업데이트 결과 대기 만료: {status}")
 
-    rc = wait_receipt("deferred", 100)
+    # 앱에서 누른 업데이트도 실행 중인 작업을 끊지 않고 기다린다.
+    revision = api("GET", "/updates/settings")["settings"]["revision"]
+    api("POST", "/updates/apply", {"expected_revision": revision})
+    rc = wait_receipt("deferred", 20)
+    for _ in range(50):
+        if (phase := api("GET", "/updates/settings")["apply"]) != "running":
+            break
+        time.sleep(0.2)
+    ok(phase == "waiting", f"앱 요청은 대기로 표시: {phase}")
     ok(rc["busy"]["running_terminals"] == 1, "자동 업데이트가 실행 중인 터미널을 기다림")
     ok((health() or {}).get("version") == "0.1.0", "보류 중 서비스 유지")
     api("POST", f"/terminals/{term['id']}/kill", {})
@@ -283,8 +291,10 @@ try:
     # 이전 append 로그가 이미 꽉 찼어도 새 writer가 잘라 보관하고 시작한다.
     with open(log_path, "ab") as f:
         f.truncate(2 * 1024 * 1024)
-    rc = wait_receipt("applied", 150)
-    ok(rc["status"] == "applied", "유휴 상태에서 명령 없이 B 적용")
+    api("POST", "/updates/apply", {"expected_revision": revision})
+    rc = wait_receipt("applied", 50)
+    ok(rc["status"] == "applied", "유휴 상태에서 앱 요청으로 바로 B 적용")
+    ok(api("GET", "/updates/settings")["apply"] is None, "새 서버에는 이전 요청이 남지 않음")
     h = health() or {}
     ok(h.get("version") == "0.1.1" and h.get("schema") == vb["schema"], f"B 실행 {h}")
     ok(rc and rc.get("downtime_ms", 10**9) < 30000, f"중단 시간 {rc and rc.get('downtime_ms')}ms")

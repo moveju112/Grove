@@ -7,10 +7,12 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, api, newKey } from "../../api/client";
 import type { ServerUpdateStatus, UpdateCheck } from "../../api/updateSettings";
 import { Button } from "../../design/Button";
+import { useCapability } from "../../state/capabilities";
 import { invalidate, useQuery } from "../../state/store";
 import { checkWebUpdate } from "../pwa";
+import { useServerBlockReason } from "../pwa/lifecycle";
 import { ServerActionButton } from "../pwa/ServerActionButton";
-import { updateResultUnknown, updateStatusKey } from "./updateState";
+import { busyText, currentCheck, needsCheck, updateResultUnknown, updateStatusKey } from "./updateState";
 import { currentServer, savedServers } from "../../api/transport";
 
 /// 공개 웹에 데몬을 둘 이상 등록했을 때만 이름을 밝힌다. 전환은 사이드바의 HostSwitcher가 맡는다.
@@ -67,8 +69,53 @@ export function HeaderUpdates({ connected, online }: { connected: boolean; onlin
     const sending = useRef(false);
     const [checkingWeb, setCheckingWeb] = useState(false);
     const [webResult, setWebResult] = useState<keyof typeof webResults | null>(null);
+    const supportsApply = useCapability("update_apply_v1") === true;
+    const applyKey = useRef<string | null>(null);
+    const [applying, setApplying] = useState(false);
+    const [applyError, setApplyError] = useState<string | null>(null);
+    const blocked = useServerBlockReason() !== null;
+    const autoChecked = useRef(false);
     const { hide } = card;
     useEffect(() => { if (!connected) hide(); }, [connected, hide]);
+
+    const data = query.data;
+    const phase = data?.apply ?? null;
+    const inProgress = phase === "running" || phase === "waiting";
+    // 저장된 결과가 오래됐거나 이전 버전의 것이면 열 때 한 번 새로 확인한다.
+    useEffect(() => {
+        if (!card.isOpen) { autoChecked.current = false; return; }
+        if (autoChecked.current || query.loading || query.error || !data?.can_manage || blocked || pending) return;
+        autoChecked.current = true;
+        if (!inProgress && needsCheck(data)) void runDaemon({ revision: data.settings.revision, key: newKey() });
+    });
+    const { reload } = query;
+    const latestReload = useRef(reload);
+    latestReload.current = reload;
+    useEffect(() => {
+        if (!card.isOpen || !inProgress) return;
+        const timer = setInterval(() => latestReload.current(), 2000);
+        return () => clearInterval(timer);
+    }, [card.isOpen, inProgress]);
+
+    async function applyDaemon(revision: number) {
+        if (sending.current) return;
+        sending.current = true;
+        setApplying(true);
+        setApplyError(null);
+        applyKey.current ??= newKey();
+        try {
+            await api.post("/updates/apply", { expected_revision: revision }, { key: applyKey.current, requires: ["update_apply_v1"] });
+            applyKey.current = null;
+        } catch (error) {
+            // 결과를 모르면 같은 키를 남겨 다시 눌러도 한 번만 접수한다.
+            if (!updateResultUnknown(error)) applyKey.current = null;
+            setApplyError(error instanceof ApiError ? error.message : "업데이트를 시작하지 못했어요.");
+        } finally {
+            invalidate(updateStatusKey);
+            sending.current = false;
+            setApplying(false);
+        }
+    }
 
     async function runDaemon(request: CheckRequest) {
         if (sending.current) return;
@@ -109,8 +156,15 @@ export function HeaderUpdates({ connected, online }: { connected: boolean; onlin
     }
 
     if (!connected) return null;
-    const data = query.data;
-    const lastCheck = check ?? data?.last_check;
+    const lastCheck = currentCheck(data, check) ?? currentCheck(data, data?.last_check);
+    const release = lastCheck?.status === "available" && lastCheck.release?.artifact ? lastCheck.release : null;
+    const canApply = supportsApply && data?.automatic_application === "enabled" && (!!release || inProgress);
+    const busy = data ? busyText(data.readiness.busy) : "";
+    const failure = daemonError ?? applyError ?? (canApply && phase === "failed" ? "업데이트하지 못했어요. 잠시 뒤 다시 눌러 주세요." : null);
+    const note = checkingDaemon ? "새 버전을 확인하고 있어요."
+        : canApply ? phase === "running" ? "끝나면 데몬이 잠깐 다시 시작해요."
+            : busy ? `${busy}가 끝나면 업데이트해요.` : "데몬이 잠깐 다시 시작해요."
+            : lastCheck && daemonResult(lastCheck);
     return <>
         <Stack as="span" ref={ignoreUnmovedMouse} role="status" aria-description="서버 연결 상태: 연결됨" data-testid="conn">
             <Button ref={card.ref} type="button" appearance="icon" density="compact" width={28}
@@ -126,19 +180,24 @@ export function HeaderUpdates({ connected, online }: { connected: boolean; onlin
         {card.renderHoverCard(<Stack gap={3} width={224}>
             <Text type="supporting" color="secondary">{connectedLabel()}{data ? ` · 데몬 ${data.server.version}` : ""}</Text>
             <Stack gap={1}>
-                <ServerActionButton type="button" variant="secondary" density="compact"
-                    disabled={checkingDaemon || !data?.can_manage || Boolean(query.error) || query.loading}
-                    onClick={() => data && void runDaemon(pending ?? { revision: data.settings.revision, key: newKey() })}>
-                    {checkingDaemon ? "데몬 확인 중…" : pending ? "같은 데몬 확인 요청 확인" : "데몬 업데이트 확인"}
-                </ServerActionButton>
+                {/* 누른 버튼을 disabled로 바꾸면 초점을 잃으므로 처리 중에는 aria-disabled로 막는다. */}
+                {canApply && !checkingDaemon
+                    ? <ServerActionButton type="button" density="compact" aria-disabled={inProgress || applying || undefined}
+                        onClick={() => { if (data && !inProgress) void applyDaemon(data.settings.revision); }}>
+                        {phase === "waiting" ? "업데이트 대기 중" : inProgress || applying ? "업데이트 중…" : `${release?.available}로 업데이트`}
+                    </ServerActionButton>
+                    : <ServerActionButton type="button" variant="secondary" density="compact"
+                        disabled={!data?.can_manage || Boolean(query.error)} aria-disabled={checkingDaemon || undefined}
+                        onClick={() => data && void runDaemon(pending ?? { revision: data.settings.revision, key: newKey() })}>
+                        {checkingDaemon ? "데몬 확인 중…" : pending ? "같은 데몬 확인 요청 확인" : "데몬 업데이트 확인"}
+                    </ServerActionButton>}
                 {data && !data.can_manage && <Text type="supporting" color="secondary">이 서버에서는 업데이트 확인을 할 수 없어요.</Text>}
                 {!!query.error && <Button type="button" appearance="link" onClick={query.reload}>데몬 상태 다시 조회</Button>}
-                {daemonError ? <Text type="supporting" color="error" role="alert">{daemonError}</Text>
-                    : !checkingDaemon && lastCheck && lastCheck.settings_revision === data?.settings.revision &&
-                    <Text type="supporting" role="status">{daemonResult(lastCheck)}</Text>}
+                {failure && !checkingDaemon ? <Text type="supporting" color="error" role="alert">{failure}</Text>
+                    : note && <Text type="supporting" role="status">{note}</Text>}
             </Stack>
             <Stack gap={1}>
-                <Button type="button" variant="secondary" density="compact" disabled={!online || checkingWeb} onClick={() => void runWeb()}>
+                <Button type="button" variant="secondary" density="compact" disabled={!online} aria-disabled={checkingWeb || undefined} onClick={() => { if (!checkingWeb) void runWeb(); }}>
                     {checkingWeb ? "웹 확인 중…" : "웹 업데이트 확인"}
                 </Button>
                 {webResult && <Text type="supporting" role="status">{webResults[webResult]}</Text>}

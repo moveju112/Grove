@@ -39,6 +39,12 @@ for (const width of [390, 1400]) for (const theme of ["light", "dark"] as const)
                 };
                 await page.screenshot({ path: info.outputPath("update-notices.png"), fullPage: true });
                 await clearOfInput();
+                if (width < 760) {
+                    // 버튼이 문구 옆을 차지해 글자를 밀어내지 않는다.
+                    const words = (await banner.getByText("업데이트하면 저장하지 않은 입력이 사라질 수 있습니다.").boundingBox())!;
+                    const button = (await banner.getByRole("button", { name: "업데이트", exact: true }).boundingBox())!;
+                    expect(words.y + words.height).toBeLessThanOrEqual(button.y);
+                }
                 expect(await page.getByTestId("app-notices").evaluate((node) => {
                     const style = getComputedStyle(node);
                     const pixel = document.createElement("canvas").getContext("2d")!;

@@ -5,7 +5,6 @@ import { version as webVersion } from "../../package.json";
 import { accessToken, api } from "../api/client";
 import { deployment } from "../deployment";
 import { Button } from "../design/Button";
-import { SentenceText } from "./HelpTip";
 import { Icon } from "./icons";
 import { useLifecycle } from "./pwa/lifecycle";
 import { hasPendingInput, trackPendingInput } from "./pwa/pendingInput";
@@ -186,11 +185,11 @@ export function UpdateBanner() {
         <GroveStack gap={2} xstyle={noticeStyles.interactive}>
             {current.error && <ErrorNotice key={current.error} title={current.error} icon={<Icon name="warning" />}
                 isDismissable dismissLabel="업데이트 알림 닫기" onDismiss={() => publish(snapshot.worker)} />}
-            {current.worker && <Banner status="info" role="status"
-                title={<SentenceText text="새 버전이 준비되었습니다. 업데이트하면 저장하지 않은 입력이 사라질 수 있습니다." />}
+            {current.worker && <Banner status="info" role="status" wrapActions
+                title="새 버전이 준비되었습니다." description="업데이트하면 저장하지 않은 입력이 사라질 수 있습니다."
                 endContent={<GroveStack gap={2} direction="horizontal" align="center" wrap="wrap">
                     <Button type="button" variant="secondary" density="compact" disabled={current.applying} onClick={() => publish(null, current.error)}>나중에</Button>
-                    <Button type="button" density="compact" onClick={applyUpdate} disabled={!online || current.applying} title={!online ? "연결 후 업데이트할 수 있습니다" : undefined}>{current.applying ? "업데이트 중…" : "업데이트"}</Button>
+                    <Button type="button" density="compact" width={104} onClick={applyUpdate} disabled={!online || current.applying} title={!online ? "연결 후 업데이트할 수 있습니다" : undefined}>{current.applying ? "업데이트 중…" : "업데이트"}</Button>
                 </GroveStack>} />}
         </GroveStack>
     );

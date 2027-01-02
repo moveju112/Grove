@@ -863,7 +863,7 @@ mod automatic;
 #[cfg(unix)]
 pub(crate) mod management;
 pub mod foreground;
-pub use automatic::{managed_install, run_automatic, schedule_automatic};
+pub use automatic::{ApplyRequest, managed_install, run_automatic, schedule_automatic};
 
 fn apply_inner(root: &Path, manifest_src: &str, o: &ApplyOpts, automatic: Option<&automatic::Attempt>) -> Result<Value, String> {
     let inst = Install { root: root.to_path_buf() };

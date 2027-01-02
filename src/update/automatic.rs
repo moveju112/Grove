@@ -112,11 +112,55 @@ async fn tick(app: &crate::App, inst: &Install) -> Result<bool, String> {
     Ok(false)
 }
 
+/// 사용자가 앱에서 누른 업데이트의 진행 상태.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ApplyPhase {
+    Running,
+    /// 실행 중인 작업이 끝나기를 기다린다.
+    Waiting,
+    Failed,
+}
+
+/// 앱의 업데이트 요청을 자동 업데이트 주기에 전달한다. 적용되면 서버가 다시 시작하므로 성공 상태는 두지 않는다.
+#[derive(Default)]
+pub struct ApplyRequest {
+    wake: tokio::sync::Notify,
+    phase: std::sync::Mutex<Option<ApplyPhase>>,
+}
+
+impl ApplyRequest {
+    pub fn phase(&self) -> Option<ApplyPhase> { *self.phase.lock().unwrap_or_else(|e| e.into_inner()) }
+    fn set(&self, phase: ApplyPhase) { *self.phase.lock().unwrap_or_else(|e| e.into_inner()) = Some(phase); }
+
+    pub fn request(&self) {
+        self.set(ApplyPhase::Running);
+        self.wake.notify_one();
+    }
+
+    /// 누른 요청이 남아 있을 때만 이번 주기의 결과를 알린다. 실패로 끝난 요청은 다음 자동 주기가 이어받지 않는다.
+    fn begin(&self) -> bool {
+        let requested = matches!(self.phase(), Some(ApplyPhase::Running | ApplyPhase::Waiting));
+        if requested { self.set(ApplyPhase::Running); }
+        requested
+    }
+
+    fn finish(&self, result: &Result<bool, String>) {
+        self.set(if matches!(result, Ok(true)) { ApplyPhase::Waiting } else { ApplyPhase::Failed });
+    }
+}
+
 pub async fn schedule_automatic(app: crate::App, inst: Install) {
     let mut delay = Duration::from_secs(30);
     loop {
-        tokio::time::sleep(delay).await;
-        delay = match tick(&app, &inst).await {
+        tokio::select! {
+            _ = tokio::time::sleep(delay) => {}
+            _ = app.update_apply.wake.notified() => {}
+        }
+        let requested = app.update_apply.begin();
+        let result = tick(&app, &inst).await;
+        if requested { app.update_apply.finish(&result); }
+        delay = match result {
             Ok(true) => Duration::from_secs(60),
             Ok(false) => Duration::from_secs(30 * 60),
             Err(error) => {
@@ -130,6 +174,22 @@ pub async fn schedule_automatic(app: crate::App, inst: Install) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn app_request_reports_only_its_own_attempt() {
+        let request = ApplyRequest::default();
+        assert!(!request.begin(), "자동 주기는 앱에 진행 상태를 남기지 않는다");
+        assert_eq!(request.phase(), None);
+        request.request();
+        assert!(request.begin());
+        request.finish(&Ok(true));
+        assert_eq!(request.phase(), Some(ApplyPhase::Waiting));
+        assert!(request.begin(), "기다리는 요청은 다음 주기가 이어받는다");
+        request.finish(&Err("실패".into()));
+        assert_eq!(request.phase(), Some(ApplyPhase::Failed));
+        assert!(!request.begin());
+        assert_eq!(request.phase(), Some(ApplyPhase::Failed));
+    }
 
     #[test]
     fn respects_channel_scope_and_platform() {

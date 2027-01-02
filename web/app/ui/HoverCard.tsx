@@ -20,7 +20,12 @@ export function useHoverCard({ label, placement = "above", alignment = "center",
         id, ref, isOpen, show, hide,
         renderHoverCard: (children: ReactNode) => isOpen && <Layer id={id} role="dialog" aria-label={label} data-hint="" anchor={() => anchor.current} onClose={hide}
             side={placement} align={alignment} {...surface} onFocus={surface.onMouseEnter}
-            onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget) && !anchor.current?.contains(event.relatedTarget)) leave(); }}
+            onBlur={(event) => {
+                if (event.currentTarget.contains(event.relatedTarget) || anchor.current?.contains(event.relatedTarget)) return;
+                // 누른 버튼이 disabled가 되거나 빈 곳을 눌러 초점만 사라진 것은 카드를 떠난 것이 아니다.
+                if (!event.relatedTarget && (event.currentTarget.matches(":hover") || event.target.matches(":disabled"))) return;
+                leave();
+            }}
             {...elementProps("hover-card", {}, {})} xstyle={[styles.card, xstyle]}><div {...stylex.props(styles.content)}>{children}</div></Layer>,
     };
 }

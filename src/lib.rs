@@ -149,6 +149,7 @@ pub const CAPABILITIES: &[&str] = &[
     "voice_input_v1",
     "session_find_v1",
     "main_chat_v1",
+    "update_apply_v1",
 ];
 
 #[derive(Clone)]
@@ -156,6 +157,7 @@ pub struct App {
     pub account_usage: Arc<account_usage::Cache>,
     pub presence: Arc<presence::Presence>,
     pub(crate) voice: Arc<voice::Voice>,
+    pub(crate) update_apply: Arc<update::ApplyRequest>,
     pub agent_logins: Arc<agent_auth::Logins>,
     pub(crate) claude_sessions: Arc<provider::cli::claude_session::Sessions>,
     pub(crate) codex_sessions: Arc<provider::cli::codex_session::Sessions>,
@@ -200,6 +202,7 @@ impl App {
             account_usage: Arc::new(account_usage::Cache::default()),
             presence: Arc::default(),
             voice: Arc::default(),
+            update_apply: Arc::default(),
             agent_logins: Arc::new(agent_auth::Logins::default()),
             claude_sessions: Arc::default(),
             codex_sessions: Arc::default(),
@@ -295,6 +298,7 @@ pub fn router(app: App) -> Router {
         .route("/updates/settings", get(admin::update_settings).put(admin::save_update_settings))
         .route("/updates/web-release", get(admin::web_release))
         .route("/updates/check", post(admin::check_update))
+        .route("/updates/apply", post(admin::apply_update))
         .route("/admin/shutdown", post(admin::shutdown))
         .route("/admin/shutdown-if-idle", post(admin::shutdown_if_idle))
         .route("/admin/metrics", get(admin::metrics))
