@@ -24,19 +24,6 @@ declare module '@astryxdesign/core/Text' {
   }
 }
 
-declare module '@astryxdesign/core/Button' {
-  interface ButtonVariantMap {
-    'inline-link': true;
-    'navigation': true;
-    'choice': true;
-    'menu': true;
-    'icon': true;
-    'send': true;
-    'settings-menu': true;
-    'disclosure': true;
-  }
-}
-
 declare module '@astryxdesign/core/Badge' {
   interface BadgeVariantMap {
     'gray': true;

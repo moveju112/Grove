@@ -5,7 +5,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } f
 import { Link } from "../ui/Link";
 import { Divider } from "../ui/Divider";
 import { Code } from "../ui/Code";
-import { ScrollableArea } from "@astryxdesign/core/ScrollableArea";
+import { ScrollableArea } from "../ui/ScrollableArea";
 import { contentStyles } from "../design/content.stylex";
 import { CodeBlock as DisplayCodeBlock } from "../design/CodeBlock";
 // 모델 답 표시(UI-010·011). 문법 트리를 React 요소로만 그린다: HTML 문자열을 넣지 않으므로 답 안의 <script>·onerror 등은 글자로 보인다.

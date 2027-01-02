@@ -67,8 +67,8 @@ export function ProjectIconFields({ project, draft, onChange, disabled, onReadin
                 </Button>)}
             </Stack>
         </Stack>
-        <FileInput label="사진 업로드" value={null} isDisabled={disabled} accept="image/png,image/jpeg,image/webp,image/gif"
-            onChange={(files) => { const file = Array.isArray(files) ? files[0] : files; if (file) void select(file); }} />
+        <FileInput label="사진 업로드" isDisabled={disabled} accept="image/png,image/jpeg,image/webp,image/gif"
+            onChange={([file]) => { if (file) void select(file); }} />
         {(hasPhoto || color != null || (draft.icon !== null && project.icon)) && <Button type="button" appearance="link" disabled={disabled}
             onClick={() => onChange({ icon_color: null, icon_photo_base64: null, icon: null })}>기본 아이콘으로</Button>}
     </Stack>;

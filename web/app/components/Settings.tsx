@@ -49,9 +49,9 @@ import { Grid } from "../ui/Grid";
 import { settingsStyles } from "../design/settings.stylex";
 import { Heading, Text } from "../ui/Text";
 import { List, ListItem } from "../ui/List";
-import { Tab, TabList } from "@astryxdesign/core/TabList";
+import { Tab, TabList } from "../ui/Tabs";
 import { TextInput, TextArea } from "../design/Fields";
-import { Slider } from "@astryxdesign/core/Slider";
+import { Slider } from "../ui/Slider";
 import { Select } from "../design/Select";
 import { BooleanSelect } from "./BooleanSelect";
 import { ShortcutSettings } from "./shortcuts/ShortcutSettings";
@@ -166,7 +166,7 @@ export function Settings({ projectId, projectName, sessionId, initialMenu }: {
                 setArea(next); setQ("");
                 setMenu(next === "local" ? "display" : projectId ? "workflow" : "model");
                 scroll.current?.scrollTo({ top: 0 });
-            }} role="tablist" aria-label="설정 구분" size="lg" layout="fill" xstyle={settingsStyles.areaSelector}>
+            }} aria-label="설정 구분" size="lg" isFill xstyle={settingsStyles.areaSelector}>
                 <Tab value="local" label="로컬 설정" panelId={panelId}
                     icon={<Icon name="monitor" size={18} />} xstyle={settingsStyles.areaTab} />
                 <Tab value="daemon" label="데몬 설정" panelId={panelId}
@@ -280,8 +280,8 @@ function FontSize({ value }: { value: number }) {
         } catch { setError("글자 크기를 저장하지 못했어요."); }
     };
     return <Stack gap={2}>
-        <Slider label="글자 크기" isLabelHidden min={12} max={20} value={value}
-            onChange={commit} formatValue={(value) => `${value}px`} valueDisplay="text" />
+        <Slider label="글자 크기" min={12} max={20} value={value}
+            onChange={commit} formatValue={(value) => `${value}px`} />
         {error && <Text as="p" display="block" type="supporting" color="error" role="alert">{error}</Text>}
     </Stack>;
 }

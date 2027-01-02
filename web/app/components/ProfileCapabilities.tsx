@@ -1,7 +1,7 @@
 import { Stack } from "../ui/Stack";
 import { Grid } from "../ui/Grid";
 import { Select } from "../design/Select";
-import { DraftInput } from "../design/Fields";
+import { TextInput } from "../design/Fields";
 import { Text } from "../ui/Text";
 import type { ModelCapabilities, ModelProfile } from "../api/generated";
 import { useCapability } from "../state/capabilities";
@@ -58,11 +58,11 @@ function CapabilitiesEditor({ profile }: { profile: ModelProfile }) {
             <SentenceText text="응답 대기 한도는 모델 출력 없이 기다릴 최대 시간이며 비우면 3600초입니다. 소유자가 확인한 값만 입력하세요. Fast는 Codex 모델이 제공한 속도 목록에서 선택합니다. native PDF는 지원하지 않습니다." />
         </HelpTip></Stack>
         <Grid columns={{ minWidth: 200, repeat: "fit" }} gap={4} align="end">
-        <DraftInput type="number" min={1} step={1} label="context token 수" value={value.context} onChange={(context) => state.change({ ...value, context })} onBlur={state.blur} />
-        <DraftInput type="number" min={1} max={4294967295} step={1} label="모델 출력 상한" value={value.output} isDisabled={fixedGeneration} onChange={(output) => state.change({ ...value, output })} onBlur={state.blur} />
-        <DraftInput type="number" min={1} max={4294967295} step={1} label="요청 출력 token 수" value={value.requested} isDisabled={fixedGeneration} onChange={(requested) => state.change({ ...value, requested })} onBlur={state.blur} />
-        <DraftInput type="number" min={5} max={3600} step={1} label="응답 대기 한도(초)" placeholder="3600" value={value.timeout} onChange={(timeout) => state.change({ ...value, timeout })} onBlur={state.blur} />
-        <DraftInput type="number" min={0} max={2} step="any" label="요청 temperature" value={value.temperature} isDisabled={fixedGeneration} onChange={(temperature) => state.change({ ...value, temperature })} onBlur={state.blur} />
+        <TextInput type="number" min={1} step={1} label="context token 수" value={value.context} onChange={(context) => state.change({ ...value, context })} onBlur={state.blur} />
+        <TextInput type="number" min={1} max={4294967295} step={1} label="모델 출력 상한" value={value.output} isDisabled={fixedGeneration} onChange={(output) => state.change({ ...value, output })} onBlur={state.blur} />
+        <TextInput type="number" min={1} max={4294967295} step={1} label="요청 출력 token 수" value={value.requested} isDisabled={fixedGeneration} onChange={(requested) => state.change({ ...value, requested })} onBlur={state.blur} />
+        <TextInput type="number" min={5} max={3600} step={1} label="응답 대기 한도(초)" placeholder="3600" value={value.timeout} onChange={(timeout) => state.change({ ...value, timeout })} onBlur={state.blur} />
+        <TextInput type="number" min={0} max={2} step="any" label="요청 temperature" value={value.temperature} isDisabled={fixedGeneration} onChange={(temperature) => state.change({ ...value, temperature })} onBlur={state.blur} />
         {FEATURES.map(([key, label]) => <Select key={key} label={`${label} 지원 여부`} value={value.features[key]} disabled={(cli && key !== "effort" && key !== "images") || (fixedGeneration && key === "temperature")}
             onChange={(next) => { state.change({ ...value, features: { ...value.features, [key]: next } }); state.commit(); }}
             options={[{ value: "", label: "미확인" }, { value: "true", label: "지원" }, { value: "false", label: "미지원" }]} />)}

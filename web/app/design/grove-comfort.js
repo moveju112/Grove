@@ -395,155 +395,6 @@ export const groveComfortTheme = {
       "variant:destructive": {
         "backgroundColor": "var(--color-error-muted)",
         "color": "var(--color-on-error-muted)"
-      },
-      "base": {
-        "fontSize": "13px",
-        "fontWeight": "400"
-      },
-      "size:lg": {
-        "minHeight": "44px"
-      },
-      "variant:inline-link": {
-        "backgroundColor": "transparent",
-        "borderColor": "transparent",
-        "color": "var(--text)",
-        "boxShadow": "none",
-        "textAlign": "start",
-        ":hover": {
-          "backgroundColor": "var(--hover)"
-        },
-        "minHeight": "28px",
-        "height": "auto"
-      },
-      "variant:navigation": {
-        "backgroundColor": "transparent",
-        "borderColor": "transparent",
-        "color": "var(--text)",
-        "boxShadow": "none",
-        "textAlign": "start",
-        ":hover": {
-          "backgroundColor": "var(--hover)"
-        },
-        "height": "32px",
-        "minHeight": "32px",
-        "padding": "0 var(--spacing-2)",
-        "fontSize": "12px",
-        "lineHeight": "18px",
-        "justifyContent": "flex-start",
-        "borderRadius": "var(--radius-element)",
-        ":is([aria-current=\"page\"])": {
-          "backgroundColor": "var(--sel)",
-          "color": "var(--text)"
-        }
-      },
-      "variant:navigation+size:md": {
-        "paddingInline": "var(--spacing-3)"
-      },
-      "variant:choice+size:md": {
-        "paddingInline": "var(--spacing-3)"
-      },
-      "variant:menu+size:md": {
-        "paddingInline": "var(--spacing-3)"
-      },
-      "variant:navigation+size:lg": {
-        "minHeight": "40px",
-        "height": "40px",
-        "fontSize": "var(--font-size)"
-      },
-      "variant:choice+size:lg": {
-        "minHeight": "44px",
-        "height": "44px"
-      },
-      "variant:icon": {
-        "backgroundColor": "transparent",
-        "borderColor": "transparent",
-        "color": "var(--muted)",
-        "boxShadow": "none",
-        "textAlign": "start",
-        ":hover": {
-          "backgroundColor": "var(--hover)"
-        },
-        "height": "32px",
-        "minHeight": "32px",
-        "padding": "0",
-        ":is([aria-pressed=\"true\"])": {
-          "backgroundColor": "var(--sel)",
-          "color": "var(--accent)"
-        }
-      },
-      "variant:send": {
-        "width": "36px",
-        "height": "36px",
-        "minHeight": "36px",
-        "padding": "0",
-        "borderRadius": "50%",
-        "backgroundColor": "var(--text)",
-        "color": "var(--panel)"
-      },
-      "variant:choice": {
-        "backgroundColor": "transparent",
-        "borderColor": "transparent",
-        "color": "var(--muted)",
-        "boxShadow": "none",
-        "textAlign": "start",
-        ":hover": {
-          "backgroundColor": "var(--hover)"
-        },
-        "padding": "0 var(--spacing-2)",
-        "minHeight": "32px",
-        "height": "32px",
-        "fontSize": "12px",
-        ":is([aria-pressed=\"true\"])": {
-          "backgroundColor": "var(--sel)",
-          "color": "var(--text)"
-        }
-      },
-      "variant:settings-menu": {
-        "backgroundColor": "transparent",
-        "borderColor": "transparent",
-        "color": "var(--text)",
-        "boxShadow": "none",
-        "textAlign": "start",
-        ":hover": {
-          "backgroundColor": "var(--hover)"
-        },
-        "minHeight": "36px",
-        "height": "auto",
-        "padding": "var(--spacing-2) var(--spacing-3)",
-        "fontSize": "13px",
-        "justifyContent": "flex-start",
-        ":is([aria-current=\"page\"])": {
-          "backgroundColor": "var(--sel)",
-          "color": "var(--text)"
-        }
-      },
-      "variant:menu": {
-        "backgroundColor": "transparent",
-        "borderColor": "transparent",
-        "color": "var(--muted)",
-        "boxShadow": "none",
-        "textAlign": "start",
-        ":hover": {
-          "backgroundColor": "var(--hover)"
-        },
-        "minHeight": "32px",
-        "height": "32px",
-        "padding": "0 var(--spacing-2)"
-      },
-      "variant:disclosure": {
-        "backgroundColor": "transparent",
-        "borderColor": "transparent",
-        "color": "var(--text)",
-        "boxShadow": "none",
-        "textAlign": "start",
-        ":hover": {
-          "backgroundColor": "var(--hover)"
-        },
-        "minHeight": "32px",
-        "height": "auto",
-        "maxWidth": "100%",
-        "fontSize": "12px",
-        "justifyContent": "flex-start"
       }
     },
     "badge": {
@@ -653,20 +504,6 @@ export const groveComfortTheme = {
         "transitionTimingFunction": "var(--motion-ease)"
       }
     },
-    "text-input": {
-      "base": {
-        ":focus-within": {
-          "boxShadow": "none"
-        }
-      }
-    },
-    "text-area": {
-      "base": {
-        ":focus-within": {
-          "boxShadow": "none"
-        }
-      }
-    },
     "selector": {
       "base": {
         ":focus-within": {
@@ -690,20 +527,6 @@ export const groveComfortTheme = {
       "size:lg": {
         "width": "24px",
         "height": "24px"
-      }
-    },
-    "chat-message": {
-      "base": {
-        "fontSize": "var(--font-size)",
-        "lineHeight": "1.5"
-      }
-    },
-    "chat-message-bubble": {
-      "sender:user": {
-        "backgroundColor": "var(--bubble)",
-        "color": "var(--text)",
-        "borderRadius": "16px 16px 4px 16px",
-        "padding": "var(--spacing-2) var(--spacing-3)"
       }
     },
     "list-item": {

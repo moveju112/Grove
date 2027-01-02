@@ -1,6 +1,6 @@
 import { usePendingAction } from "../state/usePendingAction";
 import { VisuallyHidden } from "../ui/VisuallyHidden";
-import { ChatMessage, ChatMessageBubble } from "@astryxdesign/core/Chat";
+import { ChatMessage, ChatBubble } from "../ui/Chat";
 import { Card } from "../ui/Card";
 import { contentStyles } from "../design/content.stylex";
 import { Select } from "../design/Select";
@@ -676,7 +676,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                             const preceding = transcript.preceding.get(m.id);
                             return (
                         <Stack gap={0} key={m.id} xstyle={highlight === m.seq && chatLayout.focusHit} data-seq={m.seq} data-highlighted={highlight === m.seq}>
-                            {preceding && <ChatMessage sender="assistant" density="compact" data-testid="pre-steer-progress"
+                            {preceding && <ChatMessage sender="assistant" data-testid="pre-steer-progress"
                                 name={<AssistantIdentity name="어시스턴트" />}>
                                 <AssistantResponse content={preceding.content} prior={preceding.prior} progressStart={preceding.start}
                                     showCliActivity={showCliActivity}
@@ -710,7 +710,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                     ); }} />
                 {!previewing && !!openTurn && answered.get(openTurn)?.map((call) => <AnsweredQuestion key={call.id} call={call} />)}
                 {transcript.liveTail && (
-                    <ChatMessage sender="assistant" density="compact" data-testid="partial"
+                    <ChatMessage sender="assistant" data-testid="partial"
                         name={<LiveIdentity content={transcript.liveTail.content} />}>
                         <AssistantResponse content={transcript.liveTail.content} progressStart={transcript.liveTail.start} live
                             showProgress={showProgress} showCliActivity={showCliActivity} />
@@ -880,7 +880,7 @@ function TurnEndLine({ m, turn: recent, latest }: { m: Message; turn?: Turn; lat
     const tone = END_TONE[r.status as keyof typeof END_TONE] ?? "secondary";
     return (
         <Stack gap={4}>
-        {evidence && !("corrupt" in evidence) && !!evidence.text.trim() && <ChatMessage sender="assistant" density="compact" data-testid="partial-answer"
+        {evidence && !("corrupt" in evidence) && !!evidence.text.trim() && <ChatMessage sender="assistant" data-testid="partial-answer"
             name={<GroveText type="inherit" color="secondary"><AssistantIdentity name="끝나지 않은 답변" detail={evidence.truncated ? "앞부분만 보존" : undefined} /></GroveText>}>
             <AssistantResponse content={{ text: evidence.text }} />
             <Stack direction="horizontal" align="center"><CopyButton text={evidence.text} /></Stack>
@@ -933,7 +933,7 @@ function AssistantTurn({ row, showProgress, showCliActivity, progressOpen, progr
     const detail = `모델${meta.model ? " · " + meta.model : ""}${content.pending_work ? " · 중간 응답" : ""}`;
     // 모델 이름은 답변 끝의 시각 옆에 둔다. 끝줄이 없는 응답은 기존 이름 줄을 유지한다.
     const answerFooter = !live && !!answer.trim();
-    return <ChatMessage sender="assistant" density="compact" data-testid={live ? "partial" : "msg-assistant"}
+    return <ChatMessage sender="assistant" data-testid={live ? "partial" : "msg-assistant"}
         name={answerFooter ? <VisuallyHidden>어시스턴트</VisuallyHidden> : <GroveText type="inherit" color="secondary" data-testid="msg-who">
             {live ? <LiveIdentity content={content} /> : <AssistantIdentity name="어시스턴트" detail={detail} />}
         </GroveText>}>
@@ -1014,16 +1014,16 @@ const MessageView = memo(function MessageView({ m }: { m: Message }) {
     if (m.role === "user") {
         const source = (c as { source?: { kind?: string; name?: string } }).source;
         const origin = source?.kind === "agent_run" ? "부모 에이전트의 지시" : source?.kind === "schedule" ? `예약 '${source.name ?? ""}' 실행` : source?.kind === "continuation" ? "예약된 후속 확인" : null;
-        return <ChatMessage sender="user" density="compact" data-testid="msg-user">
-            <ChatMessageBubble>
+        return <ChatMessage sender="user" data-testid="msg-user">
+            <ChatBubble>
                 {origin && <GroveText as="div" display="block" type="supporting" color="secondary" data-testid="msg-who">{origin}</GroveText>}
                 {c.text && <GroveText as="div" display="block" type="inherit" color="inherit" xstyle={contentStyles.plainText}>{c.text}</GroveText>}
                 {Array.isArray(c.attachments) && c.attachments.length > 0 && <AttachmentList attachments={c.attachments as Attachment[]} />}
-            </ChatMessageBubble>
+            </ChatBubble>
         </ChatMessage>;
     }
     return (
-        <ChatMessage sender="system" density="compact" data-testid={`msg-${m.role}`}
+        <ChatMessage sender="system" data-testid={`msg-${m.role}`}
             name={<GroveText type="inherit" color="secondary" data-testid="msg-who">{m.role}</GroveText>}>
             {c.text && <GroveText as="div" display="block" type="inherit" color="inherit" xstyle={contentStyles.plainText}>{c.text}</GroveText>}
             {c.text && <Stack direction="horizontal" align="center" gap={2}>
