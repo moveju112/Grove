@@ -177,7 +177,11 @@ jobs: Array<MainJob>,
 /**
  * 합치지 못해 사용자의 선택을 기다리는 일. 없으면 생략한다.
  */
-held?: Array<HeldWork>, };
+held?: Array<HeldWork>,
+/**
+ * 처음 쓰는 사람에게 안내를 띄울 때만 true. 한 번이라도 말했거나 안내를 닫았으면 생략한다.
+ */
+guide?: boolean, };
 
 export type HeldWork = { id: string,
 /**

@@ -39,5 +39,17 @@ export const mainStyles = stylex.create({
     entryJobs: { paddingBlockEnd: 6, display: { default: "flex", [low]: "none" } },
     entryJob: { height: { default: 28, [coarse]: 40 }, minHeight: { default: 28, [coarse]: 40 }, paddingInline: 14, fontSize: 12, color: "var(--text-2)", borderRadius: 8 },
 
+    // 첫 사용 안내.
+    example: { boxSizing: "border-box", borderRadius: 14, padding: 14, backgroundColor: "var(--bg)" },
+    exampleWords: { alignSelf: "flex-end", borderRadius: "16px 16px 5px 16px", paddingBlock: 8, paddingInline: 13, fontSize: 13, backgroundColor: "var(--bubble)" },
+    exampleJob: { boxSizing: "border-box", width: "100%", minHeight: 36, paddingInline: 12, borderRadius: 10, fontSize: 13, backgroundColor: "var(--panel)" },
+    points: { listStyleType: "none", margin: 0, padding: 0 },
+    pointIcon: { flexShrink: 0, marginBlockStart: 3, color: "var(--muted)" },
+    guide: { wordBreak: "keep-all", overflowWrap: "anywhere", paddingBlockEnd: "var(--spacing-2)" },
+    guideText: { flexGrow: 1, flexShrink: 1, flexBasis: 200, minWidth: 0 },
+    guideModel: { flexShrink: 0, maxWidth: "100%", borderRadius: 10, paddingInline: "10px 4px", backgroundColor: "var(--raised)" },
+    guideRecommend: { alignSelf: "flex-start", minHeight: { default: 28, [coarse]: 44 }, paddingInline: 0, textDecorationLine: "underline", textUnderlineOffset: 3 },
+    guideStart: { width: { default: "auto", "@media (max-width: 640px)": "100%" }, minHeight: 44, paddingInline: 28, alignSelf: "flex-end" },
+
     heading: { minWidth: 0, minHeight: 32, paddingInline: 12 },
 });
