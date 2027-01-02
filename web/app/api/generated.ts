@@ -171,9 +171,9 @@ export type MainChat = { project_id: string, session_id: string,
  */
 jobs: Array<MainJob>,
 /**
- * 합치지 못해 사용자의 선택을 기다리는 일.
+ * 합치지 못해 사용자의 선택을 기다리는 일. 없으면 생략한다.
  */
-held: Array<HeldWork>, };
+held?: Array<HeldWork>, };
 
 export type HeldWork = { id: string,
 /**

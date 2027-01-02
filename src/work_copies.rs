@@ -269,8 +269,8 @@ pub(crate) async fn create(app: &App, project: &str, root: &Path) -> ApiResult<O
 /// 만든 폴더와 Git 기록을 지운다. 지우지 못하면 false이며 다음에 다시 지운다.
 pub(crate) async fn delete(id: &str, root: &Path, path: &Path) -> bool {
     if root.is_dir() {
-        let _ = run(root, &["worktree", "remove", "--force", "--force", "--", &path.to_string_lossy()], None).await;
         let _ = run(root, &["update-ref", "-d", &reference(id)], None).await;
+        let _ = run(root, &["worktree", "remove", "--force", "--force", "--", &path.to_string_lossy()], None).await;
     }
     let target = path.to_path_buf();
     tokio::task::spawn_blocking(move || match std::fs::remove_dir_all(&target) {
