@@ -26,6 +26,9 @@ export const mainStyles = stylex.create({
     // 글자 버튼의 안쪽 여백만큼 당겨 본문 왼쪽 선에 맞춘다.
     actions: { marginInlineStart: -10, marginBlockEnd: -4 },
     action: { height: { default: 32, [coarse]: 44 }, minHeight: { default: 32, [coarse]: 44 }, paddingInline: 10, color: "var(--text-2)", fontSize: 13, fontWeight: 600 },
+    held: { boxSizing: "border-box", width: "100%", padding: "var(--spacing-3)", borderRadius: 12, backgroundColor: "var(--warn-weak)" },
+    heldFiles: { overflowWrap: "anywhere" },
+    model: { minWidth: 0 },
     handed: { color: "var(--text-2)" },
     handedIcon: { flexShrink: 0, marginBlockStart: 2 },
     reply: { boxSizing: "border-box", minWidth: 0, paddingInline: 16, paddingBlockStart: "var(--spacing-2)", color: "var(--text-2)" },

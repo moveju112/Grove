@@ -82,6 +82,7 @@ async fn one_reply_splits_work_and_later_input_holds_one_line_per_answer() {
     let answers = t.answers(2).await;
     let first = answers.iter().find(|n| n["project_id"] == a.as_str()).unwrap();
     assert_eq!((first["status"].as_str(), first["title"].as_str(), first["text"].as_str()), (Some("completed"), Some("오류 문구"), Some(long.as_str())), "{first}");
+    assert_eq!((first["model"]["profile_id"].as_str(), first["model"]["model"].as_str()), (Some(t.profile.as_str()), Some("fixture-model")), "{first}");
     assert!(answers.iter().any(|n| n["project_id"] == b.as_str() && n["text"] == "알림 답변"));
     let messages = t.messages().await;
     let reply = messages.iter().find(|m| m["role"] == "assistant").unwrap();
@@ -120,6 +121,9 @@ async fn reply_reaches_the_chat_without_the_main_model_and_same_project_runs_in_
     let waiting = overview(&t.s).await;
     let status: Vec<_> = waiting["jobs"].as_array().unwrap().iter().map(|j| j["status"].as_str().unwrap()).collect();
     assert_eq!(status, ["running", "queued"], "{waiting}");
+    // 일하는 모델은 시작할 때 정해진다.
+    assert_eq!(waiting["jobs"][0]["model"]["model"], "fixture-model", "{waiting}");
+    assert!(waiting["jobs"][1].get("model").is_none(), "{waiting}");
     release.send_replace(true);
     let texts: Vec<_> = t.answers(3).await.iter().map(|n| n["text"].as_str().unwrap().to_owned()).collect();
     assert_eq!(texts, ["셋째 답", "첫 답", "둘째 답"]);
@@ -187,6 +191,14 @@ async fn attachments_follow_the_work_and_unknown_targets_are_reported() {
     assert_eq!(m["items"][0]["content"]["text"], "이 파일 봐 줘", "쓴 글을 그대로 전한다");
     assert_eq!(m["items"][0]["content"]["attachments"][0]["project_id"], a.as_str());
     assert!(t.f.requests().last().unwrap().to_string().contains("첨부 본문"));
+
+    // Canopy가 쓴 글은 문장마다 줄을 바꾸고 배경은 할 일 아래에 따로 적는다.
+    t.f.push_for(MAIN, jobs("맡길게.", json!([{ "project": key(&a), "title": "아이콘", "task": "목록에서 고르게 해 줘. 가능해?", "background": "자동 인식은 v0.1.80에 있어. 새 기능이야." }])));
+    t.f.push_for("목록에서 고르게", fixture::text("돼"));
+    t.ask("그렇게 해 줘").await;
+    let answer = t.answers(2).await.remove(1);
+    let (_, m) = t.s.get(&format!("/api/v1/sessions/{}/messages", answer["session_id"].as_str().unwrap())).await;
+    assert_eq!(m["items"][0]["content"]["text"], "목록에서 고르게 해 줘.\n가능해?\n\n배경:\n자동 인식은 v0.1.80에 있어.\n새 기능이야.");
 
     t.f.push_for(MAIN, jobs("맡길게.", json!([{ "project": "없음", "title": "x", "task": "y" }])));
     t.ask("없는 곳에 맡겨").await;

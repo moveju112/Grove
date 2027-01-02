@@ -578,7 +578,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange, 
     const archived = !!s.archived_at;
     const blocked = archived ? "보관된 세션입니다" : unknown.length > 0 ? "결과 확인이 필요한 작업을 먼저 검토하세요" : active ? null : null;
 
-    const answering = (answer: MainAnswer, at: string) => <MainAnswerMessage answer={answer} at={at} open={open}
+    const answering = (answer: MainAnswer, at: string) => <MainAnswerMessage answer={answer} at={at} open={open} act={act}
         onReply={(target) => { setReplyTo({ project_id: target.project_id, project_name: target.project_name, session_id: target.session_id, title: target.title }); focusComposer(); }} />;
 
     return (

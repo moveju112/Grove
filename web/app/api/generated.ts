@@ -167,13 +167,39 @@ status: string, turn_id: string | null, created_at: string,
 /**
  * 사용자의 답변이나 승인을 기다리는 중이면 true. 아니면 생략한다.
  */
-asking?: boolean, };
+asking?: boolean,
+/**
+ * 일은 끝났고 원래 폴더에 합칠 차례면 true. 아니면 생략한다.
+ */
+merging?: boolean,
+/**
+ * 이 일을 하는 모델과 추론 강도. 아직 시작하지 않아 정해지지 않았으면 생략한다.
+ */
+model?: ModelSelection, };
 
 export type MainChat = { project_id: string, session_id: string,
 /**
  * 기다리거나 실행 중인 일. 끝난 일은 메인 대화의 `main_answer` 기록으로 남는다.
  */
-jobs: Array<MainJob>, };
+jobs: Array<MainJob>,
+/**
+ * 합치지 못해 사용자의 선택을 기다리는 일. 없으면 생략한다.
+ */
+held?: Array<HeldWork>, };
+
+export type HeldWork = { id: string,
+/**
+ * 이 선택을 보일 답변의 일.
+ */
+job_id: string,
+/**
+ * conflict(같은 곳을 고쳐 합치지 못함) · unfinished(끝내지 못함)
+ */
+state: string,
+/**
+ * conflict면 겹친 파일, unfinished면 고친 파일.
+ */
+files: Array<string>, };
 
 export type RecentItem = { id: string, kind: string, project_id: string, project_name: string, project_icon?: string, icon_color?: number, icon_photo_sha256?: string, resource_id: string, title: string, last_access_at: string, pinned: boolean, hidden: boolean, view_state: unknown, revision: number,
 /**

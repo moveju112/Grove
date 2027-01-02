@@ -186,6 +186,10 @@ pub fn exec_root(conn: &Connection, session_id: &str) -> ApiResult<std::path::Pa
     let (project_id, wt): (String, Option<String>) =
         conn.query_row("SELECT project_id, worktree_id FROM sessions WHERE id = ?1", params![session_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
     let root = projects::active_root(conn, &project_id)?;
+    if let Some(copy) = crate::work_copies::of_session(conn, session_id)? {
+        if !copy.path.is_dir() { return Err(ApiError::gone("이 일의 임시 작업 폴더에 접근할 수 없습니다")); }
+        return Ok(copy.path);
+    }
     let Some(wt) = wt else { return Ok(root) };
     let (path, status): (String, String) = conn.query_row("SELECT path, status FROM worktrees WHERE id = ?1", params![wt], |r| Ok((r.get(0)?, r.get(1)?)))?;
     let p = std::path::PathBuf::from(path);

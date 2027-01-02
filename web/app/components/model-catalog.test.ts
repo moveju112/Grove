@@ -1,8 +1,21 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AvailableModel, ModelProfile } from "../api/generated";
-import { catalogModel, latestModels, modelEfforts, prefetchProfiles, readRecentProfiles, rememberRecentProfile, RECENT_PROFILES_KEY, sortModels, stepEffort, effortChoices, effortStops, effortLabel } from "./model-catalog";
+import { canopyDefault, catalogModel, latestModels, modelEfforts, prefetchProfiles, readRecentProfiles, rememberRecentProfile, RECENT_PROFILES_KEY, sortModels, stepEffort, effortChoices, effortStops, effortLabel } from "./model-catalog";
 
 const model = (id: string, name = id): AvailableModel => ({ id, name });
+
+describe("Canopy 기본 모델", () => {
+    const claude = { id: "c", protocol: "claude_code", model: "default", capabilities: { effort: true } } as unknown as ModelProfile;
+    it("가장 새 Sonnet을 LOW로 고른다", () => {
+        const models = [model("claude-opus-5-6", "Opus 5.6"), model("claude-sonnet-5", "Sonnet 5"), model("claude-sonnet-5-6", "Sonnet 5.6")];
+        expect(canopyDefault(models, claude)).toEqual({ profileId: "c", model: "claude-sonnet-5-6", effort: "low", serviceTier: null });
+    });
+    it("LOW가 없으면 AUTO로 두고, Sonnet이 없으면 고르지 않는다", () => {
+        expect(canopyDefault([{ ...model("sonnet", "Sonnet 5.6"), reasoning_efforts: ["high"] }], claude)?.effort).toBe("auto");
+        expect(canopyDefault([model("claude-opus-5-6")], claude)).toBeNull();
+        expect(canopyDefault(undefined, claude)).toBeNull();
+    });
+});
 
 describe("모델별 추론 옵션", () => {
     it("막대의 칸은 auto부터 오름차순이고 단계가 없거나 추론 미지원이면 auto만 남는다", () => {

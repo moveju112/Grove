@@ -1,4 +1,6 @@
-import { mkdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { frames } from "./fixture";
 import { apiCall, ensureProfile, freshProject, login, openSettings, releaseScript, script, selectChoice, sessionView, state } from "./helpers";
@@ -12,9 +14,131 @@ async function requestCount(): Promise<number> {
     return all.filter((r) => JSON.stringify(r).includes(MAIN)).length;
 }
 
+const git = (root: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: root });
+
+// 이름표는 좁으면 먼저 짧아지고, 그래도 좁으면 모델이 윗줄로 올라간다. 어느 폭에서도 잘리거나 겹치지 않는다.
+for (const [width, name, text] of [
+    [1280, "Sonnet 5.6", "Canopy 모델"], [390, "Sonnet 5.6", "Canopy 모델"], [320, "Sonnet 5.6", "Canopy"],
+    [390, "GPT-5.6 Codex Max", "Canopy"], [390, "Claude Sonnet 5.6 Extended Context", "Canopy"],
+] as const) {
+    test.describe(`이름표 ${width}px · ${name}`, () => {
+        test.use({ viewport: { width, height: width < 760 ? 844 : 900 }, isMobile: width < 760, hasTouch: width < 760 });
+        test("입력창이 Canopy에만 쓰는 모델임을 이름표로 보인다", async ({ page }) => {
+            await ensureProfile();
+            const project = await freshProject("이름표-");
+            const main = await apiCall<{ session_id: string }>("GET", "/main");
+            await page.route("**/available-models", async (route) => {
+                const response = await route.fetch(), body = await response.json() as { models: object[] };
+                await route.fulfill({ response, json: { ...body, models: [{ id: "fixture-model", name }] } });
+            });
+            await login(page);
+            if (width < 760) await page.getByRole("button", { name: "사이드바", exact: true }).click();
+            await page.getByTestId("main-chat-entry").filter({ visible: true }).click();
+            const view = sessionView(page, main.session_id);
+            const trigger = view.getByRole("button", { name: "Canopy 모델 설정", exact: true }), effort = view.getByTestId("model-effort");
+            await expect(trigger.getByTestId("model-summary")).toHaveText(name);
+            await effort.click();
+            await page.getByTestId("effort-slider").press("ArrowRight");
+            await page.keyboard.press("Escape");
+            await expect(effort).toHaveText("LOW");
+            if (SHOTS) {
+                mkdirSync(SHOTS, { recursive: true });
+                await page.screenshot({ path: `${SHOTS}/label-${width}-${name.replaceAll(" ", "_")}.png` });
+            }
+            const label = trigger.getByTestId("model-label");
+            await expect(label).toHaveText(text);
+            const box = async (target: typeof label) => (await target.boundingBox())!;
+            const [l, m, e, send] = [await box(label), await box(trigger.getByTestId("model-summary")), await box(effort), await box(view.getByRole("button", { name: "보내기", exact: true }))];
+            expect(l.height).toBeLessThan(26);
+            expect(m.height).toBeLessThan(26);
+            expect(Math.abs(l.y + l.height / 2 - m.y - m.height / 2)).toBeLessThan(3);
+            expect(l.x + l.width).toBeLessThanOrEqual(m.x);
+            expect(m.x + m.width).toBeLessThanOrEqual(e.x + 1);
+            expect(e.x + e.width <= send.x || e.y + e.height <= send.y + 1).toBe(true);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+            if (width >= 760) return;
+            // Canopy에서 고른 값은 새 대화로 넘어가지 않는다.
+            await page.getByRole("banner").getByRole("button", { name: "새 대화", exact: true }).click();
+            await page.getByRole("menuitem", { name: project.name, exact: true }).click();
+            const fresh = page.getByTestId("project-view").filter({ visible: true });
+            await expect(fresh.getByRole("button", { name: "모델 설정", exact: true })).toBeVisible();
+            await expect(fresh.getByTestId("model-effort")).toHaveText("AUTO");
+            await expect(fresh.getByTestId("model-label")).toHaveCount(0);
+        });
+    });
+}
+
+test("한 번도 고르지 않은 Canopy는 최신 Sonnet·LOW로 시작한다", async ({ page }) => {
+    await ensureProfile();
+    const main = await apiCall<{ session_id: string }>("GET", "/main");
+    await page.route(/\/api\/v1\/model-profiles$/, async (route) => {
+        const response = await route.fetch(), body = await response.json() as Record<string, unknown>[];
+        await route.fulfill({ response, json: [...body, { ...body[0], id: "claude-e2e", name: "Claude", protocol: "claude_code", model: "default", enabled: true }] });
+    });
+    await page.route("**/model-profiles/claude-e2e/available-models", (route) => route.fulfill({ json: {
+        profile_id: "claude-e2e", profile_revision: 1, fetched_at: new Date().toISOString(),
+        models: [{ id: "claude-opus-5-6", name: "Opus 5.6", is_default: true }, { id: "claude-sonnet-5", name: "Sonnet 5" }, { id: "claude-sonnet-5-6", name: "Sonnet 5.6" }],
+    } }));
+    await page.route(`**/api/v1/sessions/${main.session_id}`, async (route) => {
+        const response = await route.fetch(), body = await response.json() as Record<string, unknown>;
+        delete body.last_model;
+        await route.fulfill({ response, json: body });
+    });
+    await login(page);
+    await page.getByTestId("main-chat-entry").filter({ visible: true }).click();
+    const view = sessionView(page, main.session_id);
+    await expect(view.getByTestId("model-summary")).toHaveText("Sonnet 5.6");
+    await expect(view.getByTestId("model-effort")).toHaveText("LOW");
+});
+
 for (const width of [390, 1280]) {
     test.describe(`${width}px`, () => {
         test.use({ viewport: { width, height: width < 760 ? 844 : 900 }, isMobile: width < 760, hasTouch: width < 760 });
+        test("같은 프로젝트의 별개 일을 동시에 하고 겹치면 합치기 전에 묻는다", async ({ page }) => {
+            await page.emulateMedia({ reducedMotion: "reduce" });
+            await ensureProfile();
+            const project = await freshProject("동시앱-"), file = join(project.root_path, "문구.txt"), mark = `${width}-${Date.now()}`;
+            writeFileSync(file, "처음\n");
+            git(project.root_path, "init", "-q"); git(project.root_path, "add", "."); git(project.root_path, "commit", "-qm", "처음");
+            const main = await apiCall<{ session_id: string }>("GET", "/main");
+            await login(page);
+            if (width < 760) await page.getByRole("button", { name: "사이드바", exact: true }).click();
+            await page.getByTestId("main-chat-entry").filter({ visible: true }).click();
+            const view = sessionView(page, main.session_id), jobs = view.getByTestId("main-job").filter({ hasText: project.name });
+            await script({ marker: MAIN, frames: frames.text(["```grove-jobs\n", JSON.stringify([
+                { project: project.id.slice(-6), title: "긴 일", task: `긴-${mark}` },
+                { project: project.id.slice(-6), title: "문구 바꾸기", task: `문구-${mark}`, parallel: true },
+            ]), "\n```"]) });
+            await script({ marker: `긴-${mark}`, frames: frames.text(["오래 걸리는 중이야."]).slice(0, 1), hang: true });
+            await script({ marker: `문구-${mark}`, frames: frames.tool(`sed-${mark}`, "shell", { command: "echo 복사본 > 문구.txt" }) });
+            await script({ marker: `문구-${mark}`, frames: frames.text(["문구를 바꿨어."]).slice(0, 1), hang: true });
+            await view.getByLabel("메시지 입력").fill("긴 일이랑 문구 바꾸기 해 줘");
+            await view.getByRole("button", { name: "보내기", exact: true }).click();
+            await expect(jobs.filter({ hasText: "진행 중" })).toHaveCount(2);
+            await expect(jobs.filter({ hasText: "문구를 바꿨어." })).toHaveCount(1);
+            expect(readFileSync(file, "utf8")).toBe("처음\n");
+            writeFileSync(file, "원래 폴더\n");
+            await releaseScript();
+            const answer = view.getByTestId("main-answer").filter({ hasText: "문구를 바꿨어." }).last(), held = answer.getByTestId("main-held");
+            await expect(held).toContainText("문구.txt");
+            expect(readFileSync(file, "utf8")).toBe("원래 폴더\n");
+            await held.scrollIntoViewIfNeeded();
+            if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: `${SHOTS}/${width}-8-겹침.png` }); }
+            if (width < 760) {
+                page.once("dialog", (dialog) => void dialog.accept());
+                await held.getByRole("button", { name: "변경 버리기", exact: true }).click();
+                await expect(held).toHaveCount(0);
+                expect(readFileSync(file, "utf8")).toBe("원래 폴더\n");
+                return;
+            }
+            await script({ marker: `문구-${mark}`, frames: frames.tool(`fix-${mark}`, "shell", { command: "echo 둘 다 > 문구.txt" }) });
+            await script({ marker: `문구-${mark}`, frames: frames.text(["정리해서 합쳤어."]) });
+            await held.getByRole("button", { name: "정리해서 합치기", exact: true }).click();
+            await expect(view.getByTestId("main-answer").filter({ hasText: "정리해서 합쳤어." }).last()).toBeVisible();
+            await expect(view.getByTestId("main-held")).toHaveCount(0);
+            expect(readFileSync(file, "utf8")).toBe("둘 다\n");
+        });
+
         test("나눠 맡긴 일의 진행·질문·답변을 메인에서 보고 바로 이어서 말한다", async ({ page }) => {
             const shot = async (name: string) => {
                 if (!SHOTS) return;
@@ -54,6 +178,7 @@ for (const width of [390, 1280]) {
             await expect(asking).toContainText("답변 필요");
             // 답변이 필요한 일은 입력창 바로 위로 모은다.
             await expect(jobs.last()).toContainText("알림 묶어 보내기");
+            await expect(jobs.getByTestId("main-job-model")).toHaveText(["fixture-model", "fixture-model"]);
             if (width < 760) await expect(page.getByTestId("navigation-context").filter({ visible: true })).toContainText("답변 필요 1 · 진행 중 1");
             else await expect(page.getByTestId("main-entry-job")).toHaveText([/알림 묶어 보내기.*답변 필요/, /결제 오류 문구 수정.*진행 중/]);
             // 보고 있는 메인에 이미 보이므로 같은 일을 상단 배너로 또 알리지 않는다.

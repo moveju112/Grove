@@ -1372,6 +1372,7 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
                     let refs: Vec<_> = change_refs.into_iter().filter(|change| cli_project_path(root, root, &change.path).is_some()).collect();
                     if !refs.is_empty() { content["cli_file_changes"] = json!(refs); }
                 }
+                crate::work_copies::rewrite_paths(&tx, &s.id, &mut content)?;
                 let model_input = out.native.map(|native| json!({
                     "text": content["text"], "tool_calls": content["tool_calls"], "native": native,
                 }));
