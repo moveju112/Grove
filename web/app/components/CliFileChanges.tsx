@@ -25,8 +25,9 @@ const styles = stylex.create({
         display: "inline-block", minWidth: "4ch", paddingInline: "var(--spacing-2)", userSelect: "none",
     },
     sign: { display: "inline-block", minWidth: "2ch" },
-    row: { width: "100%", height: touch, minHeight: touch, paddingInline: 0 },
-    name: { flexShrink: 1, minWidth: 0, fontWeight: 600 },
+    row: { width: "100%", height: touch, minHeight: touch, paddingInline: 0, backgroundColor: "transparent" },
+    plain: { minHeight: touch },
+    name: { flexShrink: 1, minWidth: 0, fontSize: 13, fontWeight: 600 },
     end: { display: "inline-flex", flexShrink: 0, marginInlineStart: "auto" },
     fixed: { flexShrink: 0 },
     plus: { color: "var(--color-text-success)" },
@@ -88,7 +89,7 @@ export function CliFileEdit({ path, edit, change, status }: { path: string; edit
     return <Stack gap={1} width="100%" maxWidth="100%" data-testid="cli-file-edit">
         {edit || change ? <Button type="button" appearance="navigation" xstyle={styles.row} aria-expanded={open} title={path}
             aria-label={`${path} 변경 내용`} onClick={toggle}>{head}<Text type="inherit" color="secondary" xstyle={styles.end}><Icon name={open ? "chevronDown" : "chevronRight"} size={14} /></Text></Button>
-            : <Stack direction="horizontal" align="center" gap={2}>{head}</Stack>}
+            : <Stack direction="horizontal" align="center" gap={2} xstyle={styles.plain}>{head}</Stack>}
         {open && (diff !== undefined ? <CodeBlock data-testid="cli-change-diff" code={diff} language="plaintext" isDiff isWrapped={false} />
             : edit ? <EditLines edit={edit} /> : pending && <Text type="supporting" color="secondary" role="status">불러오는 중…</Text>)}
         {open && failed && <Text type="supporting" role="alert" color="error">변경 내용을 불러오지 못했어요.</Text>}

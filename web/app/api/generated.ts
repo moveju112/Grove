@@ -382,7 +382,11 @@ op: string, before_sha: string | null, after_sha: string | null,
  */
 stored: boolean, undone_at: string | null, created_at: string, seq: number, };
 
-export type FileChangeRef = { id: string, path: string, op: string, };
+export type FileChangeRef = { id: string, path: string, op: string,
+/**
+ * 이 턴에서 추가·삭제한 줄 수. 글이 아니거나 큰 파일과 이전 기록에는 없다.
+ */
+added?: number, removed?: number, };
 
 export type FileChangeGroup = { turn_id: string | null, applied: number, undone: number, has_cli_snapshot?: boolean,
 /**

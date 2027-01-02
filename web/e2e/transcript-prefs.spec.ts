@@ -46,6 +46,7 @@ test("진행 설명 설정을 유지하고 Grove 도구 기록과 추론 요약�
 
     const openSettings = async () => {
         await page.getByTestId("sidebar").getByRole("button", { name: "설정", exact: true }).click();
+        await page.getByRole("tab", { name: "데몬 설정", exact: true }).click();
         await page.getByLabel("설정 검색").fill("대화 표시");
     };
     const setting = page.getByRole("combobox", { name: "진행사항 보기", exact: true });

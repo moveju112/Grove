@@ -19,13 +19,15 @@ const touch = { default: 36, "@media (pointer: coarse)": 44 };
 const styles = stylex.create({
     rail: { paddingInlineStart: "var(--spacing-3)", borderInlineStartWidth: 2, borderInlineStartStyle: "solid", borderInlineStartColor: "var(--line-strong)" },
     thinking: { color: "var(--muted)", fontSize: "var(--font-size-sm)" },
-    head: { height: "auto", minHeight: touch, paddingInline: 0, fontSize: 13 },
+    head: { height: "auto", minHeight: touch, paddingInline: 0, fontSize: 13, backgroundColor: "transparent" },
     card: { borderWidth: 1, borderStyle: "solid", borderColor: "var(--line-strong)", borderRadius: 16, paddingInline: "var(--spacing-3)", paddingBlock: 4, overflow: "hidden" },
     bar: { width: "100%", paddingInline: "var(--spacing-3)", borderRadius: 12, backgroundColor: "var(--raised)" },
     title: { fontWeight: 600 },
     end: { marginInlineStart: "auto", display: "inline-flex", alignItems: "center", gap: 4, color: "var(--muted)", flexShrink: 0 },
     count: { display: "inline-flex", alignItems: "center", gap: 4 },
     dot: { flexShrink: 0, width: 24, height: 24, borderRadius: "50%", backgroundColor: "var(--sel)", color: "var(--text-2)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1 },
+    // 파일 줄은 누르는 높이만큼 크므로 점을 그 가운데에 맞춘다.
+    dotEdit: { marginBlockStart: { default: 4, "@media (pointer: coarse)": 10 } },
     step: {
         position: "relative", minWidth: 0,
         ":not(:last-child)::before": { content: '""', position: "absolute", insetInlineStart: 11.5, insetBlockStart: 12, insetBlockEnd: -20, width: 1, backgroundColor: "var(--line-strong)" },
@@ -71,7 +73,7 @@ function Flow({ steps, rest, changes, look }: {
     const dotted = look === "steps";
     const row = (key: string | number, icon: IconName, testId: string | undefined, body: ReactNode) => dotted
         ? <Stack key={key} direction="horizontal" gap={2} width="100%" xstyle={styles.step} role="listitem" data-testid={testId}>
-            <Stack as="span" gap={0} xstyle={styles.dot} aria-hidden="true"><Icon name={icon} size={14} /></Stack>
+            <Stack as="span" gap={0} xstyle={[styles.dot, icon === DOT.edit && styles.dotEdit]} aria-hidden="true"><Icon name={icon} size={14} /></Stack>
             <Stack gap={1} xstyle={styles.body}>{body}</Stack>
         </Stack>
         : <Stack key={key} gap={1} width="100%" maxWidth="100%" role="listitem" data-testid={testId}>{body}</Stack>;
