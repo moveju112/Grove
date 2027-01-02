@@ -66,7 +66,7 @@ test("새 기기는 먹으로 시작하고 설정에서 현재로 바꾸면 이�
     await expect(page.locator("html")).toHaveAttribute("data-design", "ink");
 });
 
-test("탐색은 설정·새 대화·프로젝트·최근 순서이고 최근 행은 상태와 프로젝트를 글자로 보인다", async ({ page }) => {
+test("탐색은 설정·새 대화·프로젝트·최근 순서이고 최근은 현재와 같은 한 줄 행이다", async ({ page }) => {
     const { project, session } = await conversation("먹 탐색 순서");
     await login(page);
     const sidebar = page.getByTestId("sidebar");
@@ -79,13 +79,11 @@ test("탐색은 설정·새 대화·프로젝트·최근 순서이고 최근 행
     expect(tops).toEqual([...tops].sort((a, b) => a - b));
 
     const row = recentRow(page, session.id);
-    await expect(row).toContainText("완료");
-    await expect(row).toContainText(project.name);
-    await expect(row.getByRole("button").first()).toHaveAccessibleName("먹 탐색 순서");
-    await expect(row.getByRole("button").first()).toHaveAccessibleDescription(`완료 · ${project.name}`);
+    await expect(row).toHaveAttribute("data-recent-state", "completed");
+    await expect(row).not.toContainText(project.name);
+    expect((await row.boundingBox())!.height).toBe(24);
     await row.getByRole("button").first().click();
-    await expect(row.getByRole("button").first()).toHaveAttribute("aria-current", "page");
-    await expect(row).not.toContainText("완료");
+    await expect(row).not.toHaveAttribute("data-recent-state", "completed");
 
     const answer = sessionView(page, session.id).getByTestId("msg-assistant").last();
     await expect(answer.getByTestId("assistant-identity")).toHaveCount(0);
@@ -103,27 +101,18 @@ for (const theme of ["light", "dark", "soft", "light-gray", "charcoal"] as const
         const { session } = await conversation(`먹 대비 ${theme}`);
         await login(page);
         const row = recentRow(page, session.id);
-        await expect(row).toContainText("완료");
+        await expect(row).toHaveAttribute("data-recent-state", "completed");
         const sidebar = page.getByTestId("sidebar");
-        const targets: [string, Locator][] = [
-            ["상태", row.locator('[data-ui="recent-word"]')], ["최근 보조 글", row.locator('[data-ui="recent-meta"]')],
-        ];
-        for (const [name, target] of targets) expect(await contrast(target), name).toBeGreaterThanOrEqual(4.5);
-        // 실행·질문·실패도 같은 자리의 글자색이다. 서버 상태 대신 행의 상태 속성만 바꿔 색을 잰다.
-        const word = row.locator('[data-ui="recent-word"]');
-        for (const [state, status] of [["running", "running"], ["question", "awaiting_input"], ["", "failed"]] as const) {
-            await row.evaluate((node, [value, name]) => {
-                (node as HTMLElement).dataset.recentState = value;
-                (node.querySelector('[data-ui="recent-word"]') as HTMLElement).dataset.status = name;
-            }, [state, status] as const);
-            expect(await contrast(word), status).toBeGreaterThanOrEqual(4.5);
+        // 실행·질문·완료는 행 배경이나 진행 줄로 보인다. 서버 상태 대신 행의 상태 속성만 바꿔 제목 대비를 잰다.
+        for (const state of ["completed", "question", "running"]) {
+            await row.evaluate((node, value) => { (node as HTMLElement).dataset.recentState = value; }, state);
+            expect(await contrast(row.getByRole("button").first()), state).toBeGreaterThanOrEqual(4.5);
         }
         await row.getByRole("button").first().click();
-        await expect(row.getByRole("button").first()).toHaveAttribute("aria-current", "page");
         const view = sessionView(page, session.id);
         for (const [name, target] of [
             ["새 대화", sidebar.getByRole("button", { name: "새 대화", exact: true })],
-            ["선택한 행 보조 글", row.locator('[data-ui="recent-meta"]')],
+            ["최근 시간", row.getByTestId("recent-time")],
             ["내 말풍선", view.locator('.astryx-chat-message-bubble[data-sender="user"]').last()],
             ["답변", view.getByTestId("markdown").last()], ["답변 끝줄", view.getByTestId("msg-assistant").last().getByTestId("msg-who")],
         ] as [string, Locator][]) expect(await contrast(target), name).toBeGreaterThanOrEqual(4.5);

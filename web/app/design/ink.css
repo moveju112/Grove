@@ -42,34 +42,11 @@ html[data-design="ink"] {
         background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 600;
     }
     & [data-ui="new-chat"]:disabled { opacity: 0.45; }
-    /* 최근은 프로젝트와 사용 한도 사이에 둔다. 목록이 길면 최근과 프로젝트가 각자 스크롤한다. */
-    & [data-ui="recent-dock"] { display: flex; flex: 0 1 auto; min-height: 0; max-height: 55%; padding-block: 4px 8px; }
-    & [data-ui="recent-dock"] > * { flex-shrink: 0; }
-    & [data-ui="recent-dock"] > section[aria-label="최근"] { display: flex; flex-shrink: 1; min-height: 0; }
-    & [data-ui="recent-dock"] [data-testid="recent-scroll"] { height: auto; min-height: 72px; flex: 0 1 auto; overflow-y: auto; }
+    /* 최근은 `현재`와 같은 한 줄 행을 쓰고 바닥 여백만 더한다. */
+    & [data-ui="recent-dock"] { padding-block: 4px 8px; }
     & [data-ui="ink-navigation"] h2 { color: var(--muted); font-weight: 600; }
     & [data-ui="recent-dock"] [role="group"] button { min-width: 0; padding-inline: 7px; background: transparent; }
     & [data-ui="recent-dock"] [role="group"] button[aria-pressed="true"] { font-weight: 700; }
-    & [data-ui="ink-navigation"] [data-testid="recent-list"] { row-gap: 0; }
-    & [data-ui="ink-navigation"] [data-testid="recent-item"] { min-height: 40px; padding: 0 4px 0 0; border-radius: 12px; }
-    & [data-ui="ink-navigation"] [data-testid="recent-item"]:hover { background: var(--hover); }
-    & [data-ui="ink-navigation"] [data-testid="recent-item"]:has(button[aria-current="page"]) { background: var(--ink-row); }
-    & [data-ui="ink-navigation"] [data-testid="recent-item"] button[data-variant="navigation"] {
-        height: 40px; min-height: 40px; padding-inline: 11px 8px; background: transparent; border-radius: 12px;
-    }
-    & [data-ui="recent-title"] { font-size: 14px; line-height: 18px; font-weight: 500; }
-    & [data-ui="recent-meta"] { font-size: 12px; line-height: 15px; font-weight: 400; color: var(--muted); }
-    & [data-ui="recent-word"] { margin-inline-end: 6px; font-weight: 600; color: var(--text-2); }
-    & [data-ui="recent-word"]::before {
-        content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-end: 5px; border-radius: 50%;
-        background: currentColor; vertical-align: 1px;
-    }
-    & [data-recent-state="running"] [data-ui="recent-word"] { color: light-dark(color-mix(in srgb, var(--split-line) 72%, #000), var(--split-line)); }
-    & [data-recent-state="completed"] [data-ui="recent-word"] { color: light-dark(color-mix(in srgb, var(--ok) 68%, #000), var(--ok)); }
-    & :is([data-recent-state="question"] [data-ui="recent-word"], [data-status="awaiting_approval"], [data-status="unknown_result"], [data-status="interrupted"]) { color: light-dark(color-mix(in srgb, var(--warn) 85%, #000), var(--warn)); }
-    & [data-ui="recent-word"][data-status="failed"] { color: light-dark(color-mix(in srgb, var(--err) 85%, #000), var(--err)); }
-    /* 숨기기는 마우스에서 가리키거나 초점이 있을 때 드러내고, 터치에서는 옅게 늘 보인다. */
-    & [data-ui="ink-navigation"] [data-testid="recent-item"] button[aria-label="최근에서 숨기기"] { width: 28px; min-width: 28px; height: 32px; opacity: 0.55; }
     & [data-ui="ink-navigation"] [data-testid="project-row"] { min-height: 32px; border-radius: 10px; }
     & [data-ui="ink-navigation"] [data-testid="project-row"] button[data-variant="navigation"] {
         height: 32px; min-height: 32px; font-size: 14px; border-radius: 10px;
@@ -168,8 +145,4 @@ html[data-design="ink"] {
     /* 글자 크기는 막대와 현재 값으로 충분하다. */
     & #setting-font .astryx-field:has(input[type="number"]) { display: none; }
     & #setting-font .astryx-slider { min-width: 130px; }
-}
-
-@media (hover: hover) {
-    html[data-design="ink"] [data-ui="ink-navigation"] [data-testid="recent-item"]:not(:hover, :focus-within) button[aria-label="최근에서 숨기기"] { opacity: 0; }
 }
