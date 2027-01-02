@@ -66,15 +66,15 @@ test("새 기기는 먹으로 시작하고 설정에서 현재로 바꾸면 이�
     await expect(page.locator("html")).toHaveAttribute("data-design", "ink");
 });
 
-test("탐색은 새 대화·최근·프로젝트·사용량과 설정 순서이고 최근 행은 상태와 프로젝트를 글자로 보인다", async ({ page }) => {
+test("탐색은 설정·새 대화·프로젝트·최근 순서이고 최근 행은 상태와 프로젝트를 글자로 보인다", async ({ page }) => {
     const { project, session } = await conversation("먹 탐색 순서");
     await login(page);
     const sidebar = page.getByTestId("sidebar");
     const tops = await Promise.all([
-        sidebar.getByRole("button", { name: "새 대화", exact: true }),
-        sidebar.getByRole("region", { name: "최근", exact: true }),
-        sidebar.getByTestId("projects"),
         sidebar.getByRole("button", { name: "설정", exact: true }),
+        sidebar.getByRole("button", { name: "새 대화", exact: true }),
+        sidebar.getByTestId("projects"),
+        sidebar.getByRole("region", { name: "최근", exact: true }),
     ].map(async (target) => (await target.boundingBox())!.y));
     expect(tops).toEqual([...tops].sort((a, b) => a - b));
 
@@ -107,7 +107,6 @@ for (const theme of ["light", "dark", "soft", "light-gray", "charcoal"] as const
         const sidebar = page.getByTestId("sidebar");
         const targets: [string, Locator][] = [
             ["상태", row.locator('[data-ui="recent-word"]')], ["최근 보조 글", row.locator('[data-ui="recent-meta"]')],
-            ["사용량", sidebar.getByRole("button", { name: "사용량", exact: true })],
         ];
         for (const [name, target] of targets) expect(await contrast(target), name).toBeGreaterThanOrEqual(4.5);
         // 실행·질문·실패도 같은 자리의 글자색이다. 서버 상태 대신 행의 상태 속성만 바꿔 색을 잰다.

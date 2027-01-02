@@ -42,23 +42,23 @@ html[data-design="ink"] {
         background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 600;
     }
     & [data-ui="new-chat"]:disabled { opacity: 0.45; }
-    /* 목록이 길면 최근과 프로젝트가 각자 스크롤한다. */
-    & [data-ui="recent-dock"] { display: flex; flex: 0 1 auto; min-height: 0; max-height: 58%; }
-    & [data-ui="recent-dock"] + * { padding-top: 10px; }
-    & [data-ui="recent-dock"] > section { display: flex; min-height: 0; }
+    /* 최근은 프로젝트와 사용 한도 사이에 둔다. 목록이 길면 최근과 프로젝트가 각자 스크롤한다. */
+    & [data-ui="recent-dock"] { display: flex; flex: 0 1 auto; min-height: 0; max-height: 55%; padding-block: 4px 8px; }
+    & [data-ui="recent-dock"] > * { flex-shrink: 0; }
+    & [data-ui="recent-dock"] > section[aria-label="최근"] { display: flex; flex-shrink: 1; min-height: 0; }
     & [data-ui="recent-dock"] [data-testid="recent-scroll"] { height: auto; min-height: 72px; flex: 0 1 auto; overflow-y: auto; }
     & [data-ui="ink-navigation"] h2 { color: var(--muted); font-weight: 600; }
     & [data-ui="recent-dock"] [role="group"] button { min-width: 0; padding-inline: 7px; background: transparent; }
     & [data-ui="recent-dock"] [role="group"] button[aria-pressed="true"] { font-weight: 700; }
-    & [data-ui="ink-navigation"] [data-testid="recent-list"] { row-gap: 2px; }
-    & [data-ui="ink-navigation"] [data-testid="recent-item"] { min-height: 54px; padding: 0 4px 0 0; border-radius: 14px; }
+    & [data-ui="ink-navigation"] [data-testid="recent-list"] { row-gap: 0; }
+    & [data-ui="ink-navigation"] [data-testid="recent-item"] { min-height: 40px; padding: 0 4px 0 0; border-radius: 12px; }
     & [data-ui="ink-navigation"] [data-testid="recent-item"]:hover { background: var(--hover); }
     & [data-ui="ink-navigation"] [data-testid="recent-item"]:has(button[aria-current="page"]) { background: var(--ink-row); }
     & [data-ui="ink-navigation"] [data-testid="recent-item"] button[data-variant="navigation"] {
-        height: 54px; min-height: 54px; padding-inline: 8px; background: transparent; border-radius: 14px;
+        height: 40px; min-height: 40px; padding-inline: 11px 8px; background: transparent; border-radius: 12px;
     }
-    & [data-ui="recent-title"] { font-size: 14px; line-height: 20px; font-weight: 500; }
-    & [data-ui="recent-meta"] { font-size: 12px; line-height: 17px; font-weight: 400; color: var(--muted); }
+    & [data-ui="recent-title"] { font-size: 14px; line-height: 18px; font-weight: 500; }
+    & [data-ui="recent-meta"] { font-size: 12px; line-height: 15px; font-weight: 400; color: var(--muted); }
     & [data-ui="recent-word"] { margin-inline-end: 6px; font-weight: 600; color: var(--text-2); }
     & [data-ui="recent-word"]::before {
         content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-end: 5px; border-radius: 50%;
@@ -70,14 +70,14 @@ html[data-design="ink"] {
     & [data-ui="recent-word"][data-status="failed"] { color: light-dark(color-mix(in srgb, var(--err) 85%, #000), var(--err)); }
     /* 숨기기는 마우스에서 가리키거나 초점이 있을 때 드러내고, 터치에서는 옅게 늘 보인다. */
     & [data-ui="ink-navigation"] [data-testid="recent-item"] button[aria-label="최근에서 숨기기"] { width: 28px; min-width: 28px; height: 32px; opacity: 0.55; }
-    & [data-ui="ink-navigation"] [data-testid="project-row"] { min-height: 40px; border-radius: 12px; }
+    & [data-ui="ink-navigation"] [data-testid="project-row"] { min-height: 32px; border-radius: 10px; }
     & [data-ui="ink-navigation"] [data-testid="project-row"] button[data-variant="navigation"] {
-        height: 40px; min-height: 40px; font-size: 14px; border-radius: 12px;
+        height: 32px; min-height: 32px; font-size: 14px; border-radius: 10px;
     }
     & [data-ui="ink-navigation"] [data-testid="project-row"] button[aria-current="page"] { background: transparent; font-weight: 700; }
     & [data-ui="ink-navigation"] [data-project-menu-trigger] { opacity: 0.6; }
-    & [data-ui="navigation-footer"] { padding-block: 6px calc(8px + env(safe-area-inset-bottom, 0px)); }
-    & [data-ui="navigation-footer"] button { height: 40px; min-height: 40px; padding-inline: 12px; font-size: 13px; color: var(--muted); border-radius: 12px; }
+    /* 머리줄의 사용량·설정·접기는 아이콘만 작게 두고 누르는 영역은 그대로 둔다. */
+    & :is([data-ui="ink-navigation"] div:has(> [data-ui="brand"]), [data-testid="mobile-drawer-left"] [data-testid="mobile-drawer-header"]) button svg { width: 16px; height: 16px; }
 
     /* 상단 바 */
     & [data-ui="workspace-header"] { background: transparent; border: 0; box-shadow: none; }
