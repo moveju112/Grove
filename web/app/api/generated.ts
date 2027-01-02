@@ -159,6 +159,22 @@ export type MessageHitPage = { items: Array<MessageHit>,
  */
 total: number, };
 
+export type MainJob = { id: string, project_id: string, project_name: string,
+/**
+ * 아직 시작하지 않은 새 대화면 null.
+ */
+session_id: string | null, title: string, text: string,
+/**
+ * queued · running · completed · failed · cancelled · interrupted
+ */
+status: string, turn_id: string | null, created_at: string, };
+
+export type MainChat = { project_id: string, session_id: string,
+/**
+ * 기다리거나 실행 중인 일. 끝난 일은 메인 대화의 `main_answer` 기록으로 남는다.
+ */
+jobs: Array<MainJob>, };
+
 export type RecentItem = { id: string, kind: string, project_id: string, project_name: string, project_icon?: string, icon_color?: number, icon_photo_sha256?: string, resource_id: string, title: string, last_access_at: string, pinned: boolean, hidden: boolean, view_state: unknown, revision: number,
 /**
  * 서버 상태로 계산한 값: active | queued | running | awaiting_approval | awaiting_input | completed | failed | interrupted | cancelled | unknown_result | archived | missing | project_unavailable

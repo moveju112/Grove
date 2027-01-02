@@ -156,7 +156,7 @@ pub async fn diagnostics(
         let n = |sql: &str| -> ApiResult<i64> { Ok(c.query_row(sql, [], |r| r.get(0))?) };
         // 고정 쿼리만 사용한다. 이름·ID·본문·경로·설정·로그·remote 오류 문구는 읽지 않는다.
         Ok(json!({
-            "projects": n("SELECT COUNT(*) FROM projects")?,
+            "projects": n("SELECT COUNT(*) FROM projects WHERE id != 'main'")?,
             "sessions": n("SELECT COUNT(*) FROM sessions")?,
             "profiles_enabled": n("SELECT COUNT(*) FROM model_profiles WHERE deleted_at IS NULL AND enabled=1")?,
             "profiles_disabled": n("SELECT COUNT(*) FROM model_profiles WHERE deleted_at IS NULL AND enabled=0")?,

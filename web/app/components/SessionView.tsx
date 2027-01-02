@@ -1,4 +1,6 @@
 import { usePendingAction } from "../state/usePendingAction";
+import { MAIN_PROJECT, targetLabel, type MainAnswer, type MainTarget } from "../state/mainChat";
+import { MainAnswerMessage, MainJobs, ReplyTarget } from "./MainChat";
 import { VisuallyHidden } from "../ui/VisuallyHidden";
 import { ChatMessage, ChatBubble } from "../ui/Chat";
 import { Card } from "../ui/Card";
@@ -65,6 +67,8 @@ const GoalsPanel = lazy(() => import("./GoalsPanel").then(({ GoalsPanel }) => ({
 type Props = { tabId: string; sessionId: string; projectId: string; open: Opener; onTitleChange: (title: string) => void };
 
 export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }: Props) {
+    const main = projectId === MAIN_PROJECT;
+    const [replyTo, setReplyTo] = useState<MainTarget | null>(null);
     const visible = usePaneVisible();
     const [pageVisible, setPageVisible] = useState(() => typeof document !== "undefined" && document.visibilityState === "visible");
     useEffect(() => {
@@ -116,12 +120,13 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
         if (!s || !visible || !pageVisible || serverBlocked) return;
         const t = setTimeout(() => {
             if (document.visibilityState !== "visible") return;
-            void api
+            // 메인 대화는 사이드바에 늘 있으므로 최근 목록에 넣지 않고, 읽은 답변만 일한 대화에 반영한다.
+            void (main ? api.post<void>("/main/seen", { seq: lastSeq }) : api
                 .post<RecentItem>("/recent/touch", {
                     kind: "session", project_id: projectId, resource_id: sessionId, view_state: { last_seen_seq: lastSeq },
                     reopen: false,
                     ...(completedTurnId ? { seen_completed_turn_id: completedTurnId } : {}),
-                })
+                }))
                 .catch((error) => {
                     if (isTransportError(error, true)) void checkCompatibility();
                     else setErr(error instanceof ApiError ? error.message : "대화 확인 상태를 저장하지 못했습니다.");
@@ -487,6 +492,13 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
         toBottom();
         promptAfter.current = latestRef.current?.items.at(-1)?.seq ?? 0;
         pinned.current = true;
+        if (replyTo) {
+            // 대상 대화로 바로 보낸다. 대상은 한 번만 쓰고, 다음 글은 다시 메인이 받는다.
+            const sent = await api.post<{ message?: Message }>("/main/replies", { session_id: replyTo.session_id, text, attachments, profile_id: o.profileId, model: o.model }, request);
+            acceptSent(sessionId, { message: sent?.message });
+            setReplyTo(null);
+            return;
+        }
         // 응답에 담긴 메시지·실행 상태는 이벤트를 기다리지 않고 바로 화면에 반영한다.
         if (follow) {
             // 실행 중 추가 메시지(RUN-007): 서버가 실행 상태를 다시 확인하고, 그 사이 끝났으면 바로 새 요청으로 시작한다.
@@ -571,9 +583,19 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
     const archived = !!s.archived_at;
     const blocked = archived ? "보관된 세션입니다" : unknown.length > 0 ? "결과 확인이 필요한 작업을 먼저 검토하세요" : active ? null : null;
 
+    const findTool = canFind ? [{ id: "find", label: "찾기", content: (close: () => void) => <SessionFind key={`find:${sessionId}`} sessionId={sessionId}
+        onPick={(seq) => {
+            requestFocus(sessionId, seq);
+            // 패널이 대화를 덮는 폭이면(모바일 전체 화면 포함) 닫아 이동한 메시지를 보여 준다.
+            const dock = msgsRef.current?.closest('[data-ui="workbench"]')?.querySelector('[data-testid="tool-dock"]');
+            if (dock && msgsRef.current && dock.getBoundingClientRect().left < msgsRef.current.getBoundingClientRect().right) close();
+        }} /> }] : [];
+    const answering = (answer: MainAnswer, at: string) => <MainAnswerMessage answer={answer} at={at} open={open}
+        onReply={(target) => { setReplyTo({ project_id: target.project_id, project_name: target.project_name, session_id: target.session_id, title: target.title }); focusComposer(); }} />;
+
     return (
         <Stack as="section" gap={2} xstyle={chatLayout.view} data-testid="session-view" data-session={sessionId}>
-            <Workbench label="대화 도구" tools={[
+            <Workbench label="대화 도구" tools={main ? findTool : [
                 { id: "changes", label: "변경", content: <ChangesPanel key={`changes:${sessionId}`} sessionId={sessionId} projectId={projectId} open={open} disabled={archived} /> },
                 { id: "files", label: "파일", lazy: true, content: <FilesView tabId={`${tabId}:files`} projectId={projectId} /> },
                 { id: "tasks", label: "작업", activity: background.data?.tasks.filter((t) => t.status === "running").length, content: <TasksPanel key={`tasks:${sessionId}`} sessionId={sessionId} disabled={archived} /> },
@@ -582,13 +604,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                 </Suspense> },
                 { id: "agents", label: "에이전트", activity: delegated.data?.runs.filter((r) => r.status === "running").length, content: <AgentRunsPanel sessionId={sessionId} projectId={projectId} open={open} onError={setErr} /> },
                 { id: "watches", label: "원격 감시", content: <RemoteWatchesPanel key={`remote-watches:${sessionId}`} sessionId={sessionId} disabled={archived} /> },
-                ...(canFind ? [{ id: "find", label: "찾기", content: (close: () => void) => <SessionFind key={`find:${sessionId}`} sessionId={sessionId}
-                    onPick={(seq) => {
-                        requestFocus(sessionId, seq);
-                        // 패널이 대화를 덮는 폭이면(모바일 전체 화면 포함) 닫아 이동한 메시지를 보여 준다.
-                        const dock = msgsRef.current?.closest('[data-ui="workbench"]')?.querySelector('[data-testid="tool-dock"]');
-                        if (dock && msgsRef.current && dock.getBoundingClientRect().left < msgsRef.current.getBoundingClientRect().right) close();
-                    }} /> }] : []),
+                ...findTool,
                 { id: "session", label: "대화", content: <Panel title="대화 관리">
                     <Select label="워크플로우" value={s.workflow_id ?? "default"}
                         disabled={archived || !!serverBlocked} disabledMessage={serverBlocked ?? undefined}
@@ -686,9 +702,11 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                             {m.role === "assistant"
                                 ? <AssistantTurn row={transcript.assistants.get(m.id)!}
                                     showProgress={showProgress} showCliActivity={showCliActivity} progressOpen={progressOpen(m.turn_id)} progressActive={isActiveTurn(m.turn_id)}
-                                    onFork={archived ? undefined : () => void act(() => fork(transcript.assistants.get(m.id)!.latest.seq, true))} forkBusy={forking.busy} />
+                                    onFork={archived || main ? undefined : () => void act(() => fork(transcript.assistants.get(m.id)!.latest.seq, true))} forkBusy={forking.busy} />
                                 : m.id === folding?.id
                                 ? <CompactionFold sessionId={sessionId} record={m.content as CompactionRecord} open={!folded} onToggle={toggleFold} />
+                                : main && isMainAnswer(m)
+                                ? answering(m.content as MainAnswer, m.created_at)
                                 : isTurnEnded(m)
                                 ? <TurnEndLine m={m} turn={turns.data?.find((t) => t.id === m.turn_id)} latest={m.turn_id === lastTurn?.id} />
                                 : <MessageView m={m} />}
@@ -696,14 +714,14 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                                 <Stack direction="horizontal" align="center" gap={1} xstyle={chatLayout.actions}>
                                 <When at={m.created_at} absolute part="minute" titlePart="datetime" />
                                 {!!(m.content as { text?: string }).text && <CopyButton text={(m.content as { text: string }).text} />}
-                                <ActionMenu label="메시지 작업">
+                                {!main && <ActionMenu label="메시지 작업">
                                 <ServerActionButton
                                     variant="secondary" density="compact"
                                     aria-label="이 메시지 이전으로 되감기"
                                     disabled={archived || !!active || m.seq <= (latest.data?.rewind_boundary_seq ?? 0)}
                                     onClick={() => rewind(m)}
                                 >이전으로 되감기</ServerActionButton>
-                                </ActionMenu>
+                                </ActionMenu>}
                                 </Stack>
                             )}
                         </Stack>
@@ -716,6 +734,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                             showProgress={showProgress} showCliActivity={showCliActivity} />
                     </ChatMessage>
                 )}
+                {main && !previewing && <MainJobs copyId={tabId} open={open} act={act} />}
                 {delivering.map((item) => <Stack gap={0} key={item.id} data-testid="followup-sending">
                     <MessageView m={{ id: item.id, session_id: sessionId, seq: 0, role: "user", turn_id: null, created_at: item.created_at,
                         content: { text: item.text, attachments: item.attachments } }} />
@@ -755,7 +774,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
             {/* 승인·질문 카드도 '맨 아래'에 포함해야 고정 스크롤이 카드를 입력창 뒤로 밀지 않는다. */}
             <Stack gap={0} ref={bottom} data-testid="msgs-bottom" />
             <Stack gap={1} xstyle={chatLayout.surface} data-testid="compose-surface">
-            <Composer projectId={s.project_id} resourceKey={`session:${sessionId}`} copyId={tabId} onSend={send} running={!!active} disabled={blocked} commands={commands}
+            <Composer projectId={s.project_id} resourceKey={`session:${sessionId}`} copyId={tabId} onSend={send} running={!!active && !replyTo} disabled={blocked} commands={main ? commands.filter((c) => c.name === "help") : commands}
                 beforeComposer={(options, retryDisabled) => <>
             {failedTurn && (
                 <Card variant="muted" padding={3} xstyle={chatLayout.turnError} role="alert" data-testid="turn-ended">
@@ -793,6 +812,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
             {!active && !failedTurn && timedTurn && <Stack width="100%" maxWidth={CHAT_COLUMN_WIDTH} align="end" xstyle={chatLayout.centered}><TurnTiming sessionId={sessionId} turn={timedTurn} /></Stack>}
             <BudgetNote sessionId={sessionId} active={active} />
             <FollowupsPanel sessionId={sessionId} running={!!active} onError={setErr} onEdit={putBack} />
+            {replyTo && <ReplyTarget target={replyTo} onClear={() => setReplyTo(null)} />}
                 </>}
                 lastModel={s.last_model}
                 statusAccessory={active && <Stack direction="horizontal" align="center" justify="between" gap={2} paddingInline={2} paddingBlock={1}
@@ -823,7 +843,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                             turns.reload();
                         }}><Icon name="stop" size={16} />취소</PendingServerActionButton>
                 </Stack>}
-                sendAccessory={<ContextMeter sessionId={sessionId} profileId={active?.profile_id ?? lastTurn?.profile_id ?? null} activeTurnId={active?.id} busy={!!active || archived || !!serverBlocked} onError={setErr} />} />
+                sendAccessory={main ? undefined : <ContextMeter sessionId={sessionId} profileId={active?.profile_id ?? lastTurn?.profile_id ?? null} activeTurnId={active?.id} busy={!!active || archived || !!serverBlocked} onError={setErr} />} />
             </Stack>
             {!archived && <QuoteSelection within={msgsRef} onQuote={quote} />}
             </Workbench>
@@ -854,6 +874,8 @@ function TurnEvidence({ e }: { e: NonNullable<Turn["evidence"]> }) {
         </DetailDialog>
     );
 }
+
+const isMainAnswer = (m: Message) => m.role === "note" && (m.content as { type?: string }).type === "main_answer";
 
 function isTurnEnded(m: Message) {
     return m.role === "note" && (m.content as { type?: string }).type === "turn_ended";
@@ -928,7 +950,7 @@ function AssistantTurn({ row, showProgress, showCliActivity, progressOpen, progr
     onFork?: () => void; forkBusy?: boolean;
 }) {
     const { latest, content, prior, attachments, live } = row;
-    const meta = latest.content as { model?: string };
+    const meta = latest.content as { model?: string; main_jobs?: Pick<MainTarget, "project_name" | "title">[] };
     const answer = (showCliActivity ? cliWorkAnswer(content, live) : undefined) ?? splitResponse(content).answer;
     const detail = `모델${meta.model ? " · " + meta.model : ""}${content.pending_work ? " · 중간 응답" : ""}`;
     // 모델 이름은 답변 끝의 시각 옆에 둔다. 끝줄이 없는 응답은 기존 이름 줄을 유지한다.
@@ -939,6 +961,9 @@ function AssistantTurn({ row, showProgress, showCliActivity, progressOpen, progr
         </GroveText>}>
         <AssistantResponse content={content} prior={prior} live={live} showProgress={showProgress} showCliActivity={showCliActivity} progressOpen={progressOpen}
             progressActive={progressActive} progressStart={row.progressStart} />
+        {!live && !!meta.main_jobs?.length && <GroveText as="p" display="block" type="supporting" color="secondary" data-testid="main-handed">
+            맡긴 곳: {meta.main_jobs.map(targetLabel).join(", ")}
+        </GroveText>}
         {!live && answer.trim() && <Stack direction="horizontal" align="center" gap={2}>
             <CopyButton text={answer} />
             {/* 분기 중에도 자리를 지켜 뒤의 시각이 밀리지 않게 한다. */}
@@ -1012,8 +1037,8 @@ const MessageView = memo(function MessageView({ m }: { m: Message }) {
         );
     }
     if (m.role === "user") {
-        const source = (c as { source?: { kind?: string; name?: string } }).source;
-        const origin = source?.kind === "agent_run" ? "부모 에이전트의 지시" : source?.kind === "schedule" ? `예약 '${source.name ?? ""}' 실행` : source?.kind === "continuation" ? "예약된 후속 확인" : null;
+        const { source, main_target: target } = c as { source?: { kind?: string; name?: string }; main_target?: MainTarget };
+        const origin = target ? `${targetLabel(target)}에 이어서` : source?.kind === "main" ? "메인에서 보냄" : source?.kind === "agent_run" ? "부모 에이전트의 지시" : source?.kind === "schedule" ? `예약 '${source.name ?? ""}' 실행` : source?.kind === "continuation" ? "예약된 후속 확인" : null;
         return <ChatMessage sender="user" data-testid="msg-user">
             <ChatBubble>
                 {origin && <GroveText as="div" display="block" type="supporting" color="secondary" data-testid="msg-who">{origin}</GroveText>}

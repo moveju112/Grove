@@ -23,6 +23,7 @@ import { clearInvalidRecovery, loadRecovery, saveRecovery, settleRecovery, valid
 import { type FollowKind, type SendOptions, capabilityProblem, inheritTurnModel, initialProfile, resolveOptions, sendOptionsSignature, supportedServiceTier } from "../state/sendOptions";
 import { type SlashCommand, parseSlash, suggest } from "../state/slash";
 import { useQuery } from "../state/store";
+import { MAIN_PROJECT } from "../state/mainChat";
 import { addOutgoing, outgoingResource, readOutgoing, removeOutgoing, type DraftFile } from "../state/outgoing";
 
 import { AttachmentPicker, AttachmentSelection, useAttachments } from "./Attachments";
@@ -180,7 +181,7 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
         serviceTier: supportedServiceTier(resolved.serviceTier, selectedProfile?.capabilities, selectedModel, !!catalog.data) };
     const nativeSupported = useCapability("native_skills_v1");
     // 선택한 CLI의 명령 목록은 입력창을 쓰기 시작하면 미리 받고, "/" 입력 때 오래된 목록만 갱신한다.
-    const nativeEligible = eff.mode === "model" && ready && nativeSupported === true && !disabled
+    const nativeEligible = projectId !== MAIN_PROJECT && eff.mode === "model" && ready && nativeSupported === true && !disabled
         && ["claude_code", "codex_cli"].includes(selectedProfile?.protocol ?? "");
     const slashMode = text.trimStart().startsWith("/") && !text.trimStart().startsWith("//");
     const nativeActive = nativeEligible && slashMode;
@@ -598,7 +599,7 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
                 onCompositionEnd={() => (composing.current = false)}
                 enterKeyHint={enterSends ? "send" : "enter"}
                 // 연결 차단 사유는 상단 연결 토스트가 알린다. 여기에는 이 대화 고유의 사유만 보인다.
-                placeholder={parentDisabled ?? VOICE_PLACEHOLDER[voicePhase] ?? "메시지를 입력하세요"}
+                placeholder={parentDisabled ?? VOICE_PLACEHOLDER[voicePhase] ?? (projectId === MAIN_PROJECT ? "무엇이든 맡겨 보세요" : "메시지를 입력하세요")}
                 isDisabled={!!parentDisabled}
             />
             <Grid gap={1} xstyle={[chatLayout.bar, composerStyles.toolbar]} data-testid="composer-bar" data-model-expanded={expandedModel}>

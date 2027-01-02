@@ -432,6 +432,9 @@ export function applyEvent(e: EventRecord) {
         case "followups.changed":
             if (sid) invalidate(`followups:${sid}`);
             break;
+        case "main_job.changed":
+            invalidate("main");
+            break;
         case "agent_run.changed":
             // 부모 세션 목록과 자식 세션 화면의 부모 표시를 함께 갱신한다.
             invalidate("agent-runs");

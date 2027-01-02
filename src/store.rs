@@ -1361,6 +1361,31 @@ pub const MIGRATIONS: &[&str] = &[
         updated_at TEXT NOT NULL
     );
     "#,
+    // 메인 대화가 각 프로젝트의 대화에 맡긴 일. 대상 대화를 지우면 함께 지운다(메인에 남긴 답변은 메시지로 남는다).
+    r#"
+    CREATE TABLE main_jobs (
+        id TEXT PRIMARY KEY,
+        main_session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        session_id TEXT REFERENCES sessions(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        text TEXT NOT NULL,
+        attachments TEXT NOT NULL DEFAULT '[]',
+        model TEXT NOT NULL,
+        owner_key TEXT NOT NULL,
+        direct INTEGER NOT NULL DEFAULT 0 CHECK (direct IN (0,1)),
+        status TEXT NOT NULL CHECK (status IN ('queued','running','completed','failed','cancelled','interrupted')),
+        turn_id TEXT,
+        answer_seq INTEGER,
+        seen INTEGER NOT NULL DEFAULT 0 CHECK (seen IN (0,1)),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    );
+    CREATE INDEX main_jobs_active ON main_jobs(status) WHERE status IN ('queued','running');
+    CREATE INDEX main_jobs_unseen ON main_jobs(main_session_id, answer_seq) WHERE seen=0;
+    CREATE INDEX main_jobs_turn ON main_jobs(turn_id);
+    CREATE INDEX main_jobs_session ON main_jobs(session_id);
+    "#,
 ];
 
 #[cfg(test)]

@@ -41,6 +41,8 @@ fn generate() -> String {
         decl::<grove::sessions::SearchPage>(),
         decl::<grove::sessions::MessageHit>(),
         decl::<grove::sessions::MessageHitPage>(),
+        decl::<grove::main_chat::MainJob>(),
+        decl::<grove::main_chat::MainChat>(),
         decl::<grove::workspace::RecentItem>(),
         decl::<grove::workspace::RecentPage>(),
         decl::<grove::definitions::Definition>(),

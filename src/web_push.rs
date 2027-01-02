@@ -199,7 +199,8 @@ fn enqueue_question(
     let seconds = crate::util::parse_time(now)
         .map(|v| v.unix_timestamp())
         .unwrap_or(0);
-    let mut data = json!({"projectId":project,"sessionId":session,"tag":format!("question:{call}"),"question":true});
+    let (open_project, open_session) = crate::main_chat::push_target(c, payload["turn_id"].as_str(), project, session)?;
+    let mut data = json!({"projectId":open_project,"sessionId":open_session,"tag":format!("question:{call}"),"question":true});
     if let Some(question) = payload["target"]["question"].as_str().map(str::trim).filter(|q| !q.is_empty()) {
         data["body"] = json!(question.chars().take(120).collect::<String>());
     }
@@ -247,7 +248,10 @@ pub(crate) fn enqueue(
     let seconds = crate::util::parse_time(now)
         .map(|v| v.unix_timestamp())
         .unwrap_or(0);
-    let mut data = json!({"projectId":project,"sessionId":session,"tag":format!("turn:{turn}"),"failed":status!="completed"});
+    // 일을 맡기기만 한 메인 답은 알리지 않는다. 맡긴 일의 결과를 알린다.
+    if crate::main_chat::handed_over(c, turn)? { return Ok(()); }
+    let (open_project, open_session) = crate::main_chat::push_target(c, Some(turn), project, session)?;
+    let mut data = json!({"projectId":open_project,"sessionId":open_session,"tag":format!("turn:{turn}"),"failed":status!="completed"});
     if status == "completed" && let Some(preview) = payload["completion_preview"].as_str() {
         data["body"] = json!(preview);
     }

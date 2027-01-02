@@ -27,6 +27,7 @@ pub mod context;
 pub mod aux_usage;
 pub mod recall;
 pub mod memory;
+pub mod main_chat;
 mod history;
 mod history_storage;
 pub mod definitions;
@@ -147,6 +148,7 @@ pub const CAPABILITIES: &[&str] = &[
     "device_activity_v1",
     "voice_input_v1",
     "session_find_v1",
+    "main_chat_v1",
 ];
 
 #[derive(Clone)]
@@ -329,6 +331,10 @@ pub fn router(app: App) -> Router {
         .route("/sessions/{id}/goals/reorder", post(goals::post_reorder))
         .route("/sessions/{id}/goals/{goal_id}", axum::routing::patch(goals::patch))
         .route("/sessions/{id}/agent-runs", get(agents::list))
+        .route("/main", get(main_chat::show))
+        .route("/main/seen", post(main_chat::seen))
+        .route("/main/replies", post(main_chat::reply))
+        .route("/main/jobs/{id}/cancel", post(main_chat::cancel))
         .route("/agent-runs/{id}", get(agents::show))
         .route("/agent-runs/{id}/cancel", post(agents::cancel))
         .route("/sessions/{id}/tasks", get(tasks::list).post(tasks::start))

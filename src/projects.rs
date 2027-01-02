@@ -242,7 +242,7 @@ pub async fn list(State(app): State<App>, _p: Principal, Query(q): Query<ListQue
     let v = app
         .db
         .call(move |c| {
-            let sql = format!("SELECT {COLS} FROM projects WHERE (archived_at IS NOT NULL) = ?1 ORDER BY {order}");
+            let sql = format!("SELECT {COLS} FROM projects WHERE (archived_at IS NOT NULL) = ?1 AND id != '{}' ORDER BY {order}", crate::main_chat::PROJECT);
             let mut s = c.prepare(&sql)?;
             let v = s.query_map(params![archived], from_row)?.collect::<Result<Vec<_>, _>>()?;
             Ok(v)
@@ -415,6 +415,7 @@ pub async fn update(
     let folder_id = body.folder_id;
     let organization_only = body.name.is_none() && body.archived.is_none() && body.root_path.is_none() && body.icon.is_none() && body.setup_script_id.is_none() && body.workspace_mode.is_none();
     idem::run(&app, &p, &headers, &h, move |tx, now| {
+        crate::main_chat::refuse(&id)?;
         let cur = get(tx, &id)?;
         if cur.revision != rev {
             return Err(ApiError::revision_conflict(serde_json::to_value(&cur)?));

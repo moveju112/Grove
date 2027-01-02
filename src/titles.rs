@@ -165,7 +165,7 @@ pub async fn after_turn(app: &App, turn_id: &str) {
         let t = crate::runner::get_turn(c, &tid)?;
         if t.status != "completed" { return Ok(None); }
         let s = crate::sessions::get(c, &t.session_id)?;
-        if s.archived_at.is_some() || s.parent_session_id.is_some()
+        if s.archived_at.is_some() || s.parent_session_id.is_some() || crate::main_chat::is_main(&s.project_id)
             || c.query_row("SELECT EXISTS(SELECT 1 FROM agent_runs WHERE child_session_id=?1)",[&s.id],|r|r.get::<_,bool>(0))? { return Ok(None); }
         let on = crate::settings::effective(c, "session.auto_title", Some(&s.project_id), Some(&s.id))?;
         Ok((on == true && refresh_due(c, &s.id)?).then_some(s.id))

@@ -1,3 +1,5 @@
+import { MainChatEntry } from "./MainChat";
+import { MAIN_PROJECT, useMainChat } from "../state/mainChat";
 import { SidebarLoading } from "./sidebar/SidebarLoading";
 import { HintText } from "../design/HintText";
 import { VisuallyHidden } from "../ui/VisuallyHidden";
@@ -368,14 +370,18 @@ export function Workspace() {
         return () => s.stop();
     }, []);
 
+    const mainChat = useMainChat().data;
     // 숨긴 배치도 확정 상태를 계속 받는다. 서버 작업의 수명은 화면 크기와 무관하다.
     useEffect(() => {
         const visible = Object.values(layouts).flatMap((l) => L.leaves(l.root))
             .map((leaf) => leaf.tabs.find((t) => t.id === leaf.active_tab))
             .filter((t): t is L.Tab => !!t && t.kind === "session" && !!t.resource_id)
             .map((t) => t.resource_id!);
+        // 메인 대화가 보이면 맡긴 일이 쓰고 있는 글도 그 자리에서 받는다.
+        if (mainChat && visible.includes(mainChat.session_id))
+            visible.push(...mainChat.jobs.flatMap((job) => job.status === "running" && job.session_id ? [job.session_id] : []));
         stream.current?.setSessions(visible);
-    }, [layouts]);
+    }, [layouts, mainChat]);
 
     const openRequest = useRef(0);
     const [recentReveal, setRecentReveal] = useState<(RecentPaneReveal & { layoutId: string }) | null>(null);
@@ -408,7 +414,7 @@ export function Workspace() {
                 });
             }
             // 최근 패널은 클릭한 완료 ID와 함께 자체적으로 접근을 기록한다.
-            if (!fromRecent && t.kind === "session" && t.project_id && t.resource_id && !serverBlocked) {
+            if (!fromRecent && t.kind === "session" && t.project_id && t.project_id !== MAIN_PROJECT && t.resource_id && !serverBlocked) {
                 void recentHides.reopen(t, () => api.post<void>("/recent/touch", { kind: "session", project_id: t.project_id, resource_id: t.resource_id }))
                     .catch((error) => {
                         if (isTransportError(error, true)) void checkCompatibility();
@@ -547,11 +553,12 @@ export function Workspace() {
             const tabId = layout && L.focusedLeaf(layout).active_tab;
             if (tabId) closeTab(key, tabId);
         } else {
-            if (usageOpen) return;
+            if (usageOpen || (action === "newSession" && selectedProjectId === MAIN_PROJECT)) return;
+            const shortcutProject = selectedProjectId ?? undefined;
             updateAt(key, current => {
-                if (!pendingTabs.size || action === "newSession") return applyTabShortcut(current, action, selectedProjectId ?? undefined);
+                if (!pendingTabs.size || action === "newSession") return applyTabShortcut(current, action, shortcutProject);
                 const shown = L.previewClosedTabs(current, pendingTabs);
-                const next = applyTabShortcut(shown, action, selectedProjectId ?? undefined);
+                const next = applyTabShortcut(shown, action, shortcutProject);
                 const tabId = L.focusedLeaf(next).active_tab;
                 return tabId ? L.activate(current, tabId) : current;
             });
@@ -646,6 +653,7 @@ export function Workspace() {
     const projectPanel = (
         <ScrollableArea axis="block" label="프로젝트 목록" height="100%" data-testid="sidebar-scroll">
         <Stack gap={1} paddingInline={2}>
+            {!portrait && <MainChatEntry open={open} selected={selectedProjectId === MAIN_PROJECT} />}
             <Stack as="section" gap={portrait ? 1 : 0} data-testid="projects" xstyle={portrait && dockStyles.projectSection}
                 onDragOver={(event) => {
                     if (event.defaultPrevented || !draggingProject || !event.dataTransfer.types.includes(DRAG_PROJECT)) return;
@@ -675,6 +683,7 @@ export function Workspace() {
                         data-folder-drop={dropFolderId === null || undefined} xstyle={[workspaceStyles.projectListHeading, portrait && dockStyles.projectTitle, dropFolderId === null && workspaceStyles.folderDrop]}>
                         <Heading level={2} type="navigation" color={portrait ? undefined : "secondary"} xstyle={portrait && dockStyles.title}>{showUnfiledDrop ? "폴더 밖으로 이동" : "프로젝트"}</Heading>
                     </StackItem>
+                    {portrait && <MainChatEntry compact open={open} selected={selectedProjectId === MAIN_PROJECT} />}
                     {create()}
                     <ActionMenu label="프로젝트 목록 옵션">
                         <Stack gap={1}>
@@ -722,7 +731,7 @@ export function Workspace() {
     return (
         <Stack direction={portrait ? "vertical" : "horizontal"} gap={0} height="100%" data-testid="workspace" data-viewport-mode={narrow ? "narrow" : "wide"}
             xstyle={portrait && workspaceStyles.portraitRoot}>
-            {!narrow && !portrait && !wideSidebar && <NavigationRail toggle={sidebarControl}
+            {!narrow && !portrait && !wideSidebar && <NavigationRail toggle={sidebarControl} main={<MainChatEntry compact open={open} selected={selectedProjectId === MAIN_PROJECT} />}
                 projects={shown} folders={folders.data ?? []} selectedProjectId={selectedProjectId} warmProject={warmProject}
                 onOpenProject={(project) => openProjectAt(baseKey, projectTarget(project), "here", true)}
                 onEditProject={(project, field, trigger) => { projectMenuTrigger.current = trigger; setEditingProject({ project, field }); }}
@@ -771,7 +780,7 @@ export function Workspace() {
                 <NavigationContext layout={layout} projects={projects.data ?? NO_PROJECTS}
                     splitProject={geometry.panes.length > 1 ? selectedProject : undefined}
                     open={open} onBrowseProjects={() => setSidebar(true)} sidebarOpen={sidebar} narrow={narrow} />
-                {portrait && !wideSidebar && <Stack direction="horizontal" align="center" gap={0} role="group" aria-label="빠른 탐색" data-testid="dock-controls"><HostSwitcher compact />{dockControls}</Stack>}
+                {portrait && !wideSidebar && <Stack direction="horizontal" align="center" gap={0} role="group" aria-label="빠른 탐색" data-testid="dock-controls"><HostSwitcher compact /><MainChatEntry compact open={open} selected={selectedProjectId === MAIN_PROJECT} />{dockControls}</Stack>}
                 {connection}
                 {narrow && <Stack as="div" ref={setHeaderTools} direction="horizontal" gap={0} data-testid="header-tools" />}
                 {narrow && <Button variant="secondary" appearance="icon" aria-label="새 대화" title="새 대화"

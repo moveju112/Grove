@@ -1,0 +1,222 @@
+//! 메인 대화: 한 번의 답으로 여러 프로젝트에 일을 맡기고, 답변 전체를 메인에 모으며, 모델 입력은 작게 유지한다.
+use crate::common;
+
+use base64::{Engine, engine::general_purpose::STANDARD};
+use common::fixture::{self, Fixture};
+use common::*;
+use reqwest::{Method, StatusCode};
+use serde_json::{Value, json};
+use std::time::Duration;
+
+const MAIN: &str = "main chat of Grove";
+
+struct Setup { s: TestServer, f: Fixture, profile: String, main: String }
+
+async fn setup() -> Setup {
+    let s = TestServer::start().await;
+    let f = Fixture::start().await;
+    let profile = s.fixture_profile(&f.base).await;
+    let main = overview(&s).await["session_id"].as_str().unwrap().to_owned();
+    Setup { s, f, profile, main }
+}
+
+async fn overview(s: &TestServer) -> Value {
+    let (status, v) = s.get("/api/v1/main").await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    v
+}
+
+fn id(v: &Value) -> String { v["id"].as_str().unwrap().to_owned() }
+fn key(id: &str) -> &str { &id[id.len() - 6..] }
+fn jobs(text: &str, jobs: Value) -> fixture::Step { fixture::text(&format!("{text}\n```grove-jobs\n{jobs}\n```")) }
+
+impl Setup {
+    async fn ask(&self, text: &str) -> Value {
+        let (status, v) = self.s.post(&format!("/api/v1/sessions/{}/turns", self.main), json!({ "text": text, "profile_id": self.profile })).await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{v}");
+        self.s.wait_status(v["turn"]["id"].as_str().unwrap(), "completed").await
+    }
+
+    async fn reply(&self, session: &str, text: &str) -> Value {
+        let (status, v) = self.s.post("/api/v1/main/replies", json!({ "session_id": session, "text": text, "profile_id": self.profile })).await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{v}");
+        v
+    }
+
+    async fn messages(&self) -> Vec<Value> {
+        self.s.get(&format!("/api/v1/sessions/{}/messages", self.main)).await.1["items"].as_array().unwrap().clone()
+    }
+
+    async fn answers(&self, count: usize) -> Vec<Value> {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        loop {
+            let found: Vec<Value> = self.messages().await.into_iter().filter(|m| m["content"]["type"] == "main_answer").map(|m| m["content"].clone()).collect();
+            if found.len() >= count { return found; }
+            assert!(tokio::time::Instant::now() < deadline, "답변 대기 시간 초과: {found:?}");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
+    fn main_requests(&self) -> Vec<Value> {
+        self.f.requests().into_iter().filter(|r| r.to_string().contains(MAIN)).collect()
+    }
+}
+
+#[tokio::test]
+async fn one_reply_splits_work_and_later_input_holds_one_line_per_answer() {
+    let t = setup().await;
+    let (a, b) = (id(&t.s.create_project("결제").await), id(&t.s.create_project("알림").await));
+    // 숨은 프로젝트는 프로젝트 목록에 나오지 않고 보관·대화 추가도 거절한다.
+    let (_, listed) = t.s.get("/api/v1/projects").await;
+    assert_eq!(listed.as_array().unwrap().len(), 2, "{listed}");
+    assert_eq!(t.s.post("/api/v1/projects/main/sessions", json!({})).await.0, StatusCode::CONFLICT);
+    let (_, session) = t.s.get(&format!("/api/v1/sessions/{}", t.main)).await;
+    assert_eq!(t.s.send(Method::PATCH, &format!("/api/v1/sessions/{}", t.main), json!({ "expected_revision": session["revision"], "archived": true })).await.0, StatusCode::CONFLICT);
+
+    t.f.push_for(MAIN, jobs("나눠서 맡길게.", json!([
+        { "project": key(&a), "title": "오류 문구", "task": "작업-가" }, { "project": "알림", "title": "푸시 묶기", "task": "작업-나" }])));
+    let long = format!("결론 한 줄\n\n{}끝", "자세한 설명 ".repeat(300));
+    t.f.push_for("작업-가", fixture::text(&long));
+    t.f.push_for("작업-나", fixture::text("알림 답변"));
+    t.ask("둘 다 고쳐 줘").await;
+    let answers = t.answers(2).await;
+    let first = answers.iter().find(|n| n["project_id"] == a.as_str()).unwrap();
+    assert_eq!((first["status"].as_str(), first["title"].as_str(), first["text"].as_str()), (Some("completed"), Some("오류 문구"), Some(long.as_str())), "{first}");
+    assert!(answers.iter().any(|n| n["project_id"] == b.as_str() && n["text"] == "알림 답변"));
+    let messages = t.messages().await;
+    let reply = messages.iter().find(|m| m["role"] == "assistant").unwrap();
+    assert_eq!(reply["content"]["text"], "나눠서 맡길게.");
+    assert_eq!(reply["content"]["main_jobs"].as_array().unwrap().len(), 2, "{reply}");
+    assert_eq!(t.f.requests().len(), 3, "메인 한 번과 작업 두 번만 호출한다");
+    assert!(overview(&t.s).await["jobs"].as_array().unwrap().is_empty());
+
+    // 다음 메인 입력에는 답변의 첫 줄만 들어가고, 맡긴 대화가 후보로 보인다.
+    t.f.push_for(MAIN, fixture::text("응, 둘 다 끝났어."));
+    t.ask("다 됐어?").await;
+    let request = t.main_requests().pop().unwrap();
+    let text = request.to_string();
+    assert!(text.contains("결론 한 줄") && !text.contains("자세한 설명"), "{text}");
+    assert!(text.contains(key(first["session_id"].as_str().unwrap())));
+    assert!(request["tools"].as_array().is_none_or(Vec::is_empty), "메인은 도구 정의를 보내지 않는다");
+    assert!(text.chars().count() < 6_000, "{}", text.chars().count());
+}
+
+#[tokio::test]
+async fn reply_reaches_the_chat_without_the_main_model_and_same_project_runs_in_turn() {
+    let t = setup().await;
+    let (a, b) = (id(&t.s.create_project("a").await), id(&t.s.create_project("b").await));
+    let (one, two) = (id(&t.s.create_session(&a).await), id(&t.s.create_session(&a).await));
+    let other = id(&t.s.create_session(&b).await);
+    let (gated, release) = fixture::gated_text("첫 답");
+    t.f.push_for("요청-일", gated);
+    t.f.push_for("요청-이", fixture::text("둘째 답"));
+    t.f.push_for("요청-삼", fixture::text("셋째 답"));
+    let sent = t.reply(&one, "요청-일").await;
+    assert_eq!(sent["message"]["content"]["main_target"]["session_id"], one.as_str(), "{sent}");
+    t.reply(&two, "요청-이").await;
+    t.reply(&other, "요청-삼").await;
+    // 다른 프로젝트는 기다리지 않고, 같은 프로젝트의 다음 일은 앞일이 끝날 때까지 기다린다.
+    assert_eq!(t.answers(1).await[0]["text"], "셋째 답");
+    let waiting = overview(&t.s).await;
+    let status: Vec<_> = waiting["jobs"].as_array().unwrap().iter().map(|j| j["status"].as_str().unwrap()).collect();
+    assert_eq!(status, ["running", "queued"], "{waiting}");
+    release.send_replace(true);
+    let texts: Vec<_> = t.answers(3).await.iter().map(|n| n["text"].as_str().unwrap().to_owned()).collect();
+    assert_eq!(texts, ["셋째 답", "첫 답", "둘째 답"]);
+    assert!(t.main_requests().is_empty());
+    // 메인에서 답변을 읽은 위치까지만 일한 대화도 읽음이 된다.
+    let unread = || async {
+        let mut found = Vec::new();
+        for session in [&one, &two, &other] {
+            if t.s.get(&format!("/api/v1/sessions/{session}")).await.1["unread"] == true { found.push(session.clone()); }
+        }
+        found
+    };
+    assert_eq!(unread().await.len(), 3);
+    let second = t.messages().await.iter().filter(|m| m["content"]["type"] == "main_answer").nth(1).unwrap()["seq"].clone();
+    assert_eq!(t.s.post("/api/v1/main/seen", json!({ "seq": second })).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(unread().await, [two.clone()]);
+    assert!(t.s.get("/api/v1/recent?filter=all").await.1["items"].as_array().unwrap().is_empty(), "연 적 없는 대화는 최근 목록에 넣지 않는다");
+    // 대상 대화에는 사용자가 쓴 글 그대로 남고, 그 대화에서 쓰던 모델을 이어 쓴다.
+    let (_, m) = t.s.get(&format!("/api/v1/sessions/{one}/messages")).await;
+    assert_eq!(m["items"][0]["content"]["text"], "요청-일");
+    assert_eq!(t.s.get(&format!("/api/v1/sessions/{one}")).await.1["last_model"]["profile_id"], t.profile.as_str());
+}
+
+#[tokio::test]
+async fn waiting_work_can_be_cancelled_and_restart_keeps_what_never_started() {
+    let mut t = setup().await;
+    let a = id(&t.s.create_project("a").await);
+    let sessions = [id(&t.s.create_session(&a).await), id(&t.s.create_session(&a).await), id(&t.s.create_session(&a).await)];
+    let (gated, _release) = fixture::gated_text("끝나지 않음");
+    t.f.push_for("요청-일", gated);
+    t.f.push_for("요청-삼", fixture::text("셋째 답"));
+    t.reply(&sessions[0], "요청-일").await;
+    let second = t.reply(&sessions[1], "요청-이").await;
+    t.reply(&sessions[2], "요청-삼").await;
+    let (status, v) = t.s.post(&format!("/api/v1/main/jobs/{}/cancel", second["job"]["id"].as_str().unwrap()), json!({})).await;
+    assert_eq!((status, v["status"].as_str()), (StatusCode::OK, Some("cancelled")), "{v}");
+    t.s.restart().await;
+    let answers = t.answers(3).await;
+    let of = |session: &str| answers.iter().find(|n| n["session_id"] == session).unwrap();
+    assert_eq!(of(&sessions[1])["status"], "cancelled");
+    assert!(matches!(of(&sessions[0])["status"].as_str(), Some("interrupted" | "cancelled")), "{answers:?}");
+    assert_eq!(of(&sessions[2])["text"], "셋째 답");
+    assert_eq!(t.f.requests().iter().filter(|r| r.to_string().contains("요청-일")).count(), 1, "중단된 일은 다시 실행하지 않는다");
+}
+
+#[tokio::test]
+async fn attachments_follow_the_work_and_unknown_targets_are_reported() {
+    let t = setup().await;
+    let a = id(&t.s.create_project("a").await);
+    let (status, file) = t.s.post("/api/v1/projects/main/attachments", json!({ "name": "note.txt", "data_base64": STANDARD.encode("첨부 본문") })).await;
+    assert_eq!(status, StatusCode::CREATED, "{file}");
+    t.f.push_for(MAIN, jobs("", json!([{ "project": key(&a), "title": "첨부 보기" }])));
+    t.f.push(fixture::text("읽었어"));
+    let (status, v) = t.s.post(&format!("/api/v1/sessions/{}/turns", t.main),
+        json!({ "text": "이 파일 봐 줘", "profile_id": t.profile, "attachments": [file["id"]] })).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{v}");
+    let answer = t.answers(1).await.remove(0);
+    assert_eq!(answer["text"], "읽었어");
+    let (_, m) = t.s.get(&format!("/api/v1/sessions/{}/messages", answer["session_id"].as_str().unwrap())).await;
+    assert_eq!(m["items"][0]["content"]["text"], "이 파일 봐 줘", "쓴 글을 그대로 전한다");
+    assert_eq!(m["items"][0]["content"]["attachments"][0]["project_id"], a.as_str());
+    assert!(t.f.requests().last().unwrap().to_string().contains("첨부 본문"));
+
+    t.f.push_for(MAIN, jobs("맡길게.", json!([{ "project": "없음", "title": "x", "task": "y" }])));
+    t.ask("없는 곳에 맡겨").await;
+    let text = t.messages().await.last().unwrap()["content"]["text"].as_str().unwrap().to_owned();
+    assert!(text.starts_with("맡길게.") && text.contains("맡길 곳을 정하지 못한"), "{text}");
+}
+
+#[tokio::test]
+async fn long_idle_chat_hands_over_its_gist_to_a_new_chat() {
+    let t = setup().await;
+    let a = id(&t.s.create_project("a").await);
+    let old = id(&t.s.create_session(&a).await);
+    t.f.push(fixture::text("지난 결론"));
+    for _ in 0..2 {
+        assert_eq!(t.s.post(&format!("/api/v1/sessions/{old}/messages"), json!({ "text": "길".repeat(199_000) })).await.0, StatusCode::CREATED);
+    }
+    let (_, v) = t.s.post(&format!("/api/v1/sessions/{old}/turns"), json!({ "text": format!("지난 요청 {}", "길".repeat(19_000)), "profile_id": t.profile })).await;
+    t.s.wait_status(v["turn"]["id"].as_str().unwrap(), "completed").await;
+    let sid = old.clone();
+    t.s.server.as_ref().unwrap().app.db.call(move |c| {
+        c.execute("UPDATE turns SET updated_at='2020-01-01T00:00:00Z' WHERE session_id=?1", [sid])?;
+        Ok(())
+    }).await.unwrap();
+    t.f.push_for(MAIN, jobs("", json!([{ "chat": key(&old), "title": "이어서", "task": "이어서-작업" }])));
+    t.f.push_for("이어서-작업", fixture::text("새 답"));
+    t.ask("그거 이어서 해 줘").await;
+    let answer = t.answers(1).await.remove(0);
+    assert_ne!(answer["session_id"], old.as_str(), "{answer}");
+    let request = t.f.requests().pop().unwrap().to_string();
+    assert!(request.contains("지난 결론") && request.contains("지난 요청"));
+    assert!(request.chars().count() < 60_000, "지난 이력 전체를 다시 보내지 않는다");
+    // 화면에는 넘긴 요지를 보이지 않는다. 이어서 말하기로 직접 고른 대화는 길어도 그대로 이어 쓴다.
+    let (_, m) = t.s.get(&format!("/api/v1/sessions/{}/messages", answer["session_id"].as_str().unwrap())).await;
+    assert_eq!(m["items"][0]["content"]["text"], "이어서-작업");
+    t.f.push_for("직접-요청", fixture::text("직접 답"));
+    t.reply(&old, "직접-요청").await;
+    assert_eq!(t.answers(2).await[1]["session_id"], old.as_str());
+}

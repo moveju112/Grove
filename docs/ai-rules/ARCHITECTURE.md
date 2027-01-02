@@ -10,6 +10,7 @@ Grove는 단일 Rust crate 서버와 공용 웹앱/PWA로 구성된다.
 | 영속 상태 | `src/store.rs`의 SQLite·migration·`Db::call` |
 | HTTP 경계 | `src/auth.rs`, `src/error.rs`, `src/idem.rs`, `src/web.rs` |
 | 실행·복구 | `src/runner.rs`, `src/startup.rs`, `src/approvals.rs`, `src/tasks.rs` |
+| 메인 대화 | `src/main_chat.rs`, `web/app/components/MainChat.tsx` |
 | 모델·CLI | `src/provider/`, `src/agent_auth.rs`, `src/history.rs` |
 | 턴 한정 CLI MCP | `src/continuations/bridge.rs`, `src/provider/cli.rs` |
 | 음성 입력 | `src/voice.rs`, `web/app/components/voice/` |
@@ -41,6 +42,8 @@ Claude Code의 `ScheduleWakeup`·`Cron*`·`PushNotification`은 대화형 세션
 사용량 화면의 tok/s는 같은 구간의 출력 토큰과 시간만 사용한다. Codex CLI는 `agentMessage`의 `contentTokenCount`와 `startedAtMs`·`completedAtMs`가 짝지어진 본문 생성 구간을 합산한다. Claude Code는 `result.duration_api_ms`를 사용하며, 재사용한 프로세스에선 직전 누적값을 뺀다. 시간 미보고 CLI·과거 기록에 전체 턴 시간을 대신 넣지 않는다. 저장된 입력 총량에는 캐시 읽기·쓰기가 포함되고, 화면은 새 입력과 캐시를 분리해서 표시한다. `evidence: src/provider/cli/codex.rs`, `evidence: src/provider/cli/claude_session.rs`, `evidence: src/usage/dashboard.rs`, `evidence: web/app/components/usage/dashboardModel.ts`.
 
 외부 CLI는 같은 프로필·프로토콜·시스템 지침에서 Grove의 직전 응답까지 반영한 세션만 재개한다. 직전 Claude 턴이 사용자 중지·사용량 한도·서버 종료·출력 한도로 응답을 확정하지 못했어도, CLI가 응답을 시작한 뒤였고 그 턴의 종료 기록 외에 다른 기록이 끼지 않았으면 같은 세션을 재개하고 중단 사실을 새 입력 앞에 알린다. 중간에 다른 모델을 썼거나 반영 범위가 확인되지 않으면 새 CLI 세션을 시작하고 Grove 이력을 이번 요청과 구분해 전달한다. CLI 자체 세션 기록을 병합하지 않는다. `evidence: src/runner.rs`, `evidence: src/provider/cli.rs`.
+
+메인 대화는 숨은 프로젝트 `main`의 대화 하나이며 모든 프로젝트에 일을 맡긴다. 도구 없이 요청마다 모델을 한 번만 부르고, 답 끝의 `grove-jobs` 블록으로 이어 갈 대화·새 대화·나누기를 정한다. 블록은 답변 확정과 같은 transaction에서 `main_jobs`로 접수하고 화면과 저장된 글에는 남기지 않는다. 후보 대화 찾기, 차례 기다리기, 진행·질문·답변 표시, 이어서 말하기(`POST /main/replies`), 끝난 답변 모으기(`main_answer` note)는 모델을 부르지 않는다. 메인 입력에는 프로젝트·후보 대화·최근 기록을 길이를 제한해 넣고, 맡긴 일의 답변은 첫 줄만 넣는다. 다른 프로젝트의 일은 동시에, 같은 프로젝트의 일은 차례로 시작한다. 재시작하면 시작한 적 없는 일만 이어서 시작하고, 실행 중이던 일은 일반 턴과 같이 중단으로 남긴다. Claude Code는 기본 지침 대신 메인 지침만 보내고, Codex는 CLI 기본 지침을 함께 보낸다. `evidence: src/main_chat.rs`, `evidence: tests/integration/main_chat.rs`.
 
 - **MUST** 서버에 전역적인 현재 프로젝트·대화 상태를 추가하지 않고 요청마다 실행 대상을 명시한다.
   - why: 여러 pane과 기기의 요청 대상이 서로 덮어써지면 안 된다.

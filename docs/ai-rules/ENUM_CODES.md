@@ -6,6 +6,7 @@
 |---|---|
 | 턴 | `src/runner.rs`의 `TURN_TRANSITIONS`, DB CHECK, 웹 투영 |
 | 도구 승인·실행 | `src/approvals.rs`, `src/tools/`, `src/store.rs` |
+| 메인이 맡긴 일 | `src/store.rs`의 `main_jobs` CHECK, `src/main_chat.rs`, `web/app/components/MainChat.tsx` |
 | 프로세스·터미널 | `src/tasks.rs`, `src/terminals.rs`, 재시작 복구 |
 | API 오류 | `src/error.rs`, `web/app/api/client.ts` |
 
