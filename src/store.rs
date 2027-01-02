@@ -1400,6 +1400,11 @@ pub const MIGRATIONS: &[&str] = &[
     );
     UPDATE web_push_subscriptions SET vibrate = 1;
     "#,
+    // 메인에서 답변을 읽어 숨긴 채 만든 최근 항목에 숨긴 시각을 채운다. 그 뒤 직접 말한 대화는 다시 보인다.
+    r#"
+    UPDATE recent_items SET hidden_at = (SELECT MIN(j.created_at) FROM main_jobs j WHERE j.session_id = recent_items.resource_id)
+        WHERE kind = 'session' AND hidden = 1 AND hidden_at IS NULL;
+    "#,
 ];
 
 #[cfg(test)]
@@ -1490,6 +1495,24 @@ mod tests {
         assert_eq!(read("SELECT title FROM sessions WHERE id='s'"), "Canopy");
         assert_eq!(read("SELECT name FROM projects WHERE id='p'"), "메인");
         assert_eq!(read("SELECT title FROM sessions WHERE id='q'"), "메인");
+    }
+
+    #[test]
+    fn hidden_recent_from_main_gets_a_hide_time_but_older_hides_stay() {
+        let c = rusqlite::Connection::open_in_memory().unwrap();
+        let index = super::MIGRATIONS.iter().position(|sql| sql.contains("UPDATE recent_items SET hidden_at")).unwrap();
+        for sql in &super::MIGRATIONS[..index] { c.execute_batch(sql).unwrap(); }
+        c.execute_batch("
+            INSERT INTO projects (id,name,root_path,created_at,updated_at) VALUES ('main','Canopy','/m','t','t'), ('p','p','/p','t','t');
+            INSERT INTO sessions (id,project_id,title,created_at,updated_at) VALUES ('m','main','Canopy','t','t'), ('a','p','a','t','t'), ('b','p','b','t','t');
+            INSERT INTO main_jobs (id,main_session_id,project_id,session_id,title,text,model,owner_key,status,created_at,updated_at)
+                VALUES ('j','m','p','a','a','a','{}','o','completed','2027-01-01T00:00:00Z','t');
+            INSERT INTO recent_items (id,kind,project_id,resource_id,title,last_access_at,hidden) VALUES ('a','session','p','a','a','t',1), ('b','session','p','b','b','t',1);
+        ").unwrap();
+        c.execute_batch(super::MIGRATIONS[index]).unwrap();
+        let hidden_at = |id: &str| c.query_row("SELECT hidden_at FROM recent_items WHERE id=?1", [id], |row| row.get::<_, Option<String>>(0)).unwrap();
+        assert_eq!(hidden_at("a").as_deref(), Some("2027-01-01T00:00:00Z"));
+        assert_eq!(hidden_at("b"), None);
     }
 
     #[test]

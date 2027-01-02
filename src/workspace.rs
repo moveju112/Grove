@@ -45,9 +45,9 @@ pub struct RecentItem {
     /// 가장 최근의 유효한 턴이 성공한 경우의 ID. 완료 확인은 메시지 읽음과 별개다.
     pub completed_turn_id: Option<String>,
     pub completion_unread: bool,
-    /// 대화의 마지막 사용자 메시지 시각(되돌린 메시지 제외). 다른 종류는 없음.
+    /// 대화의 마지막 사용자 메시지 시각(되돌린 메시지와 Canopy가 보낸 요청 제외). 다른 종류는 없음.
     pub last_user_message_at: Option<String>,
-    /// 정렬·시간 범위·경과 표시 기준: 대화는 마지막 사용자 메시지나 확정 답변 중 늦은 시각(없으면 생성 시각), 다른 자원은 마지막 접근 시각.
+    /// 정렬·시간 범위·경과 표시 기준: 대화는 마지막 사용자 메시지나 확정 답변 중 늦은 시각(Canopy가 맡긴 턴 제외, 없으면 생성 시각), 다른 자원은 마지막 접근 시각.
     pub last_activity_at: String,
 }
 
@@ -61,11 +61,19 @@ const RCOLS: &str = "r.id, r.kind, r.project_id, p.name, r.resource_id, r.title,
     (SELECT COUNT(*) FROM tool_calls c WHERE c.session_id = s.id AND c.status = 'pending_approval'), \
     (SELECT COUNT(*) FROM tool_calls c WHERE c.session_id = s.id AND c.status = 'unknown' AND c.reviewed_at IS NULL), \
     COALESCE(s.title, r.title), r.hidden_at, \
-    (SELECT m.created_at FROM messages m WHERE m.session_id = s.id AND m.role = 'user' AND m.rewound_at IS NULL ORDER BY m.seq DESC LIMIT 1), \
+    (SELECT m.created_at FROM messages m WHERE m.session_id = s.id AND m.role = 'user' AND m.rewound_at IS NULL \
+        AND NOT EXISTS (SELECT 1 FROM main_jobs j JOIN turns t ON t.id = j.turn_id WHERE j.turn_id = m.turn_id AND t.request_message_id = m.id) ORDER BY m.seq DESC LIMIT 1), \
     COALESCE((SELECT m.created_at FROM messages m WHERE m.session_id = s.id AND m.rewound_at IS NULL \
-        AND (m.role = 'user' OR (m.role = 'assistant' AND m.history_has_text=1)) \
+        AND ((m.role = 'user' AND NOT EXISTS (SELECT 1 FROM main_jobs j JOIN turns t ON t.id = j.turn_id WHERE j.turn_id = m.turn_id AND t.request_message_id = m.id)) \
+            OR (m.role = 'assistant' AND m.history_has_text=1 AND NOT EXISTS (SELECT 1 FROM main_jobs j WHERE j.turn_id = m.turn_id))) \
         ORDER BY m.seq DESC LIMIT 1), s.created_at, r.last_access_at), \
-    recent_turn.status, recent_turn.id, recent_request.seq, p.icon, p.icon_color, p.icon_photo_sha256";
+    recent_turn.status, recent_turn.id, recent_request.seq, p.icon, p.icon_color, p.icon_photo_sha256, \
+    EXISTS (SELECT 1 FROM main_jobs j WHERE j.turn_id = recent_turn.id)";
+
+/// 사용자가 직접 말한 대화. Canopy가 맡긴 적 있는 대화는 사용자가 그 대화에 직접 보낸 메시지가 있을 때만 해당한다.
+const DIRECT: &str = " AND (NOT EXISTS (SELECT 1 FROM main_jobs j WHERE j.session_id = s.id) \
+    OR EXISTS (SELECT 1 FROM message_history m WHERE m.session_id = s.id AND m.role = 'user' AND m.rewound_at IS NULL \
+        AND COALESCE(json_extract(m.content, '$.source.kind'), 'steer') IN ('steer', 'retry', 'continue')))";
 
 const RFROM: &str = "FROM recent_items r JOIN projects p ON p.id = r.project_id \
     LEFT JOIN sessions s ON r.kind = 'session' AND s.id = r.resource_id \
@@ -177,9 +185,9 @@ pub(crate) fn mark_turn_seen(tx: &Connection, now: &str, session: &str, turn: &s
         "SELECT (SELECT MAX(seq) FROM messages WHERE session_id=?1 AND turn_id=?2), \
          (SELECT m.seq FROM turns t JOIN messages m ON m.id=t.request_message_id WHERE t.id=?2 AND t.status='completed')",
         [session, turn], |r| Ok((r.get(0)?, r.get(1)?)))?;
-    // 연 적 없는 대화는 읽은 위치만 기록하고 최근 목록에는 넣지 않는다. 직접 열면 touch가 다시 보이게 한다.
+    // 연 적 없는 대화는 읽은 위치만 기록하고 최근 목록에는 넣지 않는다. 직접 열거나 그 대화에 직접 말하면 보인다.
     tx.execute(
-        "INSERT INTO recent_items (id, kind, project_id, resource_id, title, last_access_at, view_state, hidden) VALUES (?1,'session',?2,?3,?4,?5,'{}',1) \
+        "INSERT INTO recent_items (id, kind, project_id, resource_id, title, last_access_at, view_state, hidden, hidden_at) VALUES (?1,'session',?2,?3,?4,?5,'{}',1,?5) \
          ON CONFLICT(kind, project_id, resource_id) DO NOTHING",
         params![crate::util::new_id(), s.project_id, session, s.title, now])?;
     let id: String = tx.query_row("SELECT id FROM recent_items WHERE kind='session' AND project_id=?1 AND resource_id=?2", [&s.project_id, session], |r| r.get(0))?;
@@ -268,6 +276,8 @@ pub struct RecentQuery {
     pub project_id: Option<String>,
     /// 시간 범위(RFC3339). 이 시각 이후 활동한 항목과, 범위와 무관하게 고정·실행 중·승인/답변 대기 항목을 보여 준다.
     pub since: Option<String>,
+    /// true면 사용자가 직접 말한 대화만 보여 준다. 탭 상태처럼 모든 대화가 필요한 곳은 생략한다.
+    pub direct: Option<bool>,
     pub offset: Option<i64>,
     pub limit: Option<i64>,
 }
@@ -288,6 +298,7 @@ pub async fn list(State(app): State<App>, _p: Principal, Query(q): Query<RecentQ
     }
     let needle = q.q.unwrap_or_default().to_lowercase();
     let project = q.project_id;
+    let direct = if q.direct == Some(true) { DIRECT } else { "" };
     let since = match q.since.as_deref() {
         None | Some("") => None,
         Some(s) => Some(parse_time(s).ok_or_else(|| ApiError::invalid("since는 RFC3339 시각이어야 합니다"))?),
@@ -301,13 +312,15 @@ pub async fn list(State(app): State<App>, _p: Principal, Query(q): Query<RecentQ
                 "hidden" => " AND r.hidden != 0",
                 _ => "",
             };
+            // Canopy는 사이드바에 늘 있으므로 어느 최근 조회에도 넣지 않는다.
+            let main = crate::main_chat::PROJECT;
             let sql = format!(
-                "SELECT {RCOLS} {RFROM} WHERE r.kind = 'session'{candidates} AND (?1 IS NULL OR r.project_id = ?1)"
+                "SELECT {RCOLS} {RFROM} WHERE r.kind = 'session' AND r.project_id != '{main}'{candidates}{direct} AND (?1 IS NULL OR r.project_id = ?1)"
             );
             let mut st = c.prepare(&sql)?;
             let mut filtered = Vec::new();
-            for row in st.query_map(params![project], recent_from_row)? {
-                let i = row?;
+            for row in st.query_map(params![project], |r| Ok((recent_from_row(r)?, r.get::<_, bool>(29)?)))? {
+                let (i, from_main) = row?;
                 let matches_status = match filter.as_str() {
                     "hidden" => i.hidden,
                     _ if i.hidden => false,
@@ -323,8 +336,9 @@ pub async fn list(State(app): State<App>, _p: Principal, Query(q): Query<RecentQ
                     continue;
                 }
                 let activity = parse_time(&i.last_activity_at);
-                // 고정 항목도 시간 범위를 따른다. 진행 중인 세션만 범위와 무관하게 보인다.
-                if since.is_some_and(|since| !matches!(i.status.as_str(), "queued" | "running" | "awaiting_approval" | "awaiting_input")
+                // 고정 항목도 시간 범위를 따른다. 진행 중인 세션만 범위와 무관하게 보이며, Canopy가 맡긴 진행은 Canopy에서 본다.
+                let active = !from_main && matches!(i.status.as_str(), "queued" | "running" | "awaiting_approval" | "awaiting_input");
+                if since.is_some_and(|since| !active
                     && activity.is_none_or(|at| at < since)) {
                     continue;
                 }
