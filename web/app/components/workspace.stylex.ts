@@ -15,6 +15,7 @@ const runningLine = {
 
 // 앱 탐색과 작업 면의 팔레트. 크기·배치·스크롤은 Layout/Stack 속성이 소유한다.
 export const workspaceStyles = stylex.create({
+    connection: { display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0, width: 28, height: 32 },
     navigation: {
         height: "100%",
         fontSize: 12,
