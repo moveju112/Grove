@@ -11,6 +11,9 @@ export type FileBuffer = {
 };
 export type FileAttempt = { method: "post" | "put"; path: string; body: Record<string, string | null>; key: string };
 
+/// 대화가 없는 프로젝트에 방금 직접 연 파일 탭. 없는 파일이어도 화면을 떠나기 전까지는 오류를 보여 준다.
+export const requestedFileTabs = new Set<string>();
+
 const scope = (project: string, path: string, copy: string) => JSON.stringify([project, path, copy]);
 const bufferKey = (project: string, path: string, copy: string) => `grove.file.buffer.${scope(project, path, copy)}`;
 export const fileAttemptKey = (project: string, path: string, copy: string, kind = "content") => `grove.file.attempt.${JSON.stringify([kind, project, path, copy])}`;

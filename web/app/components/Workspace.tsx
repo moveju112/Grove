@@ -25,6 +25,7 @@ import { applyTabShortcut } from "../state/shortcuts";
 import { useWorkspaceShortcuts } from "./shortcuts/useWorkspaceShortcuts";
 import * as L from "../state/layout";
 import { useProjectLayouts } from "../state/useProjectLayouts";
+import { requestedFileTabs } from "../state/fileState";
 import { useProjectSplits } from "../state/useProjectSplits";
 import { activeProjectSplits, placeProject, projectGeometry } from "../state/projectSplits";
 import { projectLayoutKey } from "../state/projectLayout";
@@ -402,6 +403,11 @@ export function Workspace() {
             }
             leaveUsage();
             const opened = openProjectAt(id, t, how);
+            if (t.kind === "file") void opened.then((result) => {
+                if (!result || L.allTabs(result.layout).some((tab) => tab.kind === "session")) return;
+                const tab = L.focusedLeaf(result.layout).active_tab;
+                if (tab) requestedFileTabs.add(tab);
+            });
             if (fromRecent && !small && t.kind === "session" && how === "here") {
                 void opened.then((result) => {
                     if (!result || request !== openRequest.current) return;
