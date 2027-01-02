@@ -74,6 +74,14 @@ workspace_mode: string,
  */
 folder_id?: string, };
 
+export type ProjectIconCandidate = {
+/**
+ * 프로젝트 폴더 기준 경로
+ */
+path: string, png_base64: string, };
+
+export type ProjectIconCandidates = { items: Array<ProjectIconCandidate>, };
+
 export type ProjectFolder = { id: string, name: string, revision: number, created_at: string, updated_at: string, project_count: number, };
 
 export type Label = { id: string, name: string, color: string, revision: number, created_at: string, updated_at: string,

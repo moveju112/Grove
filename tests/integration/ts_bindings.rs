@@ -29,6 +29,8 @@ fn generate() -> String {
         decl::<grove::voice::VoiceState>(),
         decl::<grove::voice::VoiceStatus>(),
         decl::<grove::projects::Project>(),
+        decl::<grove::project_icon::ProjectIconCandidate>(),
+        decl::<grove::project_icon::ProjectIconCandidates>(),
         decl::<grove::project_folders::ProjectFolder>(),
         decl::<grove::labels::Label>(),
         decl::<grove::sessions::SessionTurnModel>(),
