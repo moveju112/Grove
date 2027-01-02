@@ -79,12 +79,12 @@ for (const [width, height] of [[1280, 900], [930, 900], [390, 844], [360, 560]] 
             await expect(guide).toHaveCount(0);
             const view = sessionView(page, main.session_id);
             await expect(view.getByTestId("model-summary")).toHaveText("Sonnet 5.6");
-            await expect(view.getByTestId("model-effort")).toHaveText("MEDIUM");
+            await expect(view.getByRole("button", { name: "Canopy 모델 설정", exact: true })).toHaveAttribute("title", "Canopy 모델 · Sonnet 5.6 · medium");
             expect(closed).toBe(1);
 
             // 다시 열어도 저절로 뜨지 않고, 안내 버튼으로만 연다.
             await page.reload();
-            await expect(view.getByTestId("model-effort")).toHaveText("MEDIUM");
+            await expect(view.getByRole("button", { name: "Canopy 모델 설정", exact: true })).toHaveAttribute("title", "Canopy 모델 · Sonnet 5.6 · medium");
             await expect(guide).toHaveCount(0);
             await shot("4-다시-보기");
             await page.getByRole("button", { name: "Canopy 안내", exact: true }).click();

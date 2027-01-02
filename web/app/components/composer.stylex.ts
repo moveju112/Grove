@@ -28,6 +28,7 @@ export const composerStyles = stylex.create({
     modelTrigger: { minWidth: 0, flexShrink: 1, minHeight: 32, height: "auto", paddingInline: "var(--spacing-2)", textAlign: "start" },
     // 이 입력창의 모델이 어디에 쓰이는지 알리는 이름표. 좁으면 짧은 이름으로 바뀌고 잘리지 않는다.
     modelLabel: { flexShrink: 0, whiteSpace: "nowrap", color: "var(--text-2)", marginInlineEnd: 4 },
+    modelChevron: { flexShrink: 0, color: "var(--muted)" },
     effortTrigger: { flexShrink: 0, minHeight: 32, height: "auto", paddingInline: 6, gap: 2, color: "var(--muted)" },
     // 추론 막대: 굵은 알약 트랙(28px)과 같은 지름의 손잡이. 칸 위치는 손잡이 반지름만큼 양끝을 띄운다.
     effortPanel: { display: "flex", flexDirection: "column", rowGap: 10 },

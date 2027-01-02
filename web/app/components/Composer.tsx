@@ -218,7 +218,8 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
         () => nativeCommands(projectId, selectedProfile!.id, nativeSession, worktreeId));
     const efforts = modelEfforts(selectedProfile, selectedModel);
     const effortSupported = selectedProfile?.capabilities?.effort !== false;
-    const effortShortcut = eff.mode === "model" && effortSupported && efforts.length > 0;
+    // Canopy 입력창은 추론 강도를 줄에 보이지 않으므로, 보이지 않는 값을 단축키로 바꾸지 않는다.
+    const effortShortcut = !main && eff.mode === "model" && effortSupported && efforts.length > 0;
     const stops = eff.mode === "model" ? effortStops(efforts, effortSupported) : undefined;
     const tiers = selectedProfile?.capabilities.fast ? selectedModel?.service_tiers ?? [] : [];
     const fastTier = tiers.find((tier) => tier.id === "priority");

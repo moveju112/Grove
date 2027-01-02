@@ -1,19 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mkdtempSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { apiCall, composerOption, ensureProfile, login, openSettings, selectChoice, sessionView, state } from "./helpers";
+import { apiCall, composerOption, ensureProfile, login, openSettings, selectChoice, sessionView, setVoice, state } from "./helpers";
 
 // 녹음·변환·전송까지 실제 브라우저 경로를 쓴다. 마이크 소리와 인식 실행 파일만 대역이다(global-setup).
 test.use({
     viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
 });
-
-type Effective = { items: { key: string; layers: { server?: { revision: number } } }[] };
-
-async function setVoice(value: boolean | null) {
-    const item = (await apiCall<Effective>("GET", "/settings/effective")).items.find((entry) => entry.key === "voice.enabled")!;
-    await apiCall("PUT", "/settings/server/-/voice.enabled", { expected_revision: item.layers.server?.revision ?? 0, value });
-}
 
 // Chrome의 가짜 마이크는 신호음 사이가 무음이라 짧은 녹음이 무음으로 걸러질 수 있다. 크기가 일정한 소리를 쓴다.
 async function fakeMicrophone(page: Page, volume: number) {
