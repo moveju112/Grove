@@ -751,10 +751,8 @@ export function Workspace() {
                     <StackItem size="fill" xstyle={workspaceStyles.projects}>
                     {projectPanel}
                     </StackItem>
-                    {/* 먹은 최근이 길면 목록 안에서 스크롤해 프로젝트 자리를 남긴다. */}
-                    <Stack gap={0} paddingInline={2} xstyle={!ink && workspaceStyles.recentDock} data-ui={ink ? "recent-dock" : undefined}>
-                        <RecentPanel warmProject={warmProject} hides={recentHides} open={openRecent} splitGroups={splitGroups} shown={sidebar}
-                            currentSession={ink && layout ? currentSession(layout) : undefined} />
+                    <Stack gap={0} paddingInline={2} xstyle={workspaceStyles.recentDock} data-ui={ink ? "recent-dock" : undefined}>
+                        <RecentPanel warmProject={warmProject} hides={recentHides} open={openRecent} splitGroups={splitGroups} shown={sidebar} />
                         {showSidebarUsage && <PaneVisibility value={sidebar}>
                             <SidebarUsage onOpen={showUsage} onAuthenticate={authenticateUsage} />
                         </PaneVisibility>}
@@ -875,12 +873,6 @@ export function Workspace() {
                 showUsage={showSidebarUsage} onOpenUsage={showUsage} onAuthenticate={authenticateUsage} />}
         </Stack>
     );
-}
-
-function currentSession(layout: L.Layout): string | undefined {
-    const leaf = L.focusedLeaf(layout);
-    const tab = leaf.tabs.find((item) => item.id === leaf.active_tab);
-    return tab?.kind === "session" ? tab.resource_id ?? undefined : undefined;
 }
 
 /// 서버 연결 상태(UI-027). 끊기면 네트워크 문제인지 서버 문제인지와 다음 재시도까지 남은 시간을 보이고, 바로 재시도할 수 있다.
