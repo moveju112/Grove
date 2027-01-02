@@ -105,6 +105,44 @@ class ReleasePush(unittest.TestCase):
                 self.assertEqual(push.prepare_package(commit, version, parent), dest)
                 self.assertEqual(calls, [])
 
+    def test_cloud_package_needs_a_passing_run_and_signs_with_the_installed_binary(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        commit = "c" * 40
+        row = {"id": 7, "display_title": f"release-build {commit}", "status": "completed", "html_url": "https://example.invalid"}
+        for conclusion in ("success", "failure"):
+            with tempfile.TemporaryDirectory() as temp, self.subTest(conclusion=conclusion):
+                parent = Path(temp)
+                install = parent / "install"
+                (install / "releases/old").mkdir(parents=True)
+                (install / "current").write_text("old\n")
+                (install / "releases/old/grove").touch()
+                old = dict(row, conclusion=conclusion)
+                # 실패한 실행은 재사용하지 않고 새로 요청한다. 새 실행도 실패하면 받지 않는다.
+                listed = [old] if conclusion == "success" else [old, dict(old, id=8)]
+                lists = iter(listed)
+                calls = []
+
+                def gh(path, *args):
+                    calls.append((path, *args))
+                    return json.dumps({"workflow_runs": [dict(row, display_title="release-build other"), next(lists)]}) if "/runs?" in path else ""
+
+                with patch.object(push, "gh", side_effect=gh), patch.object(push, "run") as run, \
+                        patch.object(push.time, "sleep"), patch.object(push.deploy, "INSTALL", str(install)), \
+                        patch.object(push, "seal_package") as seal, redirect_stdout(StringIO()):
+                    if conclusion == "success":
+                        push.cloud_package(commit, "0.1.2", parent)
+                        self.assertEqual(seal.call_args.args[1:], ("0.1.2", commit, parent / commit, install / "releases/old/grove"))
+                        self.assertEqual([c.args[0] for c in run.call_args_list], ["git", "gh", "git"])
+                    else:
+                        with self.assertRaises(ValueError):
+                            push.cloud_package(commit, "0.1.2", parent)
+                        seal.assert_not_called()
+                        self.assertEqual([c.args[0] for c in run.call_args_list], ["git"])
+                self.assertEqual(sum("/dispatches" in c[0] for c in calls), int(conclusion == "failure"))
+                for call in run.call_args_list:
+                    self.assertFalse(any(str(a).endswith("refs/heads/main") for a in call.args))
+
     def test_version_step_only_changes_the_product_versions(self):
         self.assertEqual(push.next_patch("0.1.9"), "0.1.10")
         self.assertEqual(push.successors("0.1.27"), ("0.1.28", "0.2.0", "1.0.0"))

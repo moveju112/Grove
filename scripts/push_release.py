@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """승인된 main 푸시: 다음 패치 버전(소스에 직접 올린 다음 minor·major 버전) → GitHub Release → 같은 패키지로 로컬 서버·CLI·Pages 반영.
 
+--cloud는 Rust 전체 검사와 패키징을 GitHub Actions(release-build)에 맡기고 이 호스트는 서명·게시만 한다.
 --skip-local은 GitHub Release 게시까지만 하고 로컬 서버·CLI·Pages는 그대로 둔다(로컬 updater가 게시본을 받는다)."""
 import argparse
 from contextlib import contextmanager
@@ -24,6 +25,7 @@ ROOT = Path(build.ROOT)
 REPO = "moveju112/Grove"
 VERSIONS = ("Cargo.toml", "Cargo.lock", "web/package.json", "web/package-lock.json")
 KEEP_PACKAGES = 5
+CLOUD_WORKFLOW = "release-build.yml"
 
 
 def output(*args):
@@ -223,29 +225,81 @@ def prepare_package(commit, version, parent):
         # 한 번에 넘겨야 두 target을 동시에 빌드한다. ARM64는 압축본만 cross 빌드한다(.deb는 native 빌드 전용).
         # 실행 대신 verify_cross_archive로 구조를 확인한다.
         run(sys.executable, "scripts/build.py", "package", "--targets", f"{deploy.TARGET},{ARM64}", "--deb", cwd=source, env=env, pass_fds=(lock_fd,))
-        pkg = source / "dist/release" / f"grove-{version}-{deploy.TARGET}"
-        receipt = json.loads((pkg / "receipt.json").read_text())
-        manifest = json.loads((pkg / "manifest.json").read_text())
-        if not all(v["executed"] and v["web_status"] == 200 for v in (receipt["verify"], receipt["deb"]["verify"])):
-            raise ValueError("두 패키지의 실행 검증이 필요합니다")
-        names = artifact_names(version)
-        shutil.copy2(source / "dist/release" / f"grove-{version}-{ARM64}" / names[ARM64], pkg / names[ARM64])
-        with (pkg / "SHA256SUMS").open("a") as sums:
-            sums.write(f"{build.sha256(pkg / names[ARM64])}  {names[ARM64]}\n")
-        assets = {}
-        for platform, filename in names.items():
-            asset = pkg / filename
-            assets[platform] = {"url": f"https://github.com/{REPO}/releases/download/v{version}/{filename}",
-                                "size": asset.stat().st_size, "sha256": build.sha256(asset)}
-        unsigned = source / "unsigned.json"
-        unsigned.write_text(json.dumps({"product": "grove", "channel": "stable", "version": version,
-                                       "protocol": manifest["protocol"], "schema": manifest["schema"],
-                                       "issued_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "artifacts": assets}))
-        with package_verifier(pkg, version) as verifier:
-            run(verifier, "release", "sign", "--key", deploy.KEY, unsigned, pkg / "release.json", stdout=subprocess.DEVNULL)
-            verify_package(pkg, version, verifier)
-        (pkg / checked).write_text(commit)
-        pkg.rename(dest)
+        with package_verifier(source / "dist/release" / f"grove-{version}-{deploy.TARGET}", version) as signer:
+            seal_package(source / "dist/release", version, commit, dest, signer)
+    return dest
+
+
+def seal_package(release, version, commit, dest, signer):
+    """build.py가 만든 두 target의 결과를 게시할 한 폴더로 모으고 서명한다."""
+    pkg = release / f"grove-{version}-{deploy.TARGET}"
+    receipt = json.loads((pkg / "receipt.json").read_text())
+    manifest = json.loads((pkg / "manifest.json").read_text())
+    if not all(v["executed"] and v["web_status"] == 200 for v in (receipt["verify"], receipt["deb"]["verify"])):
+        raise ValueError("두 패키지의 실행 검증이 필요합니다")
+    names = artifact_names(version)
+    shutil.copy2(release / f"grove-{version}-{ARM64}" / names[ARM64], pkg / names[ARM64])
+    with (pkg / "SHA256SUMS").open("a") as sums:
+        sums.write(f"{build.sha256(pkg / names[ARM64])}  {names[ARM64]}\n")
+    assets = {}
+    for platform, filename in names.items():
+        asset = pkg / filename
+        assets[platform] = {"url": f"https://github.com/{REPO}/releases/download/v{version}/{filename}",
+                            "size": asset.stat().st_size, "sha256": build.sha256(asset)}
+    unsigned = release / "unsigned.json"
+    unsigned.write_text(json.dumps({"product": "grove", "channel": "stable", "version": version,
+                                   "protocol": manifest["protocol"], "schema": manifest["schema"],
+                                   "issued_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "artifacts": assets}))
+    run(signer, "release", "sign", "--key", deploy.KEY, unsigned, pkg / "release.json", stdout=subprocess.DEVNULL)
+    verify_package(pkg, version, signer)
+    (pkg / "rust-tests-passed").write_text(commit)
+    pkg.rename(dest)
+
+
+def installed_signer():
+    """서명 키는 내려받은 실행 파일에 넘기지 않는다. 이미 설치된 release나 현재 checkout으로 만든 실행 파일만 쓴다."""
+    current = Path(deploy.INSTALL, "current")
+    if current.is_file():
+        binary = Path(deploy.INSTALL, "releases", current.read_text().strip(), "grove")
+        if binary.is_file():
+            return binary
+    return checkout_verifier()
+
+
+def cloud_run(commit):
+    """main의 release-build 중 이 커밋을 직접 요청한 가장 최근 실행."""
+    runs = json.loads(gh(f"actions/workflows/{CLOUD_WORKFLOW}/runs?event=workflow_dispatch&branch=main&per_page=50"))["workflow_runs"]
+    return next((r for r in runs if r["display_title"] == f"release-build {commit}"), None)
+
+
+def cloud_package(commit, version, parent):
+    dest = parent / commit
+    if (dest / "rust-tests-passed").is_file() and (dest / "rust-tests-passed").read_text() == commit:
+        return dest
+    branch = f"refs/heads/release-build/v{version}"
+    # main과 태그는 검사를 통과한 뒤에만 옮긴다. 빌드할 커밋은 임시 브랜치로만 먼저 보낸다.
+    run("git", "push", "--force", "origin", f"{commit}:{branch}", env={**os.environ, "GROVE_RELEASE_PUSH_INTERNAL": "1"})
+    found = cloud_run(commit)
+    if found is None or (found["status"] == "completed" and found["conclusion"] != "success"):
+        failed = found and found["id"]
+        gh(f"actions/workflows/{CLOUD_WORKFLOW}/dispatches", "-X", "POST", "-f", "ref=main", "-f", f"inputs[commit]={commit}")
+        for _ in range(30):
+            time.sleep(2)
+            found = cloud_run(commit)
+            if found and found["id"] != failed:
+                break
+        else:
+            raise ValueError("GitHub에서 시작한 릴리즈 빌드를 찾지 못했습니다")
+    print(f"클라우드 빌드 {found['html_url']}", flush=True)
+    while found["status"] != "completed":
+        time.sleep(10)
+        found = json.loads(gh(f"actions/runs/{found['id']}"))
+    if found["conclusion"] != "success":
+        raise ValueError(f"클라우드 빌드 실패({found['conclusion']}): {found['html_url']}")
+    with tempfile.TemporaryDirectory(dir=parent) as tmp:
+        run("gh", "run", "download", str(found["id"]), "--repo", REPO, "--name", "grove-release", "--dir", tmp)
+        seal_package(Path(tmp), version, commit, dest, installed_signer())
+    run("git", "push", "origin", "--delete", branch, env={**os.environ, "GROVE_RELEASE_PUSH_INTERNAL": "1"})
     return dest
 
 
@@ -299,7 +353,7 @@ def old_packages(parent, current):
     return sorted(packages, key=lambda p: p.stat().st_mtime, reverse=True)[KEEP_PACKAGES - 1:]
 
 
-def publish(plan_only=False, skip_local=False):
+def publish(plan_only=False, skip_local=False, cloud=False):
     if output("git", "branch", "--show-current") != "main":
         raise ValueError("main 브랜치에서 실행하세요")
     origin = output("git", "remote", "get-url", "--push", "origin").removesuffix(".git")
@@ -348,7 +402,7 @@ def publish(plan_only=False, skip_local=False):
                 verify_package(fetched, version, checkout_verifier())
                 fetched.rename(pkg)
     else:
-        pkg = prepare_package(head, version, parent)
+        pkg = (cloud_package if cloud else prepare_package)(head, version, parent)
         # 다른 호스트가 선점한 커밋·태그는 강제로 덮어쓰지 않는다.
         run("git", "push", "--atomic", "origin", f"{head}:refs/heads/main", f"{head}:refs/tags/{tag}",
             env={**os.environ, "GROVE_RELEASE_PUSH_INTERNAL": "1"})
@@ -403,6 +457,7 @@ if __name__ == "__main__":
     parser.add_argument("--plan", action="store_true", help="버전과 동작만 조회")
     parser.add_argument("--install-hook", action="store_true", help="이 checkout의 일반 git push에도 릴리즈 흐름 연결")
     parser.add_argument("--skip-local", action="store_true", help="GitHub Release까지만 게시하고 로컬 서버·CLI·Pages는 두기")
+    parser.add_argument("--cloud", action="store_true", help="Rust 전체 검사와 패키징을 GitHub Actions에서 실행")
     args = parser.parse_args()
     if args.install_hook:
         install_hook()
@@ -412,4 +467,4 @@ if __name__ == "__main__":
         # 같은 호스트의 버전 변경과 업로드·적용을 직렬화한다.
         with open(output("git", "rev-parse", "--absolute-git-dir") + "/grove-push.lock", "a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            publish(skip_local=args.skip_local)
+            publish(skip_local=args.skip_local, cloud=args.cloud)
