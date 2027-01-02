@@ -18,6 +18,7 @@ it("200개를 넘는 목록을 서버 페이지 한도에 맞춰 읽는다", asy
     expect(result.items).toHaveLength(210);
     expect(result.next_offset).toBe(210);
     const params = get.mock.calls.map(([path]) => new URL(path, "http://test").searchParams);
+    expect(params.every((p) => p.get("direct") === "true")).toBe(true);
     expect(params.map((p) => [p.get("limit"), p.get("offset")])).toEqual([["200", null], ["10", "200"]]);
 });
 
