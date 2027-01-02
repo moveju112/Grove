@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { apiCall, ensureProjects, login, openDetails, sessionView, state } from "./helpers";
+import { apiCall, ensureProjects, login, openDetails, sessionView, setServerSetting, state } from "./helpers";
 
 test.skip(process.env.GROVE_E2E_FAKE_CLI !== "1", "GROVE_E2E_FAKE_CLI=1로 실행");
 test.use({ locale: "ko-KR" });
@@ -11,7 +11,8 @@ for (const width of [390, 1400]) {
         test(`${width}px 기존 ${legacyMode}: 진행 설명의 실제 경계를 순서 번호로 구분한다`, async ({ page }, info) => {
             await page.setViewportSize({ width, height: 844 });
             await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
-            await page.addInitScript((reasoning) => localStorage.setItem("grove.device.prefs", JSON.stringify({ reasoning, progressVisibility: "collapse" })), legacyMode);
+            await page.addInitScript((reasoning) => localStorage.setItem("grove.device.prefs", JSON.stringify({ reasoning })), legacyMode);
+            await setServerSetting("display.progress", "collapse");
             const { a } = await ensureProjects();
             const profile = await apiCall<{ id: string }>("POST", "/agent-backends/codex_cli/connect");
             const title = `진행 순서 ${width} ${legacyMode}`;

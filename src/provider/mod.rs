@@ -142,7 +142,7 @@ pub struct ContextUsage {
     pub context_window: Option<u64>,
 }
 
-/// 표시용 CLI 이벤트 순서. 추론 원문과 도구 입력·출력은 담지 않는다.
+/// 표시용 CLI 이벤트 순서. CLI가 표시용으로 내준 생각 요약만 담고 도구 입력·출력은 담지 않는다.
 #[derive(Debug, Clone, PartialEq, Serialize, ts_rs::TS)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum CliWorkStep {

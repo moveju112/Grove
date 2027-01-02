@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import { Stack } from "../ui/Stack";
 import { Text } from "../ui/Text";
 import { List, ListItem } from "../ui/List";
@@ -5,7 +6,8 @@ import type { CliActivity, CliWorkStep, FileChangeRef, LiveProgress } from "../a
 import { DetailDialog } from "./ui/Controls";
 import { Markdown } from "./Markdown";
 import { When } from "./When";
-import { CliFileChanges, CliInlineEdit } from "./CliFileChanges";
+import { WorkFlow, type FlowStep } from "./WorkFlow";
+import type { WorkFlowStyle } from "../state/chatDisplay";
 
 export type ResponseContent = {
     text?: string;
@@ -20,6 +22,7 @@ export type ResponseContent = {
     cli_activity_omitted?: number;
     cli_work?: CliWorkStep[];
     cli_file_changes?: FileChangeRef[];
+    provider_ms?: number | null;
 };
 
 const NO_PRIOR: readonly ResponseContent[] = [];
@@ -59,12 +62,11 @@ const TOOL_LABEL: Readonly<Record<string, string>> = {
     file_change: "파일 변경", shell: "명령 실행", web_search: "웹 검색", tool: "도구 실행",
 };
 const COMMAND_LABEL: Readonly<Record<string, string>> = { read: "파일 읽기", search: "검색", listFiles: "파일 목록" };
-const FILE_ACTION_LABEL: Readonly<Record<string, string>> = { add: "파일 추가", update: "파일 수정", delete: "파일 삭제" };
-const STATUS_LABEL: Readonly<Record<string, string>> = { completed: "완료", failed: "실패", denied: "거부됨", declined: "거부됨" };
+const STATUS_LABEL: Readonly<Record<string, string>> = { failed: "실패", denied: "거부됨", declined: "거부됨" };
 
-function activityLabel(item: CliActivity) {
-    if (item.kind === "command" && item.action && Object.hasOwn(COMMAND_LABEL, item.action)) return COMMAND_LABEL[item.action];
-    return Object.hasOwn(TOOL_LABEL, item.name) ? TOOL_LABEL[item.name] : item.name;
+function activityLabel(item: CliActivity): string {
+    if (item.kind === "command" && item.action && Object.hasOwn(COMMAND_LABEL, item.action)) return COMMAND_LABEL[item.action] ?? item.name;
+    return Object.hasOwn(TOOL_LABEL, item.name) ? TOOL_LABEL[item.name] ?? item.name : item.name;
 }
 
 function runningLabel(item?: CliActivity) {
@@ -117,29 +119,6 @@ function activityStatus(item: CliActivity, active: boolean) {
     return item.status && Object.hasOwn(STATUS_LABEL, item.status) ? STATUS_LABEL[item.status] : undefined;
 }
 
-function detailedActivityLabel(item: CliActivity) {
-    if (item.kind === "file_change" && item.action && Object.hasOwn(FILE_ACTION_LABEL, item.action)) return FILE_ACTION_LABEL[item.action];
-    if (item.operations && item.operations.length > 1) {
-        return item.operations.map((action) => Object.hasOwn(COMMAND_LABEL, action) ? COMMAND_LABEL[action] : TOOL_LABEL.shell).join(" · ");
-    }
-    return activityLabel(item);
-}
-
-function CliWork({ responses, open, active }: { responses: readonly ResponseContent[]; open: boolean; active: boolean }) {
-    const entries = responses.flatMap((response) => response.cli_activity ?? []);
-    if (!entries.length) return null;
-    const omitted = responses.reduce((total, response) => total + (response.cli_activity_omitted ?? 0), 0);
-    return <DetailDialog key={String(open)} label="CLI 작업" title="CLI 작업" data-testid="cli-work" inline={open}>
-        {omitted > 0 && <Text type="supporting" color="secondary">이전 작업 {omitted}건은 기록 한도를 넘었어요.</Text>}
-        <List density="compact" aria-label="CLI 작업 내역">
-            {entries.map((item, index) => <ListItem key={index} align="first-line" data-testid="cli-work-item"
-                label={<Text type="supporting">{activityLabel(item)}{item.program && <> · {item.program}</>}</Text>}
-                description={item.paths?.map((path, i) => <Text key={i} display="block" type="supporting" maxLines={1}>{path}</Text>)}
-                endContent={<Text type="supporting" color="secondary" textWrap="nowrap">{activityStatus(item, active)}</Text>} />)}
-        </List>
-    </DetailDialog>;
-}
-
 function cliAnswerIndex(content: ResponseContent, live: boolean) {
     const index = (content.cli_work?.length ?? 0) - 1;
     const last = content.cli_work?.[index];
@@ -179,50 +158,41 @@ function workRows(content: ResponseContent, live: boolean, prior: boolean): Work
     });
 }
 
-function OrderedCliWork({ content, prior, open, active, live }: {
-    content: ResponseContent; prior: readonly ResponseContent[]; open: boolean; active: boolean; live: boolean;
-}) {
-    const previous = prior.flatMap((response) => workRows(response, false, true));
-    const entries = [...previous, ...workRows(content, live, false)];
-    const responses = [...prior, content];
-    const omitted = responses.reduce((total, response) => total + (response.cli_activity_omitted ?? 0), 0);
-    const changes = [...new Map(responses.flatMap((response) => (response.cli_file_changes ?? []).map((change) => [change.id, change] as const))).values()];
-    if (!entries.length && !changes.length && !omitted) return null;
-    return <DetailDialog key={String(open)} label="작업 과정" title="작업 과정" data-testid="cli-work" inline={open}>
-        {omitted > 0 && <Text type="supporting" color="secondary">이전 작업 {omitted}건은 기록 한도를 넘었어요.</Text>}
-        {entries.length > 0 && <List density="compact" aria-label="작업 진행 순서">
-            {entries.map((step, index) => {
-                if (step.kind === "text") return <ListItem key={index} align="first-line" data-testid="cli-work-text"
-                    label={<Markdown text={step.text} />} />;
-                if (step.kind === "thinking") return <ListItem key={index} data-testid="cli-work-thinking"
-                    label={<Text type="supporting" color="secondary">{active && !step.done && index === entries.length - 1 ? "생각 중…" : "생각함"}</Text>}
-                    description={step.summary && <Markdown text={step.summary} />} />;
-                const item = step.item;
-                return <ListItem key={index} align="first-line" data-testid="cli-work-item"
-                    label={<Text type="supporting">{detailedActivityLabel(item)}{item.program && <> · {item.program}</>}</Text>}
-                    description={<>
-                        {item.paths?.filter((path) => !item.edits?.some((edit) => edit.path === path))
-                            .map((path, i) => <Text key={i} type="supporting" maxLines={1}>{path}</Text>)}
-                        {item.edits?.map((edit, i) => <CliInlineEdit key={i} edit={edit} />)}
-                        {(item.duration_ms != null || item.exit_code != null) && <Text display="block" type="supporting" color="secondary">
-                            {[item.exit_code != null ? `종료 코드 ${item.exit_code}` : null,
-                                item.duration_ms != null ? `${(item.duration_ms / 1000).toLocaleString("ko-KR", { maximumFractionDigits: 3 })}초` : null]
-                                .filter(Boolean).join(" · ")}
-                        </Text>}
-                    </>}
-                    endContent={<Text type="supporting" color="secondary" textWrap="nowrap">{activityStatus(item, active && index >= previous.length)}</Text>} />;
-            })}
-        </List>}
-        {changes.length > 0 && <CliFileChanges changes={changes} />}
-    </DetailDialog>;
+const EDIT_TOOLS: readonly string[] = ["Edit", "MultiEdit", "Write", "NotebookEdit"];
+const isEdit = (item: CliActivity) => item.kind === "file_change" || EDIT_TOOLS.includes(item.name) || !!item.edits?.length;
+
+/// 흐름에는 진행 글, 내용이 있는 생각, 파일 수정만 둔다. 명령·읽기·검색은 실행 중 상태 줄이 알려 준다.
+function flowRows(content: ResponseContent, live: boolean, prior: boolean): WorkRow[] {
+    return workRows(content, live, prior).filter((row) => row.kind === "text" ? !!row.text.trim()
+        : row.kind === "thinking" ? !!row.summary?.trim() : isEdit(row.item));
 }
 
-export function AssistantResponse({ content, prior, live = false, showProgress = true, showCliActivity = false, progressOpen = live, progressActive = live, progressStart = 1 }: {
+/// 작업 과정으로 보일 내용이 있는지. 명령만 실행한 응답은 빈 카드를 남기지 않는다.
+export function hasWorkFlow(content: ResponseContent): boolean {
+    return !!content.cli_file_changes?.length || flowRows(content, false, true).length > 0;
+}
+
+function CliWorkFlow({ content, prior, active, live, ...props }: {
+    content: ResponseContent; prior: readonly ResponseContent[]; active: boolean; live: boolean;
+} & Pick<ComponentProps<typeof WorkFlow>, "open" | "look" | "flowId">) {
+    const previous = prior.flatMap((response) => flowRows(response, false, true));
+    const responses = [...prior, content];
+    const steps = [...previous, ...flowRows(content, live, false)].map((row, index): FlowStep => row.kind !== "tool"
+        ? { kind: row.kind, text: (row.kind === "text" ? row.text : row.summary)! }
+        : { kind: "edit", item: row.item, label: activityLabel(row.item), status: activityStatus(row.item, active && index >= previous.length) });
+    return <WorkFlow {...props} steps={steps} changes={responses.flatMap((response) => response.cli_file_changes ?? [])}
+        ms={responses.reduce((total, response) => total + (response.provider_ms ?? 0), 0)} />;
+}
+
+export function AssistantResponse({ content, prior, live = false, showProgress = true, showCliActivity = false, progressOpen = live, progressActive = live, progressStart = 1, flowId, flowStyle }: {
     content: ResponseContent; prior?: readonly ResponseContent[]; live?: boolean; showProgress?: boolean; showCliActivity?: boolean;
     progressOpen?: boolean; progressActive?: boolean; progressStart?: number;
+    /** 펼친 작업 과정을 기억하는 이름(메시지 ID). */
+    flowId?: string;
+    flowStyle?: WorkFlowStyle;
 }) {
     const { progress, answer: legacyAnswer } = foldResponseEntries(content, prior);
-    const ordered = showCliActivity && [...(prior ?? NO_PRIOR), content].some((response) => response.cli_work || response.cli_file_changes?.length);
+    const ordered = showCliActivity && [...(prior ?? NO_PRIOR), content].some((response) => response.cli_work || response.cli_activity?.length || response.cli_file_changes?.length);
     const answer = ordered ? cliWorkAnswer(content, live) ?? legacyAnswer : legacyAnswer;
     const prefix = live ? "partial" : "msg";
     return <Stack gap={2} width="100%" maxWidth="100%">
@@ -235,8 +205,7 @@ export function AssistantResponse({ content, prior, live = false, showProgress =
                     </Text>} />)}
             </List>
         </DetailDialog>}
-        {ordered ? <OrderedCliWork content={content} prior={prior ?? NO_PRIOR} open={progressOpen} active={progressActive} live={live} />
-            : showCliActivity && <CliWork responses={[...(prior ?? NO_PRIOR), content]} open={progressOpen} active={progressActive} />}
+        {ordered && <CliWorkFlow content={content} prior={prior ?? NO_PRIOR} open={progressOpen} active={progressActive} live={live} flowId={flowId} look={flowStyle} />}
         {answer && <Stack gap={1} width="100%" maxWidth="100%" data-testid={`${prefix}-answer`}>
             <Text display="block" type="supporting" color="secondary" data-ui="answer-label">{live ? "응답 중" : "답변"}</Text>
             <Markdown text={answer} />

@@ -234,14 +234,15 @@ for (const width of [390, 1280]) {
             expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
             const head = answers.filter({ hasText: "5분으로 바꿨어." }).last().getByTestId("main-origin");
-            // 작업 과정도 일반 대화처럼 `진행사항 보기` 설정을 따른다. 기본값에서는 진행 글만 보이고 도구 작업 줄은 숨긴다.
+            // 작업 과정도 일반 대화처럼 `진행사항 보기` 설정을 따른다. 기본값에서는 진행 글만 보이고, 명령 줄은 어느 설정에서도 보이지 않는다.
             await page.route(`**/api/v1/sessions/${worked}/messages*`, async (route) => {
                 const response = await route.fetch(), body = await response.json() as { items: { role: string; content: Record<string, unknown> }[] };
                 const last = body.items.filter((item) => item.role === "assistant").at(-1);
                 if (last) Object.assign(last.content, {
                     response_parts: ["설정 파일을 확인할게.", last.content.text],
-                    cli_work: [{ kind: "text", phase: "commentary", text: "설정 파일을 확인할게." }, { kind: "tool", index: 0 }, { kind: "text", phase: "final_answer", text: last.content.text }],
-                    cli_activity: [{ kind: "command", name: "shell", status: "completed", program: "ls" }],
+                    cli_work: [{ kind: "text", phase: "commentary", text: "설정 파일을 확인할게." }, { kind: "tool", index: 0 }, { kind: "tool", index: 1 }, { kind: "text", phase: "final_answer", text: last.content.text }],
+                    cli_activity: [{ kind: "command", name: "shell", status: "completed", program: "ls" },
+                        { kind: "tool", name: "Edit", status: "completed", paths: ["src/limit.ts"] }],
                 });
                 await route.fulfill({ response, json: body });
             });
@@ -253,12 +254,14 @@ for (const width of [390, 1280]) {
                 await expect(peek.getByLabel("메시지 입력")).toHaveCount(0);
                 await expect(peek).not.toHaveAttribute("data-covers");
                 await expect(peek).toContainText("설정 파일을 확인할게.");
-                await expect(peek).not.toContainText("명령 실행");
-                await openSettings(page, "local");
+                await expect(peek).not.toContainText(/명령 실행|limit\.ts/);
+                await openSettings(page, "daemon");
                 await page.getByLabel("설정 검색").fill("대화 표시");
-                await selectChoice(page.getByRole("combobox", { name: "진행사항 보기" }), "detailed");
+                await selectChoice(page.getByRole("combobox", { name: "진행사항 보기", exact: true }), "detailed");
+                await expect(page.getByTestId("setting-display.progress")).toContainText("저장됨");
                 await page.getByRole("button", { name: "설정 닫기", exact: true }).click();
-                await expect(peek).toContainText("명령 실행 · ls");
+                await expect(peek).toContainText("limit.ts");
+                await expect(peek).not.toContainText("명령 실행");
                 await view.getByLabel("메시지 입력").fill("쓰던 글");
                 await shot("4-옆패널");
                 // 나란히 놓기에 좁은 창에서는 대화 자리를 덮는다.

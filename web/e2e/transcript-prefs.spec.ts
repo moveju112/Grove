@@ -57,6 +57,7 @@ test("진행 설명 설정을 유지하고 Grove 도구 기록과 추론 요약�
     await expect(page.getByLabel("답만 보기", { exact: true })).toHaveCount(0);
     await selectChoice(setting, "hidden");
     await expect(setting).toContainText("안 보기");
+    await expect(page.getByTestId("setting-display.progress")).toContainText("저장됨");
     await closeSettings();
     await expect(answer).toBeVisible();
     await expect(view.getByTestId("msg-reasoning")).toHaveCount(0);
@@ -75,6 +76,7 @@ test("진행 설명 설정을 유지하고 Grove 도구 기록과 추론 요약�
 
     await openSettings();
     await selectChoice(setting, "expanded");
+    await expect(page.getByTestId("setting-display.progress")).toContainText("저장됨");
     await closeSettings();
     await expect(answer.getByTestId("progress-step").getByRole("paragraph")).toHaveText(["파일 목록을 확인할게."]);
 });

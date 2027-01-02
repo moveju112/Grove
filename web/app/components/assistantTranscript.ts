@@ -1,6 +1,6 @@
 import type { Message } from "../api/generated";
 import type { Attachment } from "../state/sendRecovery";
-import { cliWorkAnswer, foldResponseEntries, type ResponseContent } from "./AssistantResponse";
+import { cliWorkAnswer, foldResponseEntries, hasWorkFlow, type ResponseContent } from "./AssistantResponse";
 
 type LiveResponse = ResponseContent & { turn_id: string };
 type SavedContent = ResponseContent & { attachments?: Attachment[] };
@@ -51,8 +51,8 @@ export function assistantTranscript(messages: readonly Message[], live?: LiveRes
                 const steps = work.slice(start, index).filter((entry) => entry.kind !== "steer" && entry !== answer);
                 if (steps.length) {
                     const blocks = beforeSteer.get(user.id) ?? [];
-                    blocks.push({ cli_work: steps, cli_activity: content.cli_activity, response_parts: content.response_parts, pending_work: true });
-                    beforeSteer.set(user.id, blocks);
+                    const block: ResponseContent = { cli_work: steps, cli_activity: content.cli_activity, response_parts: content.response_parts, pending_work: true };
+                    if (hasWorkFlow(block)) beforeSteer.set(user.id, [...blocks, block]);
                 }
                 start = index + 1;
             }
@@ -126,8 +126,7 @@ export function assistantTranscript(messages: readonly Message[], live?: LiveRes
         const prior = liveHere ? saved : saved.slice(0, -1);
         const attachments = [...new Map(saved.flatMap((step) => (step.attachments ?? []).map((a) => [a.id, a] as const))).values()];
         const view = foldResponseEntries(content, prior);
-        const hasCliActivity = showCliActivity && [...prior, content].some((step) =>
-            step.cli_work?.length || step.cli_activity?.length || step.cli_file_changes?.length);
+        const hasCliActivity = showCliActivity && [...prior, content].some(hasWorkFlow);
         if (!liveHere && !attachments.length && !view.answer.trim() && (!showProgress || !view.progress.length) && !hasCliActivity) continue;
         assistants.set(message.id, { latest: group.at(-1)!, content, prior, attachments, live: liveHere,
             progressStart: number(message.turn_id, view.progress.length) });

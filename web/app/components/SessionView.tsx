@@ -16,6 +16,7 @@ import { ActionMenu, DetailDialog, Panel, ToolsTrigger, Workbench } from "./ui/C
 import { Suspense, lazy, memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { FileLinkContext, FileRefContext, Markdown } from "./Markdown";
 import { usePrefs } from "../state/device";
+import { useChatDisplay, type WorkFlowStyle } from "../state/chatDisplay";
 import { When } from "./When";
 import { requestFocus, useFocusRequest } from "../state/focus";
 import { appendQuote } from "../state/quote";
@@ -75,7 +76,8 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange, 
         return () => document.removeEventListener("visibilitychange", changed);
     }, []);
     const serverBlocked = useServerBlockReason();
-    const prefs = usePrefs("progressVisibility", "fontSize", "theme");
+    const prefs = usePrefs("fontSize", "theme");
+    const display = useChatDisplay();
     const session = useQuery<Session>(`session:${sessionId}`, () => readConversation.session(sessionId));
     useEffect(() => {
         if (session.data) onTitleChange(session.data.title);
@@ -309,9 +311,9 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange, 
     const latestFirst = latest.data?.items[0]?.seq ?? Number.MAX_SAFE_INTEGER;
     const messages = [...older.filter((m) => m.seq < latestFirst), ...(latest.data?.items ?? [])];
     const liveResponse = partial?.text === undefined ? undefined : partial;
-    const showProgress = prefs.progressVisibility !== "hidden";
-    // 도구 작업은 Canopy 옆에서 볼 때도 `진행사항 보기` 설정을 따른다.
-    const showCliActivity = prefs.progressVisibility === "detailed";
+    const showProgress = display.progress !== "hidden";
+    // 생각·코드 수정의 흐름은 Canopy 옆에서 볼 때도 `진행사항 보기` 설정을 따른다.
+    const showCliActivity = display.progress === "detailed";
     const transcript = assistantTranscript(previewing ? targetPage.items : messages, previewing ? undefined : liveResponse, showProgress, showCliActivity);
     // 이미 에이전트에 넘긴 추가 메시지는 회수할 수 없으므로 대기 목록 대신 대화 끝에 보인다. 접수된 실제 메시지와 겹치지 않게 한다.
     const followups = useQuery<{ items: Followup[] }>(`followups:${sessionId}`, () => api.get(`/sessions/${sessionId}/followups`));
@@ -333,7 +335,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange, 
         pinned.current = true;
     }, [sentKey]); // eslint-disable-line react-hooks/exhaustive-deps
     const isActiveTurn = (turnId: string | null) => !!active && active.id === turnId;
-    const progressOpen = (turnId: string | null) => peek || prefs.progressVisibility === "expanded" || isActiveTurn(turnId);
+    const progressOpen = (turnId: string | null) => peek || display.progress === "expanded" || isActiveTurn(turnId);
     const groupedSeq = (seq: number | null) => seq === null ? null : transcript.anchors.get(seq) ?? seq;
     // 앞에 붙인 페이지와 측정 높이의 위치 보정은 VirtualMessages가 같은 읽기 anchor로 처리한다.
     // 이전 페이지 조회는 대화마다 하나만 진행한다. 첫 응답 전에 다시 눌러도 같은 요청을 공유하고, 도착한 페이지는 seq로 합친다.
@@ -618,7 +620,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange, 
                 >
                     <FileLinkContext.Provider value={project.data ? { projectId, rootPath: project.data.root_path } : null}>
                     <VirtualMessages key={`${tabId}:${latest.data?.timeline_revision ?? 0}`} messages={[...foldRows(shownRows), ...sendingRows]}
-                        targetSeq={groupedSeq(focusSeq ?? position?.anchorSeq ?? null)} presentationKey={JSON.stringify([prefs.progressVisibility, prefs.fontSize, prefs.theme])}
+                        targetSeq={groupedSeq(focusSeq ?? position?.anchorSeq ?? null)} presentationKey={JSON.stringify([display.progress, display.workFlow, prefs.fontSize, prefs.theme])}
                         onTargetReached={(seq) => {
                             if (focusSeq == null) return;
                             setHighlight(seq);
@@ -647,14 +649,14 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange, 
                         <Stack gap={0} key={m.id} xstyle={highlight === m.seq && chatLayout.focusHit} data-seq={m.seq} data-highlighted={highlight === m.seq}>
                             {preceding && <ChatMessage sender="assistant" data-testid="pre-steer-progress"
                                 name={<AssistantIdentity name="어시스턴트" />}>
-                                <AssistantResponse content={preceding.content} prior={preceding.prior} progressStart={preceding.start}
-                                    showCliActivity={showCliActivity}
+                                <AssistantResponse content={preceding.content} prior={preceding.prior} flowId={`before:${m.id}`} progressStart={preceding.start}
+                                    showCliActivity={showCliActivity} flowStyle={display.workFlow}
                                     progressOpen={progressOpen(m.turn_id)} progressActive={isActiveTurn(m.turn_id)} />
                             </ChatMessage>}
                             {answered.get(m.id)?.map((call) => <AnsweredQuestion key={call.id} call={call} />)}
                             {m.role === "assistant"
                                 ? <AssistantTurn row={transcript.assistants.get(m.id)!}
-                                    showProgress={showProgress} showCliActivity={showCliActivity} progressOpen={progressOpen(m.turn_id)} progressActive={isActiveTurn(m.turn_id)}
+                                    showProgress={showProgress} showCliActivity={showCliActivity} flowStyle={display.workFlow} progressOpen={progressOpen(m.turn_id)} progressActive={isActiveTurn(m.turn_id)}
                                     onFork={archived || main || peek ? undefined : () => void act(() => fork(transcript.assistants.get(m.id)!.latest.seq, true))} forkBusy={forking.busy} />
                                 : m.id === folding?.id
                                 ? <CompactionFold sessionId={sessionId} record={m.content as CompactionRecord} open={!folded} onToggle={toggleFold} />
@@ -684,7 +686,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange, 
                     <ChatMessage sender="assistant" data-testid="partial"
                         name={<LiveIdentity content={transcript.liveTail.content} />}>
                         <AssistantResponse content={transcript.liveTail.content} progressStart={transcript.liveTail.start} live
-                            showProgress={showProgress} showCliActivity={showCliActivity} />
+                            showProgress={showProgress} showCliActivity={showCliActivity} flowStyle={display.workFlow} />
                     </ChatMessage>
                 )}
                 {main && !previewing && <MainJobs copyId={tabId} open={open} act={act} />}
@@ -901,8 +903,8 @@ function LiveIdentity({ content }: { content: ResponseContent }) {
     return <AssistantIdentity name="어시스턴트" detail={liveDetail(content, seconds)} />;
 }
 
-function AssistantTurn({ row, showProgress, showCliActivity, progressOpen, progressActive, onFork, forkBusy = false }: {
-    row: AssistantRow; showProgress: boolean; showCliActivity: boolean; progressOpen: boolean; progressActive: boolean;
+function AssistantTurn({ row, showProgress, showCliActivity, flowStyle, progressOpen, progressActive, onFork, forkBusy = false }: {
+    row: AssistantRow; showProgress: boolean; showCliActivity: boolean; flowStyle: WorkFlowStyle; progressOpen: boolean; progressActive: boolean;
     onFork?: () => void; forkBusy?: boolean;
 }) {
     const { latest, content, prior, attachments, live } = row;
@@ -916,8 +918,8 @@ function AssistantTurn({ row, showProgress, showCliActivity, progressOpen, progr
         name={answerFooter ? <VisuallyHidden>어시스턴트</VisuallyHidden> : <GroveText type="inherit" color="secondary" data-testid="msg-who">
             {live ? <LiveIdentity content={content} /> : <AssistantIdentity name="어시스턴트" detail={detail} />}
         </GroveText>}>
-        <AssistantResponse content={content} prior={prior} live={live} showProgress={showProgress} showCliActivity={showCliActivity} progressOpen={progressOpen}
-            progressActive={progressActive} progressStart={row.progressStart} />
+        <AssistantResponse content={content} prior={prior} live={live} showProgress={showProgress} showCliActivity={showCliActivity} flowStyle={flowStyle} progressOpen={progressOpen}
+            progressActive={progressActive} progressStart={row.progressStart} flowId={latest.id} />
         {!live && answer.trim() && <Stack direction="horizontal" align="center" gap={2}>
             <CopyButton text={answer} />
             {/* 분기 중에도 자리를 지켜 뒤의 시각이 밀리지 않게 한다. */}

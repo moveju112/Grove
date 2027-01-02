@@ -463,6 +463,27 @@ pub fn observe(planned: &Planned, root: &Path) -> Value {
 }
 
 /// 간단한 줄 단위 unified diff(LCS). 승인 화면 표시용.
+/// 추가·삭제한 줄 수. 내용 미리보기와 달리 자르지 않으며, 비교가 너무 크면 세지 않는다.
+pub(crate) fn line_stat(a: &str, b: &str) -> Option<(u32, u32)> {
+    const MAX_CELLS: usize = 1_000_000;
+    let (a, b): (Vec<&str>, Vec<&str>) = (a.lines().collect(), b.lines().collect());
+    let pre = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let suf = a[pre..].iter().rev().zip(b[pre..].iter().rev()).take_while(|(x, y)| x == y).count();
+    let (a, b) = (&a[pre..a.len() - suf], &b[pre..b.len() - suf]);
+    if a.len() * b.len() > MAX_CELLS { return None; }
+    let mut common = vec![0u32; b.len() + 1];
+    for x in a {
+        let mut diagonal = 0;
+        for (j, y) in b.iter().enumerate() {
+            let above = common[j + 1];
+            common[j + 1] = if x == y { diagonal + 1 } else { above.max(common[j]) };
+            diagonal = above;
+        }
+    }
+    let same = common[b.len()];
+    Some((u32::try_from(b.len()).ok()? - same, u32::try_from(a.len()).ok()? - same))
+}
+
 pub fn unified_diff(a: &str, b: &str, ctx: usize) -> String {
     const PREVIEW_BYTES: usize = 32 * 1024;
     let al: Vec<&str> = a.lines().collect();
@@ -702,6 +723,11 @@ mod tests {
 
     #[test]
     fn diff_shows_changes() {
+        assert_eq!(line_stat("a\nb\nc\nd\n", "a\nB\nc\nx\ny\nd\n"), Some((3, 1)));
+        assert_eq!(line_stat("a\nb\nc\n", "b\nc\na\n"), Some((1, 1)));
+        assert_eq!(line_stat("", "a\nb\n"), Some((2, 0)));
+        assert_eq!(line_stat("a\n", ""), Some((0, 1)));
+        assert_eq!(line_stat(&"a\n".repeat(1001), &"b\n".repeat(1000)), None);
         let d = unified_diff("a\nb\nc\n", "a\nB\nc\n", 1);
         assert!(d.contains("-b\n") && d.contains("+B\n"), "{d}");
     }

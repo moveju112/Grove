@@ -62,13 +62,6 @@ export const vineStyleOptions = [
     { value: "grow", label: "자라는 줄기" },
 ] as const;
 
-export const progressVisibilityOptions = [
-    { value: "expanded", label: "항상 펼치기" },
-    { value: "collapse", label: "완료 후 접기" },
-    { value: "detailed", label: "도구 작업까지 보기" },
-    { value: "hidden", label: "안 보기" },
-] as const;
-
 // 넓은 화면에서 탐색 영역을 두는 자리. 가로 모드는 왼쪽 사이드바, 세로 모드는 하단 패널이다.
 export const navigationLayoutOptions = [
     { value: "landscape", label: "가로 모드" },
@@ -93,7 +86,6 @@ export type Prefs = {
     confirmTerminalPaste: boolean;
     keyboardShortcuts: KeyboardShortcuts;
     runningSendMode: FollowKind;
-    progressVisibility: (typeof progressVisibilityOptions)[number]["value"];
     activityDisplay: (typeof activityDisplayOptions)[number]["value"];
     sessionVineLength: "short" | "medium" | "long";
     sessionVineSpeed: "slow" | "normal" | "fast";
@@ -135,7 +127,6 @@ export const defaultPrefs: Prefs = {
     recentWindows: [...DEFAULT_RECENT_WINDOWS], recentWindow: DEFAULT_RECENT_WINDOW,
     showAllModels: false,
     runningSendMode: "steer",
-    progressVisibility: "collapse",
     keyboardShortcuts: DEFAULT_SHORTCUTS,
     activityDisplay: "animatedAll", sessionVineLength: "medium", sessionVineSpeed: "normal", sessionVineSize: "normal", sessionVineStyle: "orbit", sessionVineGroups: 2,
 };
@@ -145,7 +136,7 @@ const VINE_SPEEDS: readonly Prefs["sessionVineSpeed"][] = ["slow", "normal", "fa
 const PREFS_EVENT = "grove-prefs";
 const OLD_NOTICE_PREFS = ["noticeErrorSeconds", "noticeQuestionSeconds", "noticeDoneSeconds"] as const;
 // 없애거나 기본값으로 고정한 설정. 예전 기기에 남은 저장값은 읽지 않는다.
-const REMOVED_PREFS = ["reasoning", "design", "sessionVines", "clock", "timeStyle", "notifyVibrate", "showSidebarUsage", ...OLD_NOTICE_PREFS];
+const REMOVED_PREFS = ["reasoning", "design", "sessionVines", "clock", "timeStyle", "notifyVibrate", "showSidebarUsage", "progressVisibility", ...OLD_NOTICE_PREFS];
 
 export function loadPrefs(): Prefs {
     try {
@@ -157,7 +148,6 @@ export function loadPrefs(): Prefs {
         if (!themeOptions.some(({ value }) => value === prefs.theme)) prefs.theme = defaultPrefs.theme;
         if (!navigationLayoutOptions.some(({ value }) => value === prefs.navigationLayout)) prefs.navigationLayout = defaultPrefs.navigationLayout;
         if (!RUNNING_SEND_MODES.includes(prefs.runningSendMode)) prefs.runningSendMode = defaultPrefs.runningSendMode;
-        if (!progressVisibilityOptions.some(({ value }) => value === prefs.progressVisibility)) prefs.progressVisibility = defaultPrefs.progressVisibility;
         prefs.keyboardShortcuts = normalizeShortcuts(prefs.keyboardShortcuts);
         if (typeof prefs.confirmTerminalPaste !== "boolean") prefs.confirmTerminalPaste = defaultPrefs.confirmTerminalPaste;
         if (typeof prefs.notifyPush !== "boolean") prefs.notifyPush = defaultPrefs.notifyPush;
@@ -185,6 +175,12 @@ export function loadPrefs(): Prefs {
     } catch {
         return defaultPrefs;
     }
+}
+
+/// 데몬이 공유하기 전에 기기마다 저장하던 `진행사항 보기`. 데몬에 옮길 때만 읽는다.
+export function storedProgressVisibility(): unknown {
+    try { return (JSON.parse(localStorage.getItem(PREF_KEY) ?? "{}") as Record<string, unknown>).progressVisibility; }
+    catch { return undefined; }
 }
 
 export function savePrefs(p: Prefs) {

@@ -527,6 +527,12 @@ export async function finishSetup(page: Page, allowDaemon = true) {
     }
 }
 
+/// 데몬이 공유하는 설정을 화면을 거치지 않고 정한다.
+export async function setServerSetting(key: string, value: unknown) {
+    const { items } = await apiCall<{ items: { key: string; layers: { server?: { revision: number } } }[] }>("GET", "/settings/effective");
+    await apiCall("PUT", `/settings/server/-/${key}`, { expected_revision: items.find((item) => item.key === key)!.layers.server?.revision ?? 0, value });
+}
+
 export async function openSettings(page: Page, area: "local" | "daemon" = "daemon") {
     if (page.viewportSize()!.width <= 760) {
         const trigger = page.getByRole("button", { name: "사이드바", exact: true });

@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { apiCall, ensureProjects, login, openDetails, sessionView, state } from "./helpers";
+import { apiCall, ensureProjects, login, openDetails, sessionView, setServerSetting, state } from "./helpers";
 
 test.skip(process.env.GROVE_E2E_FAKE_CLI !== "1", "GROVE_E2E_FAKE_CLI=1로 실행");
 
@@ -10,7 +10,7 @@ for (const mode of ["expanded", "collapse"] as const) {
     test(`합치기 전후 진행 설명의 위치와 완료 시 표시: ${mode}`, async ({ page }, info) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
-        await page.addInitScript((progressVisibility) => localStorage.setItem("grove.device.prefs", JSON.stringify({ progressVisibility })), mode);
+        await setServerSetting("display.progress", mode);
         const { a } = await ensureProjects();
         const profile = await apiCall<{ id: string }>("POST", "/agent-backends/codex_cli/connect");
         const marker = randomUUID();
