@@ -1410,6 +1410,25 @@ pub const MIGRATIONS: &[&str] = &[
     UPDATE recent_items SET hidden_at = (SELECT MIN(j.created_at) FROM main_jobs j WHERE j.session_id = recent_items.resource_id)
         WHERE kind = 'session' AND hidden = 1 AND hidden_at IS NULL;
     "#,
+    // 같은 프로젝트의 별개 일을 동시에 하는 임시 작업 폴더. parallel=0인 일은 앞선 일이 모두 끝난 뒤 혼자 한다.
+    r#"
+    ALTER TABLE main_jobs ADD COLUMN parallel INTEGER NOT NULL DEFAULT 0 CHECK (parallel IN (0,1));
+    ALTER TABLE main_jobs ADD COLUMN notice TEXT;
+    CREATE TABLE work_copies (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+        job_id TEXT NOT NULL,
+        root TEXT NOT NULL,
+        path TEXT NOT NULL,
+        base TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('active','merging','conflict','unfinished','done')),
+        files TEXT,
+        created_at TEXT NOT NULL
+    );
+    CREATE UNIQUE INDEX work_copies_session ON work_copies(session_id) WHERE status!='done';
+    CREATE INDEX work_copies_project ON work_copies(project_id);
+    "#,
 ];
 
 #[cfg(test)]

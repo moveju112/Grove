@@ -1,7 +1,7 @@
 import { type ReactNode, Suspense, useState } from "react";
 import { ChatMessage } from "../ui/Chat";
 import { api } from "../api/client";
-import type { MainJob, ModelProfile, ModelSelection, Project, ToolCallRow } from "../api/generated";
+import type { HeldWork, MainJob, ModelProfile, ModelSelection, Project, ToolCallRow } from "../api/generated";
 import { Button } from "../design/Button";
 import { isActivityAnimated, usePrefs } from "../state/device";
 import { MAIN_PROJECT, MAIN_TITLE, targetLabel, useMainChat, useMainJobs, waitingLabel, type MainAnswer, type MainTarget } from "../state/mainChat";
@@ -69,7 +69,10 @@ function JobModel({ model }: { model: ModelSelection }) {
 }
 
 /// 맡긴 일의 답변 전체. 이어서 말하기는 메인 모델을 거치지 않고 이 대화로 바로 보낸다.
-export function MainAnswerMessage({ answer, at, open, onReply }: { answer: MainAnswer; at: string; open: Opener; onReply: (target: MainTarget) => void }) {
+export function MainAnswerMessage({ answer, at, open, onReply, act }: {
+    answer: MainAnswer; at: string; open: Opener; onReply: (target: MainTarget) => void; act: (f: () => Promise<unknown>) => Promise<void>;
+}) {
+    const held = useMainChat().data?.held?.find((item) => item.job_id === answer.job_id);
     const project = useQuery<Project>(`project:${answer.project_id}`, () => api.get(`/projects/${answer.project_id}`));
     const root = project.data?.root_path;
     const target = answer.session_id ? { ...answer, session_id: answer.session_id } : null;
@@ -87,12 +90,31 @@ export function MainAnswerMessage({ answer, at, open, onReply }: { answer: MainA
         {answer.error && answer.status !== "cancelled" && <Text as="p" display="block" color="secondary">{answer.error}</Text>}
         {answer.notice && <Text as="p" display="block" color="secondary">{answer.notice}</Text>}
         {!!answer.attachments?.length && <AttachmentList attachments={answer.attachments} gallery />}
+        {held && <HeldChoice held={held} act={act} />}
         {(target || answer.text || answer.model) && <Stack direction="horizontal" align="center" gap={1} xstyle={mainStyles.actions}>
             {target && <ServerActionButton appearance="choice" xstyle={mainStyles.action} onClick={() => onReply(target)}><Icon name="reply" size={16} />이어서 말하기</ServerActionButton>}
             {answer.text && <MessageCopyButton text={answer.text} />}
             {answer.model && <JobModel model={answer.model} />}
         </Stack>}
     </ChatMessage>;
+}
+
+/// 동시에 한 일을 합치지 못했을 때의 선택. 원래 폴더는 고르기 전까지 그대로다.
+function HeldChoice({ held, act }: { held: HeldWork; act: (f: () => Promise<unknown>) => Promise<void> }) {
+    const [busy, setBusy] = useState(false);
+    const run = (f: () => Promise<unknown>) => { setBusy(true); void act(f).finally(() => setBusy(false)); };
+    const conflict = held.state === "conflict";
+    const files = held.files.slice(0, 3).join(", ") + (held.files.length > 3 ? ` 외 ${held.files.length - 3}개` : "");
+    return <Stack gap={2} xstyle={mainStyles.held} role="group" aria-label="합치지 않은 변경" data-testid="main-held">
+        <Text as="p" display="block">{conflict ? "다른 일과 같은 곳을 고쳐서 아직 합치지 않았어요." : "끝내지 못해서 고친 내용을 아직 합치지 않았어요."}</Text>
+        {files && <Text as="p" display="block" type="supporting" color="secondary" xstyle={mainStyles.heldFiles}>{files}</Text>}
+        <Stack direction="horizontal" gap={2}>
+            {conflict && <ServerActionButton density="compact" disabled={busy} onClick={() => run(() => api.post(`/main/held/${held.id}/resolve`))}>정리해서 합치기</ServerActionButton>}
+            <ServerActionButton variant="secondary" density="compact" disabled={busy} onClick={() => {
+                if (confirm("이 일이 고친 내용을 버릴까요?\n되돌릴 수 없어요.")) run(() => api.post(`/main/held/${held.id}/discard`));
+            }}>변경 버리기</ServerActionButton>
+        </Stack>
+    </Stack>;
 }
 
 /// 기다리거나 실행 중인 일. 끝나면 사라지고 답변이 남는다.
@@ -122,7 +144,7 @@ function LiveJob({ job, waiting, copyId, open, act }: {
     // 진행 중에는 지금 쓰고 있는 글 한 단락만 보인다. 명령과 파일 변경은 작업 과정에서 본다.
     const writing = partial ? splitResponse(partial).answer.trim() || partial.response_parts?.at(-1)?.trim() || "" : "";
     const asking = approvals.length > 0 || questions.length > 0;
-    const status = waiting ?? (approvals.length ? "승인 필요" : questions.length ? "답변 필요" : "진행 중");
+    const status = waiting ?? (approvals.length ? "승인 필요" : questions.length ? "답변 필요" : job.merging ? "합치는 중" : "진행 중");
     const shown = useMainPeek()?.shown;
     const moving = [usePaneVisible(), usePageVisible(), isActivityAnimated(usePrefs("activityDisplay").activityDisplay)].every(Boolean);
     return <ChatMessage sender="assistant" data-testid="main-job" data-job={job.id}
@@ -131,11 +153,11 @@ function LiveJob({ job, waiting, copyId, open, act }: {
         name={<Stack as="span" direction="horizontal" align="center" gap={1}>
             <JobHead target={{ project_id: job.project_id, project_name: job.project_name, title: job.title }} sessionId={session} state={status}
                 tone={asking ? "waiting" : waiting ? undefined : "running"} open={open} />
-            <ServerActionButton type="button" appearance="icon" xstyle={mainStyles.stop} aria-label={stopping ? "중지하는 중" : "중지"} title={stopping ? "중지하는 중…" : "중지"} aria-busy={stopping} disabled={stopping} onClick={() => {
+            {!job.merging && <ServerActionButton type="button" appearance="icon" xstyle={mainStyles.stop} aria-label={stopping ? "중지하는 중" : "중지"} title={stopping ? "중지하는 중…" : "중지"} aria-busy={stopping} disabled={stopping} onClick={() => {
                 if (!waiting && !confirm("진행 중인 일을 중지할까요?\n이미 변경된 파일은 되돌리지 않아요.")) return;
                 setStopping(true);
                 void act(() => api.post(`/main/jobs/${job.id}/cancel`)).finally(() => setStopping(false));
-            }}><Icon name="stop" size={12} /></ServerActionButton>
+            }}><Icon name="stop" size={12} /></ServerActionButton>}
         </Stack>}>
         {writing && <Suspense fallback={null}><Markdown text={writing} /></Suspense>}
         {questions.map((call) => <QuestionCard key={call.id} copyId={copyId} call={call} act={act} onAnswered={calls.reload} />)}
