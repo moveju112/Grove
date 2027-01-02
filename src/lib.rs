@@ -336,6 +336,7 @@ pub fn router(app: App) -> Router {
         .route("/sessions/{id}/agent-runs", get(agents::list))
         .route("/main", get(main_chat::show))
         .route("/main/seen", post(main_chat::seen))
+        .route("/main/guide/close", post(main_chat::close_guide))
         .route("/main/replies", post(main_chat::reply))
         .route("/main/jobs/{id}/cancel", post(main_chat::cancel))
         .route("/main/held/{id}/resolve", post(main_chat::resolve))

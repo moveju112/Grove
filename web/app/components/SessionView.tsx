@@ -22,6 +22,7 @@ import { appendQuote } from "../state/quote";
 import { useComposerMemoryStore } from "../state/useComposerMemory";
 import { QuoteSelection } from "./QuoteSelection";
 import { SessionMenu } from "./SessionMenu";
+import { CanopyGuide, GuideTrigger, useCanopyGuide } from "./CanopyGuide";
 import { queueText } from "../state/queue";
 import { ApiError, api, isLoggedIn, isTransportError, newKey } from "../api/client";
 import { readConversation } from "../state/workspaceStartup";
@@ -104,6 +105,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange, 
     const latestRef = useRef(latest.data);
     latestRef.current = latest.data;
     const [err, setErr] = useState<string | null>(null);
+    const guide = useCanopyGuide(main && !peek);
     const bottom = useRef<HTMLDivElement>(null);
     const s = session.data;
     const background = useQuery<{ tasks: { status: string }[] }>(`tasks:${sessionId}`, () => api.get(`/sessions/${sessionId}/tasks`));
@@ -589,6 +591,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange, 
                     content: <TasksPanel key={`tasks:${sessionId}`} sessionId={sessionId} projectId={projectId} open={open} /> },
             ]} menu={(close) => <SessionMenu session={s} close={close} open={open} act={act} onError={setErr} forking={forking.busy} fork={(inherit) => fork(s.last_message_seq, inherit)} />}>
             <ToolsTrigger />
+            {main && !peek && <GuideTrigger onClick={guide.show} />}
             {(s.parent_session_id || err || focusMiss || latest.data?.rewind_boundary_seq != null) && <ChatColumn>
             {s.parent_session_id && (
                 <GroveText as="p" display="block" type="supporting" color="secondary">
@@ -765,6 +768,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange, 
             <FollowupsPanel sessionId={sessionId} running={!!active} onError={setErr} onEdit={putBack} />
                 </>}
                 lastModel={s.last_model}
+                guide={guide.isOpen && visible ? (model) => <CanopyGuide model={model} onClose={guide.close} /> : undefined}
                 placeholder={replyTo ? "이어서 할 말" : undefined}
                 targetAccessory={replyTo && <ReplyTarget target={replyTo} onClear={() => setReplyTo(null)} />}
                 statusAccessory={active && <Stack direction="horizontal" align="center" justify="between" gap={2} paddingInline={2} paddingBlock={1}

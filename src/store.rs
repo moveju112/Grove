@@ -1429,6 +1429,13 @@ pub const MIGRATIONS: &[&str] = &[
     CREATE UNIQUE INDEX work_copies_session ON work_copies(session_id) WHERE status!='done';
     CREATE INDEX work_copies_project ON work_copies(project_id);
     "#,
+    // Canopy 첫 사용 안내를 닫은 시각. 행이 있으면 어느 기기에서도 저절로 다시 띄우지 않는다.
+    r#"
+    CREATE TABLE main_guide (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        closed_at TEXT NOT NULL
+    );
+    "#,
 ];
 
 #[cfg(test)]

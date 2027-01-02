@@ -410,3 +410,35 @@ async fn words_sent_while_canopy_is_answering_are_handled_together() {
     let asked = request.split("<request>").last().unwrap();
     assert!(asked.contains("말-이") && asked.contains("말-삼") && !asked.contains("말-일"), "{request}");
 }
+
+#[tokio::test]
+async fn the_guide_opens_only_until_it_is_closed_or_the_user_speaks() {
+    let t = setup().await;
+    assert_eq!(overview(&t.s).await["guide"], true);
+    assert_eq!(t.s.post("/api/v1/main/guide/close", json!({})).await.0, StatusCode::NO_CONTENT);
+    assert!(overview(&t.s).await.get("guide").is_none());
+    assert_eq!(t.s.post("/api/v1/main/guide/close", json!({})).await.0, StatusCode::NO_CONTENT);
+
+    // 안내가 생기기 전부터 쓰던 사람에게는 저절로 띄우지 않는다.
+    let used = setup().await;
+    used.f.push_for(MAIN, fixture::text("안녕"));
+    used.ask("안녕").await;
+    assert!(overview(&used.s).await.get("guide").is_none());
+}
+
+#[tokio::test]
+async fn a_first_time_project_works_with_the_connection_default_not_the_light_canopy_model() {
+    let t = setup().await;
+    let project = id(&t.s.create_project("새일").await);
+    t.f.push_for(MAIN, jobs("맡길게.", json!([{ "project": key(&project), "title": "첫 일", "task": "작업-첫" }])));
+    t.f.push_for("작업-첫", fixture::text("끝"));
+    let (status, v) = t.s.post(&format!("/api/v1/sessions/{}/turns", t.main),
+        json!({ "text": "새일 해줘", "profile_id": t.profile, "model": "light-model", "effort": "low" })).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{v}");
+    let answer = t.answers(1).await.remove(0);
+    let model = |marker: &str| t.f.requests().into_iter().find(|r| r.to_string().contains(marker)).unwrap().to_string();
+    assert!(model(MAIN).contains("light-model"));
+    assert_eq!(answer["model"]["profile_id"], t.profile.as_str(), "{answer}");
+    assert_ne!(answer["model"]["model"], "light-model", "{answer}");
+    assert_ne!(answer["model"]["effort"], "low", "{answer}");
+}

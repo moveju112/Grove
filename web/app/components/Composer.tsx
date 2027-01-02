@@ -33,7 +33,8 @@ import { nativeSlashCommands, type NativeSlashCommand } from "../state/nativeCom
 import { useNativeCommandCatalog } from "../state/useNativeCommandCatalog";
 import { useCapability } from "../state/capabilities";
 import { EffortScale, ModelSelect, useModelCatalog, type ModelLabel } from "./ModelSelect";
-import { canopyDefault, catalogModel, effortStops, modelEfforts, stepEffort } from "./model-catalog";
+import { canopyDefault, canopyProfile, catalogModel, effortLabel, effortStops, modelEfforts, stepEffort } from "./model-catalog";
+import type { GuideModel } from "./CanopyGuide";
 import { FOLLOW_LABEL, SendButton } from "./SendButton";
 import { VOICE_PLACEHOLDER, VoiceInput, useVoiceReady, type VoicePhase } from "./voice/VoiceInput";
 import { localRecoveryStorage, requireServerAction, useServerBlockReason } from "./pwa/lifecycle";
@@ -76,6 +77,8 @@ type Props = {
     /** 이 글을 받을 대상. 입력 글 바로 위에 둔다. */
     targetAccessory?: ReactNode;
     placeholder?: string;
+    /** Canopy 안내. 연결한 모델이 없으면 null을 받는다. */
+    guide?: (model: GuideModel | null) => ReactNode;
 };
 
 /// run의 반환 문자열은 상태 줄에 보인다. 실패는 throw.
@@ -84,7 +87,7 @@ export type RunCommand = SlashCommand & { run: (arg: string, o: SendOptions) => 
 export type { FollowKind } from "../state/sendOptions";
 
 /// 작성 중인 입력은 ComposerMemory가 기기에도 남긴다. 이미 보낸 요청의 결과 확인 기록(sendRecovery)과는 따로 둔다.
-export function Composer({ projectId, resourceKey, copyId, disabled: parentDisabled, running, lastModel, onSend, commands, worktreeId, beforeComposer, sendAccessory, statusAccessory, targetAccessory, placeholder }: Props) {
+export function Composer({ projectId, resourceKey, copyId, disabled: parentDisabled, running, lastModel, onSend, commands, worktreeId, beforeComposer, sendAccessory, statusAccessory, targetAccessory, placeholder, guide }: Props) {
     const serverBlocked = useServerBlockReason();
     const disabled = parentDisabled ?? serverBlocked;
     const store = localRecoveryStorage();
@@ -158,13 +161,13 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
         catch { setMsg("이 입력창의 모델 선택을 저장하지 못했어요."); }
     }, [ready, owner, selectionKey, selectionState]);
     const main = projectId === MAIN_PROJECT;
-    const canopyProfile = main && !ready ? profiles.data?.find((profile) => profile.enabled && profile.protocol === "claude_code") : undefined;
-    const canopyCatalog = useModelCatalog(canopyProfile);
+    const canopyLink = main && (!ready || guide) ? canopyProfile(profiles.data) : undefined;
+    const canopyCatalog = useModelCatalog(canopyLink);
     const catalogSupported = useCapability("turn_model_selection_v1") !== false;
-    const canopyPending = !!canopyProfile && catalogSupported && !canopyCatalog.data && !canopyCatalog.error;
+    const canopyPending = !!canopyLink && catalogSupported && !canopyCatalog.data && !canopyCatalog.error;
     useEffect(() => {
         if (ready || !profiles.data || !defaults.data || canopyPending) return;
-        const canopy = canopyDefault(canopyCatalog.data?.models, canopyProfile);
+        const canopy = canopyDefault(canopyCatalog.data?.models, canopyLink);
         if (canopy) {
             setSelectionState((current) => current.phase === "ready" ? current : { phase: "ready", options: { ...current.options, ...canopy } });
             return;
@@ -175,7 +178,7 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
             phase: "ready", options: { ...current.options, profileId: initialProfile(configured, deviceOptions.profileId, ids),
                 model: initialProfile(configured, deviceOptions.profileId, ids) === deviceOptions.profileId ? deviceOptions.model : null },
         });
-    }, [ready, profiles.data, defaults.data, deviceOptions.profileId, canopyPending, canopyCatalog.data, canopyProfile]);
+    }, [ready, profiles.data, defaults.data, deviceOptions.profileId, canopyPending, canopyCatalog.data, canopyLink]);
 
     // 화면 선택과 보내는 값이 같도록 매 렌더 계산한다(기본 프로필을 상태로 복사하지 않음).
     const resolvedTarget = resolveOptions(
@@ -534,7 +537,42 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
     const retryOptions = eff.mode === "model" ? eff : null;
     const retryDisabled = !!disabled || busy || !!(retryOptions && (!ready || !selectedProfile || profileDisabled
         || capabilityProblem(selectedProfile.capabilities, { ...retryOptions, tools: undefined }, false, selectedModel)));
+    const modelSelect = (label?: ModelLabel) => <ModelSelect label={label}
+        profiles={profiles.data ?? []} profileId={eff.profileId} model={eff.model} ready={ready}
+        effort={eff.mode === "model" ? eff.effort ?? "auto" : undefined} fast={fastEnabled}
+        save={eff.mode === "save"}
+        onExpandedChange={setExpandedModel}
+        effortStops={stops} effortShortcut={effortShortcut}
+        onEffort={(value) => update({ effort: value as SendOptions["effort"] })}
+        onFavorite={(favorite) => {
+            update({ profileId: favorite.profile_id, model: favorite.model, mode: "model",
+                effort: favorite.effort as SendOptions["effort"], serviceTier: favorite.fast ? "priority" : "default" });
+            setMsg(null);
+        }}
+        onChange={(profileId, model) => { update({ profileId, model, mode: "model" }); setMsg(null); }}>
+        {stops && <EffortScale effort={eff.effort ?? "auto"} stops={stops}
+            onChange={(value) => update({ effort: value as SendOptions["effort"] })} />}
+        {eff.mode === "model" && (fastTier || fastEnabled) && <>
+            <Divider />
+            <Stack minHeight={44} justify="center">
+                <Switch label="Fast" value={fastEnabled}
+                    width="100%" isSpread
+                    isDisabled={!fastEnabled && !fastTier} labelTooltip="켜면 사용량이 늘어날 수 있어요."
+                    onChange={(on) => update({ serviceTier: on ? fastTier!.id : "default" })} />
+            </Stack>
+        </>}
+    </ModelSelect>;
+    // 안내에서 고른 값은 이 입력창의 모델 선택과 같은 값이다.
+    const recommended = guide ? canopyDefault(canopyCatalog.data?.models, canopyLink) : null;
+    const isRecommended = !!recommended && recommended.profileId === eff.profileId && recommended.effort === (eff.effort ?? "auto")
+        && recommended.model === (eff.model ?? selectedModel?.id);
     return <>
+        {guide?.(profiles.data?.length ? {
+            control: modelSelect(), isRecommended,
+            recommended: recommended && !isRecommended ? [catalogModel(canopyCatalog.data?.models, canopyLink, recommended.model)?.name ?? recommended.model,
+                recommended.effort !== "auto" && effortLabel(recommended.effort)].filter(Boolean).join(" ") : null,
+            onRecommend: () => update({ ...recommended, mode: "model" }),
+        } : null)}
         {beforeComposer?.(retryOptions, retryDisabled)}
         <Card width="100%" maxWidth={CHAT_COLUMN_WIDTH} padding={0} elevation="low" xstyle={chatLayout.composer} data-ui="composer" data-testid="composer">
         {statusAccessory}
@@ -619,31 +657,7 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
                     <AttachmentPicker key={resourceKey} draft={attachments} disabled={!!disabled} onIssue={setMsg} />
                 </Stack>
                 <Stack gap={0} xstyle={[composerStyles.modelSlot, expandedModel && composerStyles.expandedModel]}>
-                {((profiles.data?.length ?? 0) > 0 || eff.mode === "save" || eff.profileId) && <ModelSelect label={main ? CANOPY_LABEL : undefined}
-                    profiles={profiles.data ?? []} profileId={eff.profileId} model={eff.model} ready={ready}
-                    effort={eff.mode === "model" ? eff.effort ?? "auto" : undefined} fast={fastEnabled}
-                    save={eff.mode === "save"}
-                    onExpandedChange={setExpandedModel}
-                    effortStops={stops} effortShortcut={effortShortcut}
-                    onEffort={(value) => update({ effort: value as SendOptions["effort"] })}
-                    onFavorite={(favorite) => {
-                        update({ profileId: favorite.profile_id, model: favorite.model, mode: "model",
-                            effort: favorite.effort as SendOptions["effort"], serviceTier: favorite.fast ? "priority" : "default" });
-                        setMsg(null);
-                    }}
-                    onChange={(profileId, model) => { update({ profileId, model, mode: "model" }); setMsg(null); }}>
-                    {stops && <EffortScale effort={eff.effort ?? "auto"} stops={stops}
-                        onChange={(value) => update({ effort: value as SendOptions["effort"] })} />}
-                    {eff.mode === "model" && (fastTier || fastEnabled) && <>
-                        <Divider />
-                        <Stack minHeight={44} justify="center">
-                            <Switch label="Fast" value={fastEnabled}
-                                width="100%" isSpread
-                                isDisabled={!fastEnabled && !fastTier} labelTooltip="켜면 사용량이 늘어날 수 있어요."
-                                onChange={(on) => update({ serviceTier: on ? fastTier!.id : "default" })} />
-                        </Stack>
-                    </>}
-                </ModelSelect>}
+                {((profiles.data?.length ?? 0) > 0 || eff.mode === "save" || eff.profileId) && modelSelect(main ? CANOPY_LABEL : undefined)}
                 </Stack>
                 <Stack direction="horizontal" align="center" gap={1} data-composer-fixed xstyle={[composerStyles.sendSlot, expandedModel && composerStyles.secondRow]}>
                 {(voiceReady || voicePhase !== "idle") && <VoiceInput key={resourceKey} phase={voicePhase} onPhase={setVoicePhase} disabled={!!disabled} onIssue={setMsg}
