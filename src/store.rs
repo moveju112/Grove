@@ -1400,6 +1400,11 @@ pub const MIGRATIONS: &[&str] = &[
     );
     UPDATE web_push_subscriptions SET vibrate = 1;
     "#,
+    // 진행 중인 일에 바로 합친 말. 값이 있으면 그 일의 대화에 같은 ID의 합치기(followups)로 전달하고, 따로 시작하지 않는다.
+    r#"
+    ALTER TABLE main_jobs ADD COLUMN merged_into TEXT REFERENCES main_jobs(id) ON DELETE CASCADE;
+    CREATE INDEX main_jobs_merged ON main_jobs(merged_into) WHERE merged_into IS NOT NULL;
+    "#,
     // 메인에서 답변을 읽어 숨긴 채 만든 최근 항목에 숨긴 시각을 채운다. 그 뒤 직접 말한 대화는 다시 보인다.
     r#"
     UPDATE recent_items SET hidden_at = (SELECT MIN(j.created_at) FROM main_jobs j WHERE j.session_id = recent_items.resource_id)

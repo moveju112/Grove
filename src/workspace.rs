@@ -62,18 +62,21 @@ const RCOLS: &str = "r.id, r.kind, r.project_id, p.name, r.resource_id, r.title,
     (SELECT COUNT(*) FROM tool_calls c WHERE c.session_id = s.id AND c.status = 'unknown' AND c.reviewed_at IS NULL), \
     COALESCE(s.title, r.title), r.hidden_at, \
     (SELECT m.created_at FROM messages m WHERE m.session_id = s.id AND m.role = 'user' AND m.rewound_at IS NULL \
-        AND NOT EXISTS (SELECT 1 FROM main_jobs j JOIN turns t ON t.id = j.turn_id WHERE j.turn_id = m.turn_id AND t.request_message_id = m.id) ORDER BY m.seq DESC LIMIT 1), \
+        AND NOT (EXISTS (SELECT 1 FROM main_jobs j WHERE j.turn_id = m.turn_id) AND EXISTS (SELECT 1 FROM message_history h WHERE h.id = m.id \
+            AND (json_extract(h.content, '$.source.kind') = 'main' OR EXISTS (SELECT 1 FROM main_jobs j WHERE j.id = json_extract(h.content, '$.source.followup_id'))))) ORDER BY m.seq DESC LIMIT 1), \
     COALESCE((SELECT m.created_at FROM messages m WHERE m.session_id = s.id AND m.rewound_at IS NULL \
-        AND ((m.role = 'user' AND NOT EXISTS (SELECT 1 FROM main_jobs j JOIN turns t ON t.id = j.turn_id WHERE j.turn_id = m.turn_id AND t.request_message_id = m.id)) \
+        AND ((m.role = 'user' AND NOT (EXISTS (SELECT 1 FROM main_jobs j WHERE j.turn_id = m.turn_id) AND EXISTS (SELECT 1 FROM message_history h WHERE h.id = m.id \
+            AND (json_extract(h.content, '$.source.kind') = 'main' OR EXISTS (SELECT 1 FROM main_jobs j WHERE j.id = json_extract(h.content, '$.source.followup_id')))))) \
             OR (m.role = 'assistant' AND m.history_has_text=1 AND NOT EXISTS (SELECT 1 FROM main_jobs j WHERE j.turn_id = m.turn_id))) \
         ORDER BY m.seq DESC LIMIT 1), s.created_at, r.last_access_at), \
     recent_turn.status, recent_turn.id, recent_request.seq, p.icon, p.icon_color, p.icon_photo_sha256, \
     EXISTS (SELECT 1 FROM main_jobs j WHERE j.turn_id = recent_turn.id)";
 
-/// 사용자가 직접 말한 대화. Canopy가 맡긴 적 있는 대화는 사용자가 그 대화에 직접 보낸 메시지가 있을 때만 해당한다.
+/// 사용자가 직접 말한 대화. Canopy가 진행 중인 일에 합친 말(합치기 ID가 맡긴 일의 ID)은 직접 말한 것으로 보지 않는다. Canopy가 맡긴 적 있는 대화는 사용자가 그 대화에 직접 보낸 메시지가 있을 때만 해당한다.
 const DIRECT: &str = " AND (NOT EXISTS (SELECT 1 FROM main_jobs j WHERE j.session_id = s.id) \
     OR EXISTS (SELECT 1 FROM message_history m WHERE m.session_id = s.id AND m.role = 'user' AND m.rewound_at IS NULL \
-        AND COALESCE(json_extract(m.content, '$.source.kind'), 'steer') IN ('steer', 'retry', 'continue')))";
+        AND COALESCE(json_extract(m.content, '$.source.kind'), 'steer') IN ('steer', 'retry', 'continue') \
+        AND NOT EXISTS (SELECT 1 FROM main_jobs j WHERE j.id = json_extract(m.content, '$.source.followup_id'))))";
 
 const RFROM: &str = "FROM recent_items r JOIN projects p ON p.id = r.project_id \
     LEFT JOIN sessions s ON r.kind = 'session' AND s.id = r.resource_id \
@@ -579,6 +582,7 @@ mod tests {
     fn recent_distinguishes_running_from_queued_and_unsuccessful_endings() {
         let root = tempfile::tempdir().unwrap();
         let c = Connection::open_in_memory().unwrap();
+        crate::history_storage::register(&c).unwrap();
         for migration in crate::store::MIGRATIONS {
             c.execute_batch(migration).unwrap();
         }

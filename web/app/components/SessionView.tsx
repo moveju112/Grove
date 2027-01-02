@@ -1,6 +1,6 @@
 import { usePendingAction } from "../state/usePendingAction";
 import { MAIN_PROJECT, MAIN_TITLE, targetLabel, type MainAnswer, type MainTarget } from "../state/mainChat";
-import { HandedOver, MainAnswerMessage, MainJobs, ReplyTarget } from "./MainChat";
+import { HandedOver, type HandedJob, MainAnswerMessage, MainJobs, ReplyTarget } from "./MainChat";
 import { VisuallyHidden } from "../ui/VisuallyHidden";
 import { ChatMessage, ChatBubble } from "../ui/Chat";
 import { Card } from "../ui/Card";
@@ -902,11 +902,11 @@ function AssistantTurn({ row, showProgress, showCliActivity, progressOpen, progr
     onFork?: () => void; forkBusy?: boolean;
 }) {
     const { latest, content, prior, attachments, live } = row;
-    const meta = latest.content as { model?: string; main_jobs?: Pick<MainTarget, "project_name" | "title">[] };
+    const meta = latest.content as { model?: string; main_jobs?: HandedJob[] };
     const answer = (showCliActivity ? cliWorkAnswer(content, live) : undefined) ?? splitResponse(content).answer;
     const detail = `모델${meta.model ? " · " + meta.model : ""}${content.pending_work ? " · 중간 응답" : ""}`;
     // 모델 이름은 답변 끝의 시각 옆에 둔다. 끝줄이 없는 응답은 기존 이름 줄을 유지한다.
-    if (!live && meta.main_jobs?.length) return <HandedOver at={latest.created_at}><AssistantResponse content={content} prior={prior} showProgress={false} /></HandedOver>;
+    if (!live && meta.main_jobs?.length) return <HandedOver at={latest.created_at} jobs={meta.main_jobs}><AssistantResponse content={content} prior={prior} showProgress={false} /></HandedOver>;
     const answerFooter = !live && !!answer.trim();
     return <ChatMessage sender="assistant" data-testid={live ? "partial" : "msg-assistant"}
         name={answerFooter ? <VisuallyHidden>어시스턴트</VisuallyHidden> : <GroveText type="inherit" color="secondary" data-testid="msg-who">
