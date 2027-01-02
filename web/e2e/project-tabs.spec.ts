@@ -141,6 +141,8 @@ for (const width of [1400, 390]) for (const theme of ["light", "dark"] as const)
 }
 
 async function dropOtherProject(page: Page, target: Record<string, string>) {
+    // 놓기는 프로젝트 목록을 받은 뒤에 동작한다. 실제로도 그 목록이 보여야 항목을 끌 수 있다.
+    if (page.viewportSize()!.width > 760) await expect(page.getByTestId("project-row").first()).toBeVisible();
     const dataTransfer = await page.evaluateHandle((value) => {
         const transfer = new DataTransfer();
         transfer.setData("application/x-grove-open", JSON.stringify(value));

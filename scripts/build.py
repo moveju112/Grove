@@ -7,6 +7,7 @@
     scripts/build.py test --vitest app/state/events.test.ts
     scripts/build.py test --e2e e2e/workspace.spec.ts  # debug 서버 + 웹 빌드 후 선택 E2E
     scripts/build.py test --e2e e2e/workspace.spec.ts --e2e-regression  # 기존 timeout·재시도 정책
+    scripts/build.py test --e2e e2e/workspace.spec.ts --e2e-repeat 20   # 가끔 실패하는 시험의 재현·수정 확인
     scripts/build.py test --full         # 명시적으로 전체 인수 검사
     scripts/build.py plan --changed F..  # 변경 파일 → 영향 범위(서버/웹/protocol/전체/없음)
     scripts/build.py package [--targets linux-x64,linux-arm64,windows-x64] [--dry-run] [--jobs N]
@@ -21,7 +22,7 @@ package 동작
 - 패키지는 임시 위치에 풀어 실제로 실행·health·웹 응답을 확인한다(BUILD-019). 실행할 수 없는 target은 정적 검사만 하고 표시한다.
 """
 import argparse
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import contextmanager
 import hashlib
 import json
@@ -256,6 +257,8 @@ def test_steps(a):
     """범위를 추측해 전체로 넓히지 않고, 요청한 검사만 실행한다."""
     if a.e2e_regression and not a.e2e:
         raise ValueError("--e2e-regression에는 --e2e FILE이 필요합니다 (--full은 기존 정책 사용)")
+    if a.e2e_repeat is not None and (not a.e2e or a.e2e_repeat < 2):
+        raise ValueError("--e2e-repeat에는 --e2e FILE과 2 이상의 횟수가 필요합니다")
     if a.full and (a.rust or a.lib or a.filter or a.vitest or a.e2e or a.typecheck or a.relay_e2e is not None):
         raise ValueError("--full과 선택 검사 옵션은 함께 사용할 수 없습니다")
     if a.filter and not (a.rust or a.lib):
@@ -284,6 +287,132 @@ def test_steps(a):
     return steps
 
 
+# 시험 파일마다 네트워크를 따로 주면 서버·fixture가 같은 고정 포트를 써도 겹치지 않는다.
+# 기본 경로가 없으면 Chrome이 오프라인으로 판단하므로 나가지 않는 가상 인터페이스를 둔다.
+E2E_NETWORK = ("ip link set lo up && ip link add d0 type dummy && ip addr add 10.99.0.2/24 dev d0 && ip link set d0 up"
+               " && ip route add default via 10.99.0.1")
+# 이보다 많은 파일이 실패하면 부하 때문이 아니라 공통 원인으로 보고 단독 재실행을 생략한다.
+E2E_RECHECK_FILES = 5
+
+
+def e2e_isolated(cmd):
+    ids = [f"--map-user={os.getuid()}", f"--map-group={os.getgid()}"]
+    return ["unshare", "-rn", "sh", "-c", E2E_NETWORK + ' && exec unshare --user "$@"', "sh", *ids, *cmd]
+
+
+def e2e_workers():
+    """동시에 띄울 시험 서버·브라우저 묶음 수. 격리할 수 없는 환경에서는 기존처럼 하나씩 실행한다."""
+    if not sys.platform.startswith("linux"):
+        return 1
+    try:
+        if subprocess.run(e2e_isolated(["true"]), capture_output=True).returncode:
+            return 1
+    except OSError:
+        return 1
+    return max(1, min((os.cpu_count() or 2) * 3 // 4, int(memory_gb() // 2)))
+
+
+def e2e_files(cmd, cwd):
+    """Playwright가 실제로 고르는 파일과 시험 수. 시험이 많은 파일부터 돌려 마지막에 혼자 남는 시간을 줄인다."""
+    listed = subprocess.run([*cmd, "--list", "--reporter=json"], cwd=cwd, env=env(), capture_output=True, text=True)
+    if listed.returncode:
+        try:
+            detail = "\n".join(error["message"] for error in json.loads(listed.stdout)["errors"])
+        except (ValueError, KeyError):
+            detail = listed.stdout[-4000:]
+        print(detail + listed.stderr[-4000:], file=sys.stderr, flush=True)
+        raise SystemExit(listed.returncode)
+
+    def count(suite):
+        return (sum(len(spec["tests"]) for spec in suite.get("specs", ()))
+                + sum(count(child) for child in suite.get("suites", ())))
+
+    found = {suite["file"]: count(suite) for suite in json.loads(listed.stdout)["suites"]}
+    return sorted(found, key=lambda name: (-found[name], name))
+
+
+def e2e_parallel(jobs, cwd, extra_env, workers, fast, recheck):
+    """jobs(이름, Playwright 인자)를 격리해 동시에 실행하고 최종 실패 이름을 돌려준다.
+
+    실패한 파일은 혼자 한 번 더 돌려 부하 때문인지 가린다. 통과해도 숨기지 않고 마지막에 이름을 표시한다.
+    """
+    results = os.path.join(cwd, "test-results")
+    shutil.rmtree(results, ignore_errors=True)
+
+    def execute(job):
+        name, args = job
+        started = time.monotonic()
+        # Chrome 소켓 경로 한도 때문에 짧은 TMPDIR을 쓴다.
+        with tempfile.TemporaryDirectory(prefix="gpw-", dir="/tmp") as tmp:
+            done = subprocess.run(e2e_isolated(["npx", "playwright", "test", *args, "--output", os.path.join(results, name)]),
+                                  cwd=cwd, env={**env(), **extra_env, "TMPDIR": tmp}, text=True, errors="replace",
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        return done.returncode, done.stdout, time.monotonic() - started
+
+    def report(job, result, note=""):
+        code, output, seconds = result
+        counts = " ".join(re.findall(r"^\s+(\d+ (?:passed|failed|flaky|skipped|did not run))", output, re.M))
+        print(f"  {'✓' if code == 0 else '✘'} {job[0]}{note}: {counts or '결과 없음'} ({seconds:.1f}s)", flush=True)
+        if code:
+            print(output, flush=True)
+
+    failed, unstable, waiting = [], [], list(jobs)
+    while waiting:
+        suspects, skipped = [], []
+        with ThreadPoolExecutor(workers) as pool:
+            futures = {pool.submit(execute, job): job for job in waiting}
+            for future in as_completed(futures):
+                job = futures[future]
+                if future.cancelled():
+                    skipped.append(job)
+                    continue
+                result = future.result()
+                report(job, result)
+                if result[0]:
+                    suspects.append(job)
+                    if fast:
+                        for other in futures:
+                            other.cancel()
+        if not recheck or len(suspects) > E2E_RECHECK_FILES:
+            failed += [job[0] for job in suspects]
+        else:
+            for job in suspects:
+                result = execute(job)
+                report(job, result, " 단독 재실행")
+                (failed if result[0] else unstable).append(job[0])
+        waiting = [] if fast and failed else [job for job in waiting if job in skipped]
+    if unstable:
+        print(f"동시 실행에서 실패하고 단독 재실행에서 통과(부하에 민감한 시험): {', '.join(unstable)}", flush=True)
+    return failed
+
+
+def run_e2e(a, cmd, cwd, extra_env):
+    args, fast = cmd[3:], extra_env["GROVE_E2E_FAST"] == "1"
+    repeat = a.e2e_repeat or 1
+    # 줄 번호로 고른 시험은 파일 단위로 나눌 수 없다.
+    workers = 1 if any(re.search(r":\d+$", arg) for arg in args) else e2e_workers()
+    files = e2e_files(cmd, cwd) if workers > 1 else []
+    # 반복은 파일마다 작업 수만큼 나눈다. 반복 중 실패는 찾으려던 결과라 재실행으로 덮지 않는다.
+    share = [repeat // workers + (i < repeat % workers) for i in range(min(workers, repeat))]
+    jobs = [(name + (f"#{i + 1}" if repeat > 1 else ""),
+             [f"(^|/){re.escape(name)}$", *(["--repeat-each", str(times), "--retries", "0"] if repeat > 1 else [])])
+            for name in files for i, times in enumerate(share)]
+    if len(jobs) < 2:
+        # Chrome 소켓 경로 한도를 지킨다.
+        with tempfile.TemporaryDirectory(prefix="gpw-", dir="/tmp") as tmp:
+            run("e2e", [*cmd, *(["--repeat-each", str(repeat), "--retries", "0"] if repeat > 1 else [])],
+                cwd=cwd, extra_env={**extra_env, "TMPDIR": tmp})
+        return
+    workers = min(workers, len(jobs))
+    print(f"e2e: 파일 {len(files)}개를 격리해 {workers}개씩 동시에 실행", flush=True)
+    started = time.monotonic()
+    failed = e2e_parallel(jobs, cwd, extra_env, workers, fast, recheck=repeat == 1)
+    print(f"  · e2e: {time.monotonic() - started:.1f}s wall, 실패 파일 {len(failed)}개", flush=True)
+    if failed:
+        print(f"단계 실패: e2e ({', '.join(failed)})", file=sys.stderr, flush=True)
+        raise SystemExit(1)
+
+
 def cmd_test(a):
     try:
         steps = test_steps(a)
@@ -300,12 +429,8 @@ def cmd_test(a):
             if name == "e2e":
                 metadata = json.loads(out(["cargo", "metadata", "--no-deps", "--format-version", "1"]))
                 binary = os.path.join(metadata["target_directory"], "debug", "grove.exe" if os.name == "nt" else "grove")
-                # Chrome 소켓 경로 한도를 지키고, 부모의 오래된 GROVE_BIN은 사용하지 않는다.
-                with tempfile.TemporaryDirectory(prefix="gpw-", dir="/tmp") as tmp:
-                    run(name, cmd, cwd=cwd, extra_env={
-                        "TMPDIR": tmp, "GROVE_BIN": binary,
-                        "GROVE_E2E_FAST": str(int(not a.full and not a.e2e_regression)),
-                    })
+                # 부모의 오래된 GROVE_BIN은 사용하지 않는다.
+                run_e2e(a, cmd, cwd, {"GROVE_BIN": binary, "GROVE_E2E_FAST": str(int(not a.full and not a.e2e_regression))})
             elif name == "relay e2e":
                 # Chrome 소켓 경로 한도 때문에 짧은 TMPDIR을 쓴다(일반 e2e와 같은 이유).
                 with tempfile.TemporaryDirectory(prefix="gpr-", dir="/tmp") as tmp:
@@ -703,6 +828,7 @@ def main(argv=None):
     t.add_argument("--vitest", nargs="+", metavar="FILE", help="Vitest 파일")
     t.add_argument("--e2e", nargs="+", metavar="FILE", help="Playwright spec (debug 서버 사용)")
     t.add_argument("--e2e-regression", action="store_true", help="선택 E2E에 기존 timeout·재시도 정책 사용 (기본: 빠른 실패)")
+    t.add_argument("--e2e-repeat", type=int, metavar="N", help="선택 E2E를 N번 반복(가끔 실패하는 시험 전용, 재시도 없음)")
     t.add_argument("--relay-e2e", nargs="*", metavar="FILE", help="relay 경로 시험(로컬 스택, GROVE_RELAY_STATE로 스테이징 지정)")
     t.add_argument("--typecheck", action="store_true")
     t.add_argument("--full", action="store_true", help="전체 Rust·타입·Vitest·Playwright 인수 검사")
