@@ -54,6 +54,8 @@ export const workspaceStyles = stylex.create({
     recentTitleContent: { minWidth: 0 },
     recentTitle: { paddingInlineEnd: "var(--spacing-1)" },
     recentActions: { flexShrink: 0 },
+    // 숨김 버튼을 프로젝트 행의 ⋯와 같은 세로줄에 둔다.
+    recentActionsInset: { marginInlineEnd: 4 },
     recentClose: { minWidth: "var(--spacing-8)", paddingInline: 0 },
     recentTime: {
         minWidth: "var(--spacing-8)",

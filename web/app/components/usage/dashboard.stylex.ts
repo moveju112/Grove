@@ -42,9 +42,14 @@ export const dashboardStyles = stylex.create({
     cell: (width: number, first: boolean) => ({
         maxWidth: "none", borderBottomWidth: 0, borderTopWidth: 0,
         width: first ? "auto" : `${width / 14}rem`, minWidth: first ? `${width / 14}rem` : 0,
-        paddingBlock: "calc(7rem / 14)", paddingInline: "calc(6rem / 14)", fontSize: "calc(12rem / 14)", fontWeight: first ? 600 : 400,
+        paddingBlock: "calc(7rem / 14)", fontSize: "calc(12rem / 14)", fontWeight: first ? 600 : 400,
         lineHeight: 1.4, textAlign: first ? "start" : "end", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", color: "var(--text)",
     }),
+    // 표의 양끝 글은 같은 카드의 제목과 같은 선에 둔다.
+    cellEdge: {
+        paddingInlineStart: { default: "calc(6rem / 14)", ":first-child": { default: "calc(14rem / 14)", [narrow]: 0 } },
+        paddingInlineEnd: { default: "calc(6rem / 14)", ":last-child": { default: "calc(14rem / 14)", [narrow]: 0 } },
+    },
     headerCell: { paddingBlockStart: 0, paddingBlockEnd: "calc(6rem / 14)", fontSize: "calc(11rem / 14)", fontWeight: 600, color: "var(--muted)", borderBottomWidth: 1, borderBottomStyle: "solid", borderBottomColor: "var(--line)" },
     tableRow: { borderTopWidth: 1, borderTopStyle: "solid", borderTopColor: "var(--raised)" },
     left: { textAlign: "start" },

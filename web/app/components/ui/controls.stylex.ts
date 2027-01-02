@@ -17,7 +17,7 @@ export const controlStyles = stylex.create({
     toolHolder: { display: "flex", flexDirection: "column", flexGrow: 1, minHeight: 0, minWidth: 0 },
     // 탭은 한 줄이며 넘치면 가로로 넘긴다. 선택 밑줄은 머리줄 아래 선에 붙인다.
     toolHead: {
-        flexShrink: 0, minHeight: 46, paddingInlineStart: 6, paddingInlineEnd: 8,
+        flexShrink: 0, minHeight: 46, paddingInlineStart: "calc(14px - var(--spacing-3))", paddingInlineEnd: 8,
         borderBottomWidth: 1, borderBottomStyle: "solid", borderBottomColor: "var(--line)",
     },
     toolHeadTouch: { minHeight: 52 },

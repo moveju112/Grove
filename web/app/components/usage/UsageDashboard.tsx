@@ -35,12 +35,12 @@ function UsageTable({ columns, rows, label, testId }: { columns: Column[]; rows:
     return <Table dividers="none" textOverflow="truncate" aria-label={label} data-testid={testId}
         xstyle={styles.table(columns.reduce((sum, column) => sum + column.width, 0))}>
         <TableHeader><TableRow>{columns.map((column, index) => <TableHeaderCell key={column.label} scope="col"
-            xstyle={[styles.cell(column.width, index === 0), styles.headerCell, column.left && styles.left]}>{column.label}</TableHeaderCell>)}</TableRow></TableHeader>
+            xstyle={[styles.cell(column.width, index === 0), styles.cellEdge, styles.headerCell, column.left && styles.left]}>{column.label}</TableHeaderCell>)}</TableRow></TableHeader>
         <TableBody>{rows.map((row, index) => <Fragment key={row.key}>
             <TableRow xstyle={[index > 0 && styles.tableRow]}>{row.cells.map((cell, i) => i === 0
-                ? <TableHeaderCell key={i} scope="row" xstyle={[styles.cell(columns[i]!.width, true), columns[i]!.left && styles.left]}>{cell}</TableHeaderCell>
-                : <TableCell key={i} xstyle={[styles.cell(columns[i]!.width, false), columns[i]!.left && styles.left]}>{cell}</TableCell>)}</TableRow>
-            {row.details && <TableRow><TableCell colSpan={columns.length} xstyle={styles.cell(0, true)}>{row.details}</TableCell></TableRow>}
+                ? <TableHeaderCell key={i} scope="row" xstyle={[styles.cell(columns[i]!.width, true), styles.cellEdge, columns[i]!.left && styles.left]}>{cell}</TableHeaderCell>
+                : <TableCell key={i} xstyle={[styles.cell(columns[i]!.width, false), styles.cellEdge, columns[i]!.left && styles.left]}>{cell}</TableCell>)}</TableRow>
+            {row.details && <TableRow><TableCell colSpan={columns.length} xstyle={[styles.cell(0, true), styles.cellEdge]}>{row.details}</TableCell></TableRow>}
         </Fragment>)}</TableBody>
     </Table>;
 }

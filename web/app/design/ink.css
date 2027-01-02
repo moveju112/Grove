@@ -27,6 +27,9 @@ html:root {
     /* 최근 묶음의 위아래 여백. */
     & [data-ui="recent-dock"] { padding-block: 4px 8px; }
     & [data-ui="navigation"] h2 { color: var(--muted); font-weight: 600; }
+    /* 제목은 아래 행의 프로젝트 아이콘과 같은 선에서 시작한다. */
+    & :is([data-testid="sidebar"], [data-testid="mobile-drawer-left"]) h2 { padding-inline-start: calc(var(--spacing-3) - var(--spacing-2)); }
+    & [data-testid="mobile-drawer-right"] [data-testid="mobile-drawer-header"] { padding-inline: calc(var(--spacing-2) + var(--spacing-3)) var(--spacing-2); }
     & [data-ui="recent-dock"] [role="group"] button { min-width: 0; padding-inline: 7px; background: transparent; }
     & [data-ui="recent-dock"] [role="group"] button[aria-pressed="true"] { font-weight: 700; }
     & [data-ui="navigation"] [data-testid="project-row"] { min-height: 32px; border-radius: 10px; }
@@ -81,10 +84,11 @@ html:root {
     & [data-testid="markdown"] code.ui-code { background: var(--bubble); border-radius: 6px; }
     & [data-testid="md-code"] { border: 0; border-radius: 14px; background: var(--ink-code); }
     & [data-testid="md-code"] .ui-code-block-header { background: transparent; border: 0; }
-    & [data-testid="md-code"] .ui-code-block-header button { background: transparent; color: var(--muted); font-size: 12px; }
+    & [data-testid="md-code"] .ui-code-block-header button { flex-shrink: 0; max-width: none; margin-inline-end: calc(-1 * var(--spacing-3)); background: transparent; color: var(--muted); font-size: 12px; }
     & [data-testid="md-table"] { border: 1px solid var(--line); border-radius: 14px; }
     & [data-testid="md-table"] .ui-table-header-cell { background: var(--ink-code); color: var(--muted); font-weight: 500; }
     & [data-testid="md-table"] :is(.ui-table-header-cell, .ui-table-cell) { padding: 9px 8px; }
+    & [data-testid="md-table"] :is(.ui-table-header-cell, .ui-table-cell):first-child { padding-inline-start: calc(var(--spacing-4) - 1px); }
 
     /* Canopy의 일 카드 안에서는 질문을 카드로 다시 감싸지 않고, 설명 없는 선택지는 한 줄의 버튼으로 둔다. */
     & [data-testid="main-job"] .ui-card:has(> [data-testid="question"]) { background: transparent; border: 0; border-radius: 0; }
@@ -109,7 +113,7 @@ html:root {
         min-height: 40px; background: transparent; border: 0; border-radius: 11px; color: var(--muted); font-size: 14px;
     }
     & [data-testid="settings"] [role="tablist"][aria-label="설정 구분"] [role="tab"][aria-selected="true"] { background: var(--ink-surface); color: var(--text); }
-    & [data-testid="settings"] [role="tablist"][aria-label="설정 구분"] [role="tab"] svg { display: none; }
+    & [data-testid="settings"] [role="tablist"][aria-label="설정 구분"] [role="tab"] > span:has(> svg) { display: none; }
     & [data-testid="settings"] .ui-tab-list { background: var(--sel); border: 0; border-radius: 14px; }
     & [data-testid="settings"] .ui-tab-indicator { display: none; }
     & [data-testid="settings-menu"] button { border-radius: 11px; }
@@ -130,9 +134,12 @@ html:root {
     & [data-ui="settings-group"][data-single] > header + * {
         display: flex; flex: 0 1 auto; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: flex-end; padding: 0;
     }
+    & [data-ui="settings-group"] [data-setting-key] { padding-inline: 0; }
     & [data-ui="settings-group"] form button { flex-shrink: 0; }
-    /* 이름은 왼쪽, 고른 값은 오른쪽. 제목과 같은 이름은 보조 기술용으로만 남기고 옆의 도움말은 보인다. */
-    & [data-ui="settings-group"][data-single] .ui-field { display: flex; flex-direction: row-reverse; align-items: center; gap: 0; width: auto; }
+    /* 이름은 왼쪽, 고른 값은 오른쪽. 제목과 같은 이름은 보조 기술용으로만 남기고, 도움말은 값 왼쪽에 두어 값의 오른쪽 끝을 맞춘다. */
+    & [data-ui="settings-group"][data-single] .ui-field { display: flex; flex-direction: row; align-items: center; gap: 0; width: auto; }
+    & [data-ui="settings-group"][data-single] .ui-field:has(.ui-info-tip) { gap: 6px; }
+    & [data-ui="settings-group"][data-single] .ui-info-tip { order: -1; }
     & [data-ui="settings-group"][data-single] .ui-field-label { font-size: 0; }
     & :is(#setting-recent, #setting-leaves, #setting-notify) .ui-field:has(.ui-selector) {
         display: flex; flex-direction: row; align-items: center; justify-content: space-between; column-gap: 12px; min-height: 40px;

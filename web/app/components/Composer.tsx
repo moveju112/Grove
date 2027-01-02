@@ -608,9 +608,9 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
                     </>}
                 </Notice>
             )}
-            {nativeActive && nativeCatalog.loading && !nativeCatalog.data && <GroveText type="supporting" color="secondary" role="status">CLI 스킬·명령을 읽는 중…</GroveText>}
-            {nativeActive && nativeCatalog.error instanceof Error && <GroveText type="supporting" color="error" role="alert">{nativeCatalog.error.message}</GroveText>}
-            {nativeActive && nativeCatalog.data?.has_errors && <GroveText type="supporting" color="warning" role="status">일부 스킬을 읽지 못했어요. CLI 설정을 확인하세요.</GroveText>}
+            {nativeActive && nativeCatalog.loading && !nativeCatalog.data && <GroveText type="supporting" xstyle={composerStyles.note} color="secondary" role="status">CLI 스킬·명령을 읽는 중…</GroveText>}
+            {nativeActive && nativeCatalog.error instanceof Error && <GroveText type="supporting" xstyle={composerStyles.note} color="error" role="alert">{nativeCatalog.error.message}</GroveText>}
+            {nativeActive && nativeCatalog.data?.has_errors && <GroveText type="supporting" xstyle={composerStyles.note} color="warning" role="status">일부 스킬을 읽지 못했어요. CLI 설정을 확인하세요.</GroveText>}
             {sugg.length > 0 && (
                 <SuggestionList ref={commandList} id={commandListId} xstyle={chatLayout.commands} label="명령" data-testid="slash-list">
                     {sugg.map((c, i) => (
@@ -676,12 +676,12 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
                 />
                 </Stack>
             </Grid>
-            {msg && <GroveText as="p" display="block" type="supporting" color="secondary" role="status">{msg}</GroveText>}
-            {problem && <GroveText as="p" display="block" type="supporting" color="warning" role="status">{problem}</GroveText>}
-            {eff.mode === "model" && profileDisabled && <GroveText as="p" display="block" type="supporting" color="warning" role="status" data-testid="profile-disabled">선택한 모델 프로필이 비활성화돼 있습니다. 다른 모델로 자동 전환하지 않습니다.</GroveText>}
-            {eff.mode === "model" && profileMissing && <GroveText as="p" display="block" type="supporting" color="warning" role="status" data-testid="profile-missing">선택한 모델 프로필이 없습니다. 다른 공급자로 자동 전환하지 않습니다. 모델을 직접 선택하세요.</GroveText>}
+            {msg && <GroveText as="p" display="block" type="supporting" xstyle={composerStyles.note} color="secondary" role="status">{msg}</GroveText>}
+            {problem && <GroveText as="p" display="block" type="supporting" xstyle={composerStyles.note} color="warning" role="status">{problem}</GroveText>}
+            {eff.mode === "model" && profileDisabled && <GroveText as="p" display="block" type="supporting" xstyle={composerStyles.note} color="warning" role="status" data-testid="profile-disabled">선택한 모델 프로필이 비활성화돼 있습니다. 다른 모델로 자동 전환하지 않습니다.</GroveText>}
+            {eff.mode === "model" && profileMissing && <GroveText as="p" display="block" type="supporting" xstyle={composerStyles.note} color="warning" role="status" data-testid="profile-missing">선택한 모델 프로필이 없습니다. 다른 공급자로 자동 전환하지 않습니다. 모델을 직접 선택하세요.</GroveText>}
             {/* 모델 설정 확인 중에는 전송만 막고 문구를 띄우지 않는다. 실패했을 때만 알린다. */}
-            {!ready && eff.mode === "model" && Boolean(defaults.error || profiles.error) && <GroveText as="p" display="block" type="supporting" color="warning" role="status">
+            {!ready && eff.mode === "model" && Boolean(defaults.error || profiles.error) && <GroveText as="p" display="block" type="supporting" xstyle={composerStyles.note} color="warning" role="status">
                 모델 선택 정보를 불러오지 못했습니다.
                 <GroveButton variant="secondary" density="compact" onClick={() => { defaults.reload(); profiles.reload(); }}>모델 설정 다시 확인</GroveButton>
             </GroveText>}
