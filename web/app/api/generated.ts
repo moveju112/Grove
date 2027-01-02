@@ -159,7 +159,11 @@ status: string, turn_id: string | null, created_at: string,
 /**
  * 사용자의 답변이나 승인을 기다리는 중이면 true. 아니면 생략한다.
  */
-asking?: boolean, };
+asking?: boolean,
+/**
+ * 이 일을 하는 모델과 추론 강도. 아직 시작하지 않아 정해지지 않았으면 생략한다.
+ */
+model?: ModelSelection, };
 
 export type MainChat = { project_id: string, session_id: string,
 /**

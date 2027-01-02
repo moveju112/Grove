@@ -82,6 +82,7 @@ async fn one_reply_splits_work_and_later_input_holds_one_line_per_answer() {
     let answers = t.answers(2).await;
     let first = answers.iter().find(|n| n["project_id"] == a.as_str()).unwrap();
     assert_eq!((first["status"].as_str(), first["title"].as_str(), first["text"].as_str()), (Some("completed"), Some("오류 문구"), Some(long.as_str())), "{first}");
+    assert_eq!((first["model"]["profile_id"].as_str(), first["model"]["model"].as_str()), (Some(t.profile.as_str()), Some("fixture-model")), "{first}");
     assert!(answers.iter().any(|n| n["project_id"] == b.as_str() && n["text"] == "알림 답변"));
     let messages = t.messages().await;
     let reply = messages.iter().find(|m| m["role"] == "assistant").unwrap();
@@ -120,6 +121,9 @@ async fn reply_reaches_the_chat_without_the_main_model_and_same_project_runs_in_
     let waiting = overview(&t.s).await;
     let status: Vec<_> = waiting["jobs"].as_array().unwrap().iter().map(|j| j["status"].as_str().unwrap()).collect();
     assert_eq!(status, ["running", "queued"], "{waiting}");
+    // 일하는 모델은 시작할 때 정해진다.
+    assert_eq!(waiting["jobs"][0]["model"]["model"], "fixture-model", "{waiting}");
+    assert!(waiting["jobs"][1].get("model").is_none(), "{waiting}");
     release.send_replace(true);
     let texts: Vec<_> = t.answers(3).await.iter().map(|n| n["text"].as_str().unwrap().to_owned()).collect();
     assert_eq!(texts, ["셋째 답", "첫 답", "둘째 답"]);
