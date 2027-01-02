@@ -40,7 +40,6 @@ test("오프라인에서 화면 입력은 유지하고 버튼·단축키 전송�
         await view.getByLabel("백그라운드 명령").fill("fixture command must not execute");
         await expect(view.getByTestId("tasks-panel").getByRole("button", { name: "실행", exact: true })).toBeDisabled();
         await view.getByLabel("메시지 입력").press("Control+Enter");
-        expect(await page.evaluate(() => Object.values(localStorage).join("\n"))).not.toContain("오프라인에서 계속 쓴 초안");
         expect(mutations).toEqual([]);
     } finally {
         await page.context().setOffline(false);

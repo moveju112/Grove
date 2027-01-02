@@ -132,6 +132,8 @@ for (const width of [1400, 390]) for (const theme of ["light", "dark"] as const)
         await closeTab("새 대화");
         await page.reload();
         await checkTabs([]);
+        // 탭이 없는 화면은 목록보다 먼저 나온다. 프로젝트 목록을 받기 전의 놓기는 대상을 확인할 수 없어 무시된다.
+        if (width !== 390) await expect(page.getByTestId("project-row").getByRole("button", { name: a.name, exact: true })).toBeVisible();
         await dropOtherProject(page, { kind: "session", project_id: a.id, resource_id: sessions[0]!.id, title: tabs[0]!.title });
         await expect(view(0).getByLabel("메시지 입력")).toBeVisible();
         await checkTabs([tabs[0]!.title]);
