@@ -1,5 +1,4 @@
 import { MainChatEntry } from "./MainChat";
-import { mainStyles } from "./main-chat.stylex";
 import { MAIN_PROJECT, useMainChat } from "../state/mainChat";
 import { SidebarLoading } from "./sidebar/SidebarLoading";
 import { HintText } from "../design/HintText";
@@ -59,7 +58,7 @@ import { useSidebarSlide } from "./navigation/useSidebarSlide";
 import { checkCompatibility, localRecoveryStorage, requireServerAction, useServerBlockReason } from "./pwa/lifecycle";
 import { Stack, StackItem } from "../ui/Stack";
 import { Select } from "../design/Select";
-import { Button, type ButtonProps } from "../design/Button";
+import { Button } from "../design/Button";
 import { DropdownMenu, DropdownMenuItem } from "../ui/Menu";
 import { ErrorNotice } from "../design/TimedNotice";
 import { useScreenHistory } from "../state/screenHistory";
@@ -504,13 +503,6 @@ export function Workspace() {
         requestNewConversation(project.id);
         if (narrow) mobile.setPanel(null);
     };
-    // Canopy는 프로젝트에 속하지 않으므로 새 대화를 시작할 프로젝트부터 고른다.
-    const startable = selectedProjectId === MAIN_PROJECT ? shown.filter((project) => project.available) : [];
-    const newChat = (props: ButtonProps & { "data-ui"?: string }) => selectedProjectId === MAIN_PROJECT
-        ? <DropdownMenu alignment={narrow ? "end" : "start"} renderTrigger={(trigger) => <Button {...props} {...trigger} type="button" disabled={!startable.length} />}>
-            {startable.map((project) => <DropdownMenuItem key={project.id} label={project.name} icon={<ProjectIcon project={project} />} onClick={() => startConversation(project)} />)}
-        </DropdownMenu>
-        : <Button {...props} type="button" disabled={!selectedProject?.available} onClick={() => selectedProject && startConversation(selectedProject)} />;
     const showUsage = () => { openUsage(); if (narrow) mobile.setPanel(null); };
     const usageControl = (
         <Button type="button" appearance="icon"
@@ -572,6 +564,14 @@ export function Workspace() {
         }
     });
     const selectedProject = projects.data?.find((p) => p.id === selectedProjectId);
+    // Canopy는 프로젝트에 속하지 않으므로 새 대화를 시작할 프로젝트부터 고른다.
+    const startable = selectedProjectId === MAIN_PROJECT ? shown.filter((project) => project.available) : [];
+    const newChatButton = { type: "button", variant: "secondary", appearance: "icon", "aria-label": "새 대화", title: "새 대화", children: <Icon name="plus" /> } as const;
+    const newChat = selectedProjectId === MAIN_PROJECT
+        ? <DropdownMenu alignment="end" renderTrigger={(trigger) => <Button {...newChatButton} {...trigger} disabled={!startable.length} />}>
+            {startable.map((project) => <DropdownMenuItem key={project.id} label={project.name} icon={<ProjectIcon project={project} />} onClick={() => startConversation(project)} />)}
+        </DropdownMenu>
+        : <Button {...newChatButton} disabled={!selectedProject?.available} onClick={() => selectedProject && startConversation(selectedProject)} />;
     const selectedName = selectedProject?.name;
     useEffect(() => {
         if (selectedProjectId && selectedName) rememberProjectName(selectedProjectId, selectedName);
@@ -758,9 +758,8 @@ export function Workspace() {
                         </Stack>}
                     </Stack>}
                     <Stack gap={0} paddingInline={2}><HostSwitcher /></Stack>
-                    <Stack gap={2} paddingInline={3} paddingBlock={2} xstyle={mainStyles.top}>
+                    <Stack gap={0} paddingInline={3} paddingBlock={2}>
                         <MainChatEntry open={open} selected={selectedProjectId === MAIN_PROJECT} />
-                        {newChat({ "data-ui": "new-chat", children: <><Icon name="plus" />새 대화</> })}
                     </Stack>
                     <StackItem size="fill" xstyle={workspaceStyles.projects}>
                     {projectPanel}
@@ -787,7 +786,7 @@ export function Workspace() {
                 {portrait && !wideSidebar && <Stack direction="horizontal" align="center" gap={0} role="group" aria-label="빠른 탐색" data-testid="dock-controls"><HostSwitcher compact /><MainChatEntry compact open={open} selected={selectedProjectId === MAIN_PROJECT} />{dockControls}</Stack>}
                 {connection}
                 {narrow && <Stack as="div" ref={setHeaderTools} direction="horizontal" gap={0} data-testid="header-tools" />}
-                {narrow && newChat({ variant: "secondary", appearance: "icon", "aria-label": "새 대화", title: "새 대화", children: <Icon name="plus" /> })}
+                {narrow && newChat}
                 {narrow && <Button variant="secondary" appearance="icon" aria-label="열린 세션" title="열린 세션"
                     aria-expanded={mobile.panel === "right"} onClick={() => mobile.setPanel("right")}>
                     <Icon name="panel" />

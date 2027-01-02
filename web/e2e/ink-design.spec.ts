@@ -41,7 +41,7 @@ test("예전에 현재 디자인을 고른 기기도 오류 없이 같은 화면
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await login(page);
-    await expect(page.locator('[data-ui="new-chat"]')).toBeVisible();
+    await expect(page.getByTestId("sidebar").getByTestId("main-chat-entry")).toBeVisible();
     await expect(page.getByRole("banner")).toHaveCount(0);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await openSettings(page, "local");
@@ -50,17 +50,18 @@ test("예전에 현재 디자인을 고른 기기도 오류 없이 같은 화면
     expect(errors).toEqual([]);
 });
 
-test("탐색은 설정·새 대화·프로젝트·최근 순서이고 최근은 한 줄 행이다", async ({ page }) => {
+test("탐색은 설정·Canopy·프로젝트·최근 순서이고 최근은 한 줄 행이다", async ({ page }) => {
     const { project, session } = await conversation("먹 탐색 순서");
     await login(page);
     const sidebar = page.getByTestId("sidebar");
     const tops = await Promise.all([
         sidebar.getByRole("button", { name: "설정", exact: true }),
-        sidebar.getByRole("button", { name: "새 대화", exact: true }),
+        sidebar.getByTestId("main-chat-entry"),
         sidebar.getByTestId("projects"),
         sidebar.getByRole("region", { name: "최근", exact: true }),
     ].map(async (target) => (await target.boundingBox())!.y));
     expect(tops).toEqual([...tops].sort((a, b) => a - b));
+    await expect(sidebar.getByRole("button", { name: "새 대화", exact: true })).toHaveCount(0);
 
     const row = recentRow(page, session.id);
     await expect(row).toHaveAttribute("data-recent-state", "completed");
@@ -95,7 +96,7 @@ for (const theme of ["light", "dark", "soft", "light-gray", "charcoal"] as const
         await row.getByRole("button").first().click();
         const view = sessionView(page, session.id);
         for (const [name, target] of [
-            ["새 대화", sidebar.getByRole("button", { name: "새 대화", exact: true })],
+            ["Canopy", sidebar.getByTestId("main-chat-entry")],
             ["최근 시간", row.getByTestId("recent-time")],
             ["내 말풍선", view.locator('.ui-chat-message-bubble[data-sender="user"]').last()],
             ["답변", view.getByTestId("markdown").last()], ["답변 끝줄", view.getByTestId("msg-assistant").last().getByTestId("msg-who")],
