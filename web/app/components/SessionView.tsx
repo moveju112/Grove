@@ -307,9 +307,9 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange, 
     const latestFirst = latest.data?.items[0]?.seq ?? Number.MAX_SAFE_INTEGER;
     const messages = [...older.filter((m) => m.seq < latestFirst), ...(latest.data?.items ?? [])];
     const liveResponse = partial?.text === undefined ? undefined : partial;
-    const showProgress = peek || prefs.progressVisibility !== "hidden";
-    // 작업 과정을 보려고 연 자리에서는 표시 설정과 관계없이 도구 작업까지 펼친다.
-    const showCliActivity = peek || prefs.progressVisibility === "detailed";
+    const showProgress = prefs.progressVisibility !== "hidden";
+    // 도구 작업은 Canopy 옆에서 볼 때도 `진행사항 보기` 설정을 따른다.
+    const showCliActivity = prefs.progressVisibility === "detailed";
     const transcript = assistantTranscript(previewing ? targetPage.items : messages, previewing ? undefined : liveResponse, showProgress, showCliActivity);
     // 이미 에이전트에 넘긴 추가 메시지는 회수할 수 없으므로 대기 목록 대신 대화 끝에 보인다. 접수된 실제 메시지와 겹치지 않게 한다.
     const followups = useQuery<{ items: Followup[] }>(`followups:${sessionId}`, () => api.get(`/sessions/${sessionId}/followups`));
