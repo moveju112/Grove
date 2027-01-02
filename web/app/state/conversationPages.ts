@@ -1,7 +1,7 @@
 // 대화의 과거 페이지 조회·병합·보관. 최신 창(messages:<id> query)은 store가 소유하고, 이 모듈은 그보다 앞의 구간만 다룬다.
 
 import { api, authGeneration } from "../api/client";
-import type { Message, MessagePage, ToolCallRow } from "../api/generated";
+import type { Message, MessagePage, ToolCallRow, Turn } from "../api/generated";
 
 /// 서버가 한 번에 돌려주는 최대 메시지 수(src/sessions.rs의 clamp와 같다).
 export const RANGE_WINDOW = 500;
@@ -25,6 +25,19 @@ export function conversationVisibility(message: Pick<Message, "role" | "content"
     if (message.role === "user" || message.role === "assistant") return "shown";
     const type = (message.content as { type?: unknown } | null)?.type;
     return message.role === "note" && (type === "cli_activity" || type === "task_result") ? "hidden" : "unknown";
+}
+
+/// 중단된 요청을 이어 가라고 모델에만 보낸 지시인지. 사용자가 쓴 글이 아니므로 대화에 그리지 않는다.
+export function isContinueRequest(message: Pick<Message, "role" | "content">): boolean {
+    return message.role === "user" && (message.content as { source?: { kind?: string } } | null)?.source?.kind === "continue";
+}
+
+/// 중단된 요청을 이어서 진행하는지, 시작 전에 끝나 처음부터 다시 실행하는지. src/runner.rs의 continues_turn과 같은 판정이다.
+export function continuesTurn(turn: Pick<Turn, "id" | "status" | "step" | "evidence">, messages: readonly Message[]): boolean {
+    const asked = messages.filter((m) => m.turn_id === turn.id && m.role === "user");
+    const e = turn.evidence;
+    const produced = !!e && ("corrupt" in e || e.text_chars > 0 || e.reasoning_chars > 0 || (e.cli_activity_count ?? 0) > 0 || e.tool_calls.length > 0);
+    return turn.step > 0 || (!!e && (turn.status !== "failed" || produced)) || asked.length > 1 || asked.some(isContinueRequest);
 }
 
 /// 서버 목록 순서(created_at DESC, id DESC)와 상한을 지키며 도구 호출 한 건을 반영한다. 이미 더 새 revision이 있으면 그대로 둔다.

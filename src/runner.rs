@@ -484,7 +484,8 @@ fn native_resume(c: &Connection, turn: &Turn, profile: &str, protocol: &str, sys
 const RESUMABLE_INTERRUPTIONS: [&str; 5] = ["user_stop", "interrupted_by_user", "server_shutdown", provider::USAGE_LIMIT, "output_too_large"];
 
 /// 응답을 확정하지 못하고 끝난 Claude 턴의 CLI 세션을 다음 요청이 이어 쓰게 기록한다.
-/// 종료 기록이 대화의 마지막이고, 요청과 그 사이에 이 턴의 note 외 메시지가 없을 때만 남긴다.
+/// 종료 기록이 대화의 마지막이고, 요청과 그 사이에 이 턴의 note와 합친 메시지만 있을 때만 남긴다.
+/// 합친 메시지는 CLI가 대화에 넣었다고 알린 뒤에만 저장하므로 CLI 세션에도 있다.
 /// 기록하지 못하면 다음 요청은 지금처럼 Grove 이력으로 새 세션을 시작한다.
 fn bind_interrupted_native(c: &Connection, now: &str, turn_id: &str, native: &str, system_hash: &str) -> ApiResult<bool> {
     Ok(c.execute(
@@ -496,8 +497,9 @@ fn bind_interrupted_native(c: &Connection, now: &str, turn_id: &str, native: &st
            AND n.seq=s.last_message_seq AND json_extract(n.content,'$.type')='turn_ended' \
          WHERE t.id=?1 AND t.profile_id IS NOT NULL AND t.status IN ('cancelled','failed','interrupted') \
            AND json_extract(t.error,'$.code') IN (SELECT value FROM json_each(?5)) \
-           AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.session_id=t.session_id AND m.rewound_at IS NULL \
-             AND m.seq>r.seq AND m.seq<n.seq AND NOT (m.role='note' AND m.turn_id IS t.id)) \
+           AND NOT EXISTS (SELECT 1 FROM message_history m WHERE m.session_id=t.session_id AND m.rewound_at IS NULL \
+             AND m.seq>r.seq AND m.seq<n.seq AND NOT (m.turn_id IS t.id AND (m.role='note' \
+               OR (m.role='user' AND json_extract(m.content,'$.source.kind')='steer')))) \
          ON CONFLICT(session_id, profile_id) DO UPDATE SET \
          native_id=excluded.native_id, updated_at=excluded.updated_at, system_sha256=excluded.system_sha256, assistant_seq=excluded.assistant_seq",
         params![turn_id, native, now, system_hash, json!(RESUMABLE_INTERRUPTIONS).to_string()],
@@ -1982,7 +1984,7 @@ pub(crate) fn enqueue_with_attachments(
     let profile=crate::models::get_enabled_profile(tx, profile_id)?;
     let managed_cli = provider::cli::is_cli(&profile.protocol)
         && source.is_some_and(|s| s["limits"].is_object());
-    let inherited_tools = source.is_some_and(|s| matches!(s["kind"].as_str(), Some("retry" | "continuation" | "agent_run")));
+    let inherited_tools = source.is_some_and(|s| matches!(s["kind"].as_str(), Some("retry" | "continue" | "continuation" | "agent_run")));
     let tools = if inherited_tools && !managed_cli && profile.capabilities.tools == Some(false) {
         false
     } else { profile.turn_tools(requested_tools) };
@@ -2051,8 +2053,10 @@ pub(crate) fn enqueue_with_attachments(
         }
         content["source"] = src;
     }
-    let attachments = attachments.filter(|a| !a.items.is_empty());
-    if let Some(a) = attachments { content["attachments"] = json!(a.items); }
+    // 이어서 진행 요청은 첨부 없이도 모델에만 보내는 지시가 따로 있다.
+    let continues = source.is_some_and(|s| s["kind"] == "continue");
+    let attachments = attachments.filter(|a| continues || !a.items.is_empty());
+    if let Some(a) = attachments.filter(|a| !a.items.is_empty()) { content["attachments"] = json!(a.items); }
     let msg = crate::sessions::append_message(tx, now, session_id, "user", &content, Some(&tid), attachments.map(|a| &a.model_input))?;
     if let Some(a) = attachments { crate::attachments::bind(tx, now, &msg.id, a)?; }
     let ins = tx.execute(
@@ -2145,7 +2149,29 @@ struct RetryModelSelection {
     service_tier: Option<String>,
 }
 
-/// 최신 실패·중단·취소 요청의 글과 첨부로 새 요청을 만든다(RUN-019).
+/// 중단된 요청을 이어 갈 때 모델에만 보내는 지시. 대화에는 사용자가 쓴 글처럼 남기지 않는다.
+const CONTINUE_PROMPT: &str = "이어서 진행해줘. 바로 앞에서 중단된 요청을 처음부터 다시 하지 말고 남은 일을 끝까지 마쳐줘. \
+    그 요청에 내가 보낸 메시지가 여러 개면 모두 반영해줘. \
+    이미 끝난 작업은 현재 파일과 상태로 확인하고 반복하지 마.";
+
+/// 모델이 일을 시작한 요청인지. 시작했으면 원래 글을 다시 보내지 않고 이어서 진행한다.
+/// 시작 전에 끝난 요청은 이어 갈 작업이 없으므로 원래 글로 다시 실행한다.
+/// CLI 요청은 호출 직전에 빈 증거를 남기므로, 실패한 요청은 출력이 있어야 시작한 것으로 본다.
+/// 끊긴 요청은 출력 없이도 명령이 실행됐을 수 있어 원래 글을 다시 보내지 않는다.
+/// 웹의 버튼 이름도 같은 기준을 쓴다(web/app/state/conversationPages.ts의 continuesTurn).
+fn continues_turn(c: &Connection, turn: &Turn) -> ApiResult<bool> {
+    let e = &turn.evidence;
+    let produced = e["corrupt"] == true || ["text_chars", "reasoning_chars", "cli_activity_count"].iter().any(|k| e[*k].as_i64().unwrap_or(0) > 0)
+        || e["tool_calls"].as_array().is_some_and(|v| !v.is_empty());
+    Ok(turn.step > 0 || (!e.is_null() && (turn.status != "failed" || produced)) || c.query_row(
+        "SELECT COUNT(*)>1 OR COALESCE(MAX(json_extract(content,'$.source.kind')='continue'),0) FROM message_history \
+         WHERE session_id=?1 AND turn_id=?2 AND role='user' AND rewound_at IS NULL",
+        params![turn.session_id, turn.id], |r| r.get::<_, bool>(0),
+    )?)
+}
+
+/// 최신 실패·중단·취소 요청을 새 요청으로 잇는다(RUN-019). 모델이 시작한 요청은 이어서 진행하고,
+/// 시작하지 못한 요청은 원래 글과 첨부로 다시 실행한다.
 /// 모델 선택을 보낸 일반 대화는 그 선택을 적용하고, 생략하면 원래 실행 설정을 유지한다.
 pub async fn retry(State(app): State<App>, p: Principal, headers: HeaderMap, Path(id): Path<String>, body: Option<Json<RetryTurn>>) -> ApiResult<Response> {
     let selection = body.and_then(|Json(b)| b.model_selection).map(|selection| {
@@ -2176,22 +2202,29 @@ pub async fn retry(State(app): State<App>, p: Principal, headers: HeaderMap, Pat
         if newer > 0 {
             return Err(ApiError::conflict("not_latest", "이후에 다른 요청이 있어 다시 실행할 수 없습니다. 새 요청으로 보내세요"));
         }
-        let content: String = tx.query_row("SELECT content FROM message_history WHERE id = ?1", params![old.request_message_id], |r| r.get(0))?;
-        let content: Value = serde_json::from_str(&content).map_err(|_| ApiError::internal("message content"))?;
-        let text = content["text"].as_str().unwrap_or("").to_string();
-        let ids: Vec<String> = content["attachments"].as_array().into_iter().flatten().filter_map(|a| a["id"].as_str().map(str::to_owned)).collect();
-        let session = crate::sessions::get_active(tx, &old.session_id)?;
-        let prepared = crate::attachments::prepare(tx, &data, &uploader, &session.project_id, &text, &ids)?;
+        let continues = continues_turn(tx, &old)?;
+        let (text, prepared) = if continues {
+            (String::new(), crate::attachments::Prepared { items: vec![], model_input: json!({ "text": CONTINUE_PROMPT }) })
+        } else {
+            let content: String = tx.query_row("SELECT content FROM message_history WHERE id = ?1", params![old.request_message_id], |r| r.get(0))?;
+            let content: Value = serde_json::from_str(&content).map_err(|_| ApiError::internal("message content"))?;
+            let text = content["text"].as_str().unwrap_or("").to_string();
+            let ids: Vec<String> = content["attachments"].as_array().into_iter().flatten().filter_map(|a| a["id"].as_str().map(str::to_owned)).collect();
+            let session = crate::sessions::get_active(tx, &old.session_id)?;
+            let prepared = crate::attachments::prepare(tx, &data, &uploader, &session.project_id, &text, &ids)?;
+            (text, prepared)
+        };
         let previous_profile = old.profile_id.as_deref();
         let profile = selection.as_ref().map(|s| s.profile_id.as_str()).or(previous_profile)
             .ok_or_else(|| ApiError::invalid("모델 프로필이 없는 요청입니다"))?;
-        let native_command = old.definition["native_command"].as_str();
+        // 이어서 진행할 때는 CLI 명령을 처음부터 다시 실행하지 않는다.
+        let native_command = old.definition["native_command"].as_str().filter(|_| !continues);
         if Some(profile) != previous_profile {
             if native_command.is_some() {
                 return Err(ApiError::invalid("다른 프로필에서는 CLI 명령을 다시 선택해 새 요청으로 보내세요"));
             }
         }
-        let src = json!({ "kind": "retry", "turn_id": old.id, "limits": old.definition["limits"] });
+        let src = json!({ "kind": if continues { "continue" } else { "retry" }, "turn_id": old.id, "limits": old.definition["limits"] });
         // 예전 화면에 남은 숨은 선택으로 내부 유지관리 역할이 붙은 요청은 기본 역할로 다시 실행한다.
         let agent = old.agent_id.as_deref().filter(|a| crate::definitions::execution("agent", a) != "background");
         let (t, msg) = enqueue_with_attachments(tx, now, &epoch, &owner, &old.session_id, &text, profile, agent, Some(old.tools_enabled), Some(&src), Some(&prepared))?;
@@ -2595,9 +2628,16 @@ mod tests {
             assert!(prompt.starts_with("<grove_notice>\n") && prompt.contains("because the user stopped it"), "{prompt}");
             assert!(prompt.ends_with("</grove_notice>\n\nChange of plan") && !prompt.contains("First question"), "{prompt}");
 
+            // 실행 중 합친 메시지는 CLI 세션에도 있으므로 이어 쓴다.
+            crate::sessions::append_message(c, now, "s", "user", &json!({"text":"Also this","source":{"kind":"steer","followup_id":"f"}}), Some("a2"), None)?;
+            stop("a2", "server_shutdown")?;
+            assert!(bind_interrupted_native(c, now, "a2", "native-2", &hash(&next))?);
+            let merged = start("a2b", "Go on")?;
+            assert_eq!(merged.cli.as_ref().unwrap().resume.as_deref(), Some("native-2"));
+
             // CLI 상태가 불확실한 실패는 이어 쓰지 않는다.
-            stop("a2", "cli_failed")?;
-            assert!(!bind_interrupted_native(c, now, "a2", "native-1", &hash(&next))?);
+            stop("a2b", "cli_failed")?;
+            assert!(!bind_interrupted_native(c, now, "a2b", "native-2", &hash(&next))?);
             let failed = start("a3", "Try again")?;
             assert!(failed.cli.as_ref().unwrap().resume.is_none());
             assert!(provider::cli::prompt(&failed, false).contains("<previous_conversation>"));

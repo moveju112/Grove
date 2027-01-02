@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Message, MessagePage, ToolCallRow } from "../api/generated";
-import { CONVERSATION_CALLS, KEPT_SESSIONS, clearKeptPages, conversationVisibility, keepOlderPages, mergeMessages, mergeToolCall, readMessageRange, singleFlight, takeOlderPages } from "./conversationPages";
+import { CONVERSATION_CALLS, KEPT_SESSIONS, clearKeptPages, continuesTurn, conversationVisibility, keepOlderPages, mergeMessages, mergeToolCall, readMessageRange, singleFlight, takeOlderPages } from "./conversationPages";
 
 const msg = (seq: number): Message => ({ id: `m${seq}`, session_id: "s", seq, role: "user", content: null, turn_id: null, created_at: "2026-01-01T00:00:00Z" });
 const page = (seqs: number[], more = false, revision = 1): MessagePage => ({ items: seqs.map(msg), has_more_before: more, has_more_after: false, timeline_revision: revision, rewind_boundary_seq: null });
@@ -25,6 +25,23 @@ function server(max: number, revision = 1) {
     };
     return { get, calls, peak: () => peak };
 }
+
+describe("중단된 요청 이어 가기", () => {
+    const turn = { id: "t", status: "failed", step: 0, evidence: null };
+    const asked = (seq: number, kind?: string) => ({ ...msg(seq), turn_id: "t", content: { text: "", ...(kind && { source: { kind } }) } });
+
+    it("모델이 시작했거나 합친 메시지가 있으면 이어서 진행하고, 시작 전이면 다시 실행한다", () => {
+        expect(continuesTurn(turn, [asked(1)])).toBe(false);
+        expect(continuesTurn({ ...turn, step: 1 }, [asked(1)])).toBe(true);
+        // CLI는 호출 직전에 빈 증거를 남긴다. 실패면 시작 전, 끊겼으면 실행됐을 수 있다.
+        const empty = { step: 0, text: "", text_chars: 0, truncated: false, tool_calls: [], reasoning_chars: 0, captured_at: "", sha256: "" };
+        expect(continuesTurn({ ...turn, evidence: empty }, [asked(1)])).toBe(false);
+        expect(continuesTurn({ ...turn, evidence: { ...empty, cli_activity_count: 1 } }, [asked(1)])).toBe(true);
+        expect(continuesTurn({ ...turn, status: "interrupted", evidence: empty }, [asked(1)])).toBe(true);
+        expect(continuesTurn(turn, [asked(1), asked(2, "steer")])).toBe(true);
+        expect(continuesTurn(turn, [asked(1, "continue")])).toBe(true);
+    });
+});
 
 describe("이전 메시지 조회", () => {
     it("같은 페이지가 두 번 와도 seq로 한 번만 합친다", () => {

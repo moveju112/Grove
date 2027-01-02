@@ -814,7 +814,7 @@ pub async fn show(State(app): State<App>, _p: Principal, Path(id): Path<String>)
                     json_extract(t.definition_snapshot,'$.effort'), json_extract(t.definition_snapshot,'$.service_tier')
              FROM turns t JOIN messages m ON m.id=t.request_message_id
              WHERE t.session_id=?1 AND m.rewound_at IS NULL AND t.profile_id IS NOT NULL
-               AND COALESCE(json_extract(m.content,'$.source.kind'),'') IN ('','retry','followup')
+               AND COALESCE(json_extract(m.content,'$.source.kind'),'') IN ('','retry','continue','followup')
              ORDER BY t.created_at DESC, t.rowid DESC LIMIT 1",
             [&id], |r| Ok(SessionTurnModel { turn_id: r.get(0)?, profile_id: r.get(1)?, model: r.get(2)?, effort: r.get(3)?, service_tier: r.get(4)? }),
         ).optional()?;

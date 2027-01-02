@@ -157,7 +157,7 @@ test("실패한 요청은 원인과 함께 오류로 표시된다", async ({ pag
     }
 });
 
-test("다시 실행은 바꾼 프로필과 모델로 원래 메시지를 보내고 작성 중인 초안을 보존한다", async ({ page }) => {
+test("이어서 진행은 바꾼 프로필과 모델로 내부 지시만 보내고 작성 중인 초안을 보존한다", async ({ page }) => {
     const { a } = await ensureProjects();
     const target = await ensureProfile();
     const title = `retry-model-${Date.now()}`;
@@ -175,19 +175,23 @@ test("다시 실행은 바꾼 프로필과 모델로 원래 메시지를 보내�
         const input = view.getByLabel("메시지 입력");
         await input.fill(title);
         await view.getByRole("button", { name: "보내기", exact: true }).click();
-        const retry = view.getByTestId("turn-ended").getByRole("button", { name: "다시 실행", exact: true });
+        const retry = view.getByTestId("turn-ended").getByRole("button", { name: "이어서 진행", exact: true });
         await expect(retry).toBeVisible({ timeout: 15_000 });
         await input.fill("보내지 않은 새 초안");
         await composerOption(view, "모델 프로필", target);
         await script({ marker: title, frames: frames.text(["바꾼 모델의 답변"]) });
         await retry.click();
         await expect(view.getByTestId("msg-assistant").last()).toContainText("바꾼 모델의 답변");
+        // 이어서 진행하라는 지시는 모델에만 보내고 내가 쓴 글처럼 보이지 않는다.
+        await expect(view.getByTestId("msg-user")).toHaveCount(1);
         await expect(input).toHaveValue("보내지 않은 새 초안");
         const turns = await apiCall<{ profile_id: string }[]>("GET", `/sessions/${s.id}/turns`);
         expect(turns).toHaveLength(2);
         expect(turns.some((t) => t.profile_id === target)).toBe(true);
         const requests = await (await fetch(`http://127.0.0.1:${state().fixturePort}/requests`)).json() as { model: string; messages: unknown[] }[];
-        expect(requests.filter((r) => JSON.stringify(r.messages).includes(title)).map((r) => r.model)).toEqual(["original-model", "fixture-model"]);
+        const mine = requests.filter((r) => JSON.stringify(r.messages).includes(title));
+        expect(mine.map((r) => r.model)).toEqual(["original-model", "fixture-model"]);
+        expect(JSON.stringify(mine[1]!.messages)).toContain("이어서 진행해줘");
     } finally {
         await apiCall("DELETE", `/model-profiles/${original.id}`);
     }
@@ -214,7 +218,7 @@ test("390px에서도 오류·복구 버튼은 입력창 폭 안에 표시된다"
     await expect(err).toBeVisible({ timeout: 15_000 });
     await expectFailureLayout(view, 390);
     await expect(err.getByTestId("turn-evidence")).toContainText("확정되지 않은 응답 · 8자");
-    await expect(err.getByRole("button", { name: "다시 실행", exact: true })).toBeVisible();
+    await expect(err.getByRole("button", { name: "이어서 진행", exact: true })).toBeVisible();
     await expect(err.getByRole("button", { name: "새 요청 쓰기", exact: true })).toHaveCount(0);
     await expect(err.locator("header").getByRole("button", { name: "닫기(포기)", exact: true })).toBeVisible();
     await expect(err.locator("footer").getByRole("button", { name: "오류 상세", exact: true })).toBeVisible();
