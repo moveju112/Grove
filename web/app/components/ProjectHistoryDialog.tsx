@@ -1,7 +1,6 @@
 import { Fragment, useId, useRef, useState } from "react";
-import { useCollapsible } from "@astryxdesign/core/Collapsible";
 import { Stack, StackItem } from "../ui/Stack";
-import { Tab, TabList } from "@astryxdesign/core/TabList";
+import { Tab, TabList } from "../ui/Tabs";
 import { Heading, Text as GroveText } from "../ui/Text";
 import { List as GroveList, ListItem as GroveListItem } from "../ui/List";
 import { Button as GroveButton } from "../design/Button";
@@ -42,7 +41,7 @@ export function ProjectHistoryDialog({ project, narrow, open, onClose }: { proje
             <StackItem size="fill"><TextInput type="search" size={narrow ? "md" : "sm"} startIcon={searchGlyph}
                 label="대화 검색" isLabelHidden placeholder="제목·본문 검색" maxLength={200} value={query} onChange={setQuery} /></StackItem>
             {narrow ? <TabList value={archived ? "archived" : "active"} onChange={(tab) => setArchived(tab === "archived")}
-                role="tablist" aria-label="대화 구분" hasDivider>
+                aria-label="대화 구분" hasDivider>
                 <Tab value="active" label="대화" panelId={panelId} onPointerEnter={archived ? warmOtherList : undefined} onFocus={archived ? warmOtherList : undefined} />
                 <Tab value="archived" label="보관된 대화" panelId={panelId} onPointerEnter={!archived ? warmOtherList : undefined} onFocus={!archived ? warmOtherList : undefined} />
             </TabList> : <GroveButton type="button" variant="secondary" density="compact" appearance="choice" aria-pressed={archived}
@@ -106,7 +105,7 @@ function HistoryRow({ session, preview, narrow, search = false, onOpen }: {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const previewId = useId();
-    const { isOpen, toggle } = useCollapsible({ isCollapsible: { defaultIsOpen: false } });
+    const [isOpen, setOpen] = useState(false);
     const { pinned, toggle: savePin } = useSessionPin({
         session, recent_id: session.recent?.id ?? null, recent_revision: session.recent?.revision ?? null,
     }, session.recent?.pinned ?? false);
@@ -139,7 +138,7 @@ function HistoryRow({ session, preview, narrow, search = false, onOpen }: {
         label={<Stack direction="horizontal" align="start" gap={2} paddingBlock={2}>
             <Stack width={32} xstyle={chatLayout.turnStatusAction}>
                 {preview?.trim() && <GroveButton type="button" appearance="icon" aria-label={`${session.title} 미리보기 ${isOpen ? "접기" : "펼치기"}`}
-                    aria-expanded={isOpen} aria-controls={isOpen ? previewId : undefined} onClick={toggle}>
+                    aria-expanded={isOpen} aria-controls={isOpen ? previewId : undefined} onClick={() => setOpen(!isOpen)}>
                     <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={16} />
                 </GroveButton>}
             </Stack>

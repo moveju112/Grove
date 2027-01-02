@@ -118,7 +118,7 @@ for (const width of [320, 390, 1280]) {
                 await page.screenshot({ path: info.outputPath("display.png") });
                 await settings.getByRole("slider", { name: "글자 크기", exact: true }).focus();
                 await page.keyboard.press("End");
-                await expect(settings.getByRole("slider", { name: "글자 크기", exact: true })).toHaveAttribute("aria-valuenow", "20");
+                await expect(settings.getByRole("slider", { name: "글자 크기", exact: true })).toHaveValue("20");
                 expect(await settings.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
                 await page.reload();
                 await openSettings(page, "local");

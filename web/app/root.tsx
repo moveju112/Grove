@@ -10,6 +10,7 @@ import "./design/global.css";
 import "./design/ink.css";
 import { DesignProvider } from "./design/DesignProvider";
 import { Stack, StackItem } from "./ui/Stack";
+import { installTapArea } from "./ui/tapArea";
 import { Heading, Text } from "./ui/Text";
 import { Button } from "./design/Button";
 import { applyPrefs, loadPrefs } from "./state/device";
@@ -28,6 +29,7 @@ import { appStyles } from "./design/app.stylex";
 if (typeof document !== "undefined") {
     applyPrefs(loadPrefs());
     installAuthCleanup();
+    installTapArea();
 }
 
 export function Layout({ children }: { children: React.ReactNode }) {

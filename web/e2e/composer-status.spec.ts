@@ -38,7 +38,7 @@ for (const width of [390, 1280]) {
                             const card = node.closest<HTMLElement>('[data-testid="composer"]')!;
                             const row = node.getBoundingClientRect();
                             const box = card.getBoundingClientRect();
-                            const cancel = node.querySelector<HTMLButtonElement>('button[aria-label="취소"]')!;
+                            const cancel = [...node.querySelectorAll("button")].find((button) => button.textContent === "취소")!;
                             const action = cancel.getBoundingClientRect();
                             const label = node.querySelector<HTMLElement>('[role="status"]')!.getBoundingClientRect();
                             const timing = node.querySelector<HTMLElement>('[data-testid="turn-timing"]')!.getBoundingClientRect();

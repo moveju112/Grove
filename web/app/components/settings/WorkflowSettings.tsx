@@ -1,7 +1,7 @@
 import { Card } from "../../ui/Card";
 import { Stack } from "../../ui/Stack";
-import { Switch } from "@astryxdesign/core/Switch";
-import { Tab, TabList } from "@astryxdesign/core/TabList";
+import { Switch } from "../../ui/Switch";
+import { Tab, TabList } from "../../ui/Tabs";
 import { Text } from "../../ui/Text";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../../api/client";
@@ -72,7 +72,7 @@ export function WorkflowSettings({ defs, target, linkedKey, matchedKeys, search,
         if (linkedKey && linked && (error || (loaded && missing))) onLinkReady(linkedKey, null);
     }, [error, loaded, missing, linkedKey, linked, onLinkReady]);
     return <Stack gap={2}>
-        <TabList value={tab} onChange={setTab} role="tablist" aria-label="기본 역할·워크플로우" size="sm" hasDivider>
+        <TabList value={tab} onChange={setTab} aria-label="기본 역할·워크플로우" size="sm" hasDivider>
             <Tab value="roles" label="기본 역할" panelId={panelId} />
             <Tab value="workflow" label="워크플로우" panelId={panelId} />
         </TabList>
@@ -174,7 +174,7 @@ function WorkflowRowView({ feature, model, item, fallback, linkedKey, onLinkRead
             <Text xstyle={styles.label}>{feature.label}</Text>
             <Stack direction="horizontal" align="center" gap={1} xstyle={styles.actions}>
                 <Text type="supporting" color={on ? "inherit" : "secondary"} aria-hidden="true">{on ? "켜짐" : "꺼짐"}</Text>
-                <Switch label={`${feature.label} 사용`} isLabelHidden value={on} size="sm" isDisabled={locked || !!reason}
+                <Switch label={`${feature.label} 사용`} isLabelHidden value={on} isDisabled={locked || !!reason}
                     disabledMessage={reason ?? undefined} onChange={toggle} />
             </Stack>
         </Stack>

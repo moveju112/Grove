@@ -3,7 +3,7 @@ import { Text } from "../ui/Text";
 import type { ModelProfile } from "../api/generated";
 import { useCapability } from "../state/capabilities";
 import { HelpTip, SentenceText } from "./HelpTip";
-import { DraftInput } from "../design/Fields";
+import { TextInput } from "../design/Fields";
 import { useProfileDraft } from "./settings/useProfileDraft";
 import { AutosaveStatus } from "./settings/AutosaveStatus";
 
@@ -30,7 +30,7 @@ function ContextEditor({ profile }: { profile: ModelProfile }) {
         <Stack direction="horizontal" align="center" gap={1}>idle 뒤 이전 대화 요약(분) <HelpTip label="idle 뒤 이전 대화 요약 도움말">
             <SentenceText text="다음 사용자 요청부터 적용합니다. 빈 값은 범위별 설정 상속, 0은 요약 없이 유지입니다. 요약하지 못하면 이전 대화를 그대로 전달합니다. 화면 이력·파일은 삭제하지 않습니다." />
         </HelpTip></Stack>
-        <DraftInput type="number" min={0} max={525600} step={1} label="프로필 idle 뒤 이전 대화 요약(분)" isLabelHidden value={state.value.minutes}
+        <TextInput type="number" min={0} max={525600} step={1} label="프로필 idle 뒤 이전 대화 요약(분)" isLabelHidden value={state.value.minutes}
             onChange={(minutes) => state.change({ ...state.value, minutes })} onBlur={state.blur} />
         <AutosaveStatus state={state} />
     </Stack>;

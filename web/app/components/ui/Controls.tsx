@@ -9,7 +9,7 @@ import { Button, type ButtonProps } from "../../design/Button";
 import { isNarrow, subscribeNarrow } from "../../state/device";
 import { Popover } from "@astryxdesign/core/Popover";
 import { Drawer } from "@astryxdesign/core/Drawer";
-import { TabList, Tab } from "@astryxdesign/core/TabList";
+import { TabList, Tab } from "../../ui/Tabs";
 import { Badge } from "../../ui/Badge";
 import { Card, type CardVariant } from "../../ui/Card";
 import { controlStyles } from "./controls.stylex";
@@ -123,8 +123,8 @@ export function Workbench({ children, tools, label }: { children: ReactNode; too
             <Stack gap={3}>
             <Stack direction="horizontal" align="center" gap={1}>
                 {/* 탭은 글자만 둔다. 넓은 화면은 한 줄, 좁은 화면은 가로로 넘기지 않고 4칸씩 줄바꿈한다(칸 배치는 global.css). */}
-                <TabList value={active ?? tools[0]!.id} onChange={select} role="tablist" aria-label={label} size={compact ? "lg" : "md"}
-                    overflow={compact ? "visible" : "auto"} data-tool-tabs={compact ? "rows" : "row"}
+                <TabList value={active ?? tools[0]!.id} onChange={select} aria-label={label} size={compact ? "lg" : "md"}
+                    isScrollable={!compact} data-tool-tabs={compact ? "rows" : "row"}
                     xstyle={compact ? controlStyles.toolTabRows : undefined}>
                     {tools.map((tool) => <Tab key={tool.id} value={tool.id} id={`${id}-${tool.id}-tab`}
                         onFocus={() => select(tool.id)}

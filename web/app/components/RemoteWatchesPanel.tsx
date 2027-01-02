@@ -13,7 +13,7 @@ import type { Notification, RemoteWatch } from "../api/generated";
 import { useQuery } from "../state/store";
 import { When } from "./When";
 import { ServerActionButton } from "./pwa/ServerActionButton";
-import { TextInput, DraftInput } from "../design/Fields";
+import { TextInput } from "../design/Fields";
 
 const STATUS: Record<string, string> = {
     watching: "감시 중",
@@ -132,8 +132,8 @@ export function RemoteWatchesPanel({ sessionId, disabled }: { sessionId: string;
                     <TextInput label="상태 위치(JSON pointer)" value={form.pointer} onChange={(value) => setForm({ ...form, pointer: value })} />
                     <TextInput label="성공 값(쉼표 구분)" value={form.success} onChange={(value) => setForm({ ...form, success: value })} />
                     <TextInput label="실패 값(쉼표 구분)" value={form.failure} onChange={(value) => setForm({ ...form, failure: value })} />
-                    <DraftInput label="확인 간격(초)" type="number" min={10} max={3600} value={form.interval} onChange={(value) => setForm({ ...form, interval: value })} />
-                    <DraftInput label="감시 시간(분)" type="number" min={1} value={form.timeout} onChange={(value) => setForm({ ...form, timeout: value })} />
+                    <TextInput label="확인 간격(초)" type="number" min={10} max={3600} value={form.interval} onChange={(value) => setForm({ ...form, interval: value })} />
+                    <TextInput label="감시 시간(분)" type="number" min={1} value={form.timeout} onChange={(value) => setForm({ ...form, timeout: value })} />
                     <ServerActionButton type="submit" disabled={creation.busy || !form.title.trim() || !form.url.trim()}>감시 시작</ServerActionButton>
                 </Stack>
             )}

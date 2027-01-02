@@ -227,8 +227,7 @@ export function FilesView({ tabId, projectId, initial: start }: { tabId: string;
                     <GroveButton variant="secondary" density="compact" disabled={locked} onClick={() => { const n = prompt("새 파일 이름"); if (n) selectPath(`new:${join(n)}`); }}>새 파일</GroveButton>
                     <ServerActionButton variant="secondary" density="compact" disabled={locked} onClick={() => { const n = prompt("새 폴더 이름"); if (n) void op({ op: "mkdir", path: join(n) }); }}>새 폴더</ServerActionButton>
                     <ServerActionButton variant="secondary" density="compact" disabled={!!uploads.attempt && !uploads.busy} onClick={() => uploadInput.current?.click()}>{queue.length ? `파일 더 올리기 · ${queue.length}개 남음` : "파일 올리기"}</ServerActionButton>
-                    <Stack hidden><FileInput ref={uploadInput} isMultiple label="올릴 파일 선택" isLabelHidden value={null}
-                        onChange={(files) => { if (files) enqueue(Array.isArray(files) ? files : [files]); }} /></Stack>
+                    <Stack hidden><FileInput ref={uploadInput} isMultiple label="올릴 파일 선택" isLabelHidden onChange={enqueue} /></Stack>
                 </Stack>
                 {uploadError && <GroveText as="p" display="block" type="inherit" color="error" role="alert">{uploadError}</GroveText>}
                 {Boolean(uploads.error) && <GroveText as="p" display="block" type="inherit" color="error" role="alert">{fileError(uploads.error)}</GroveText>}

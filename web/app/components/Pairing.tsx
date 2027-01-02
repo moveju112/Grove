@@ -338,8 +338,7 @@ export function PairingLogin({ initialLink = "", checking = false, onDone, onCan
                     {mode === "link" ? <TextInput label="페어링 링크" value={link} autoComplete="off" hasSpellCheck={false} isDisabled={busy} onChange={(value) => {
                         sequence.current++; setLink(value); setError(null);
                     }} />
-                    : <FileInput label="QR 사진 선택" accept="image/*" capture="environment" isDisabled={busy} value={null} onChange={(files) => {
-                        const file = Array.isArray(files) ? files[0] : files;
+                    : <FileInput label="QR 사진 선택" accept="image/*" capture="environment" isDisabled={busy} onChange={([file]) => {
                         if (file) void scan(file);
                     }} />}
                     {target && <GroveText as="p" display="block" type="supporting" color="inherit">등록 대상: <Code>{target.origin}</Code></GroveText>}

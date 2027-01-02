@@ -1,6 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
-import { Button } from "@astryxdesign/core/Button";
+import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { type ReactNode, type Ref, useRef, useState } from "react";
+import { Button } from "../design/Button";
 import { type ElementProps, elementProps } from "./element";
 import { DrawnIcon, signs } from "./Icon";
 
@@ -36,10 +37,11 @@ const tones = stylex.create({
     success: { backgroundColor: "var(--color-success-muted)", color: "var(--color-on-success-muted)" },
 });
 const dismissTones = stylex.create({
-    info: { "--color-text-primary": "var(--color-on-info-muted)" },
-    warning: { "--color-text-primary": "var(--color-on-warning-muted)" },
-    error: { "--color-text-primary": "var(--color-on-error-muted)" },
-    success: { "--color-text-primary": "var(--color-on-success-muted)" },
+    button: { height: "var(--size-element-sm)", minHeight: 0, backgroundColor: "transparent" },
+    info: { color: "var(--color-on-info-muted)" },
+    warning: { color: "var(--color-on-warning-muted)" },
+    error: { color: "var(--color-on-error-muted)" },
+    success: { color: "var(--color-on-success-muted)" },
 });
 
 export type BannerProps = ElementProps & {
@@ -81,8 +83,11 @@ export function Banner({ status, title, description, icon, endContent, isDismiss
             </div>
             {(endContent || isDismissable) && <div {...stylex.props(styles.actions, !endContent && styles.dismissOnly)}>
                 {endContent}
-                {isDismissable && <Button variant="ghost" size="sm" isIconOnly label={dismissLabel} tooltip={dismissLabel} onClick={dismiss}
-                    icon={<DrawnIcon glyph={signs.close} size={16} />} className={stylex.props(dismissTones[status]).className} />}
+                {isDismissable && <Tooltip content={dismissLabel}>
+                    <Button type="button" appearance="icon" width="var(--size-element-sm)" aria-label={dismissLabel} onClick={dismiss} xstyle={[dismissTones.button, dismissTones[status]]}>
+                        <DrawnIcon glyph={signs.close} size={16} />
+                    </Button>
+                </Tooltip>}
             </div>}
         </div>
     </div>;

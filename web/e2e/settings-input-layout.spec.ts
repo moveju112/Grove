@@ -26,14 +26,14 @@ for (const width of [390, 1280]) {
                 const recent = settings.getByRole("combobox", { name: "최근 시간 범위 1", exact: true });
                 await selectChoice(recent, "15m");
                 await expect(recent).toHaveAttribute("data-selected-value", "15m");
-                await expect(font).toHaveAttribute("aria-valuenow", "18");
+                await expect(font).toHaveValue("18");
                 expect(await settings.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
                 await page.screenshot({ path: info.outputPath("settings-input.png"), fullPage: true });
                 await page.reload();
                 await openSettings(page, "local");
                 await settings.getByRole("button", { name: "화면·입력", exact: true }).click();
                 await expect(settings.getByRole("combobox", { name: "테마", exact: true })).toHaveAttribute("data-selected-value", "soft");
-                await expect(font).toHaveAttribute("aria-valuenow", "18");
+                await expect(font).toHaveValue("18");
                 await expect(enter).toHaveAttribute("data-selected-value", selected);
                 await expect(recent).toHaveAttribute("data-selected-value", "15m");
                 expect(await settings.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);

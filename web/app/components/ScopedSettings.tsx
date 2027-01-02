@@ -3,7 +3,7 @@ import { ProfileModelMenus, useModelCatalog } from "./ModelSelect";
 import { catalogModel, effortChoices, modelEfforts } from "./model-catalog";
 import { Stack as GroveStack } from "../ui/Stack";
 import { Grid } from "../ui/Grid";
-import { Switch } from "@astryxdesign/core/Switch";
+import { Switch } from "../ui/Switch";
 import { Heading as GroveHeading, Text as GroveText } from "../ui/Text";
 import { Button as GroveButton } from "../design/Button";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -18,7 +18,7 @@ import { useAutosave } from "./settings/useAutosave";
 import { AutosaveStatus } from "./settings/AutosaveStatus";
 import type { SettingLinkReady } from "./settings-links/reveal";
 import { SettingsGroup } from "./SettingsGroup";
-import { TextInput, DraftInput } from "../design/Fields";
+import { TextInput } from "../design/Fields";
 import { Select } from "../design/Select";
 import { workflowStyles } from "./settings/workflow.stylex";
 import { providerIcon } from "./usage/ProviderMark";
@@ -122,7 +122,7 @@ export function ProfileChoice({ d, value, disabled, edit, roleEnabled, onEffortC
                     options={effortChoices(effort, efforts)} />
             </GroveStack>}
         {optionProfile && (fastTier || fast) && (() => {
-            const control = <Switch label={`${d.label} Fast`} isLabelHidden value={!!fast} size="sm" isDisabled={disabled || (!fast && !fastTier)}
+            const control = <Switch label={`${d.label} Fast`} isLabelHidden value={!!fast} isDisabled={disabled || (!fast && !fastTier)}
                 labelTooltip="켜면 사용량이 늘어날 수 있어요." onChange={(on) => chooseOptions({ effort, service_tier: on ? fastTier?.id : undefined })} />;
             return workflow ? <GroveStack gap={2} xstyle={[workflowStyles.field, workflowStyles.fast]}>
                 <GroveText type="supporting" color="secondary">Fast</GroveText>
@@ -272,7 +272,7 @@ function SettingValue({ d, it, t, reload, scope, scopes, setScope }: {
                         options={d.options.map((value) => ({ value, label: ENUM_LABEL[d.key]?.[value] ?? value }))} />
                 )}
                 {d.kind === "int" && (
-                    <DraftInput type="number" label={d.label} isLabelHidden min={d.min ?? undefined} max={d.max ?? undefined} value={String(value)} onChange={edit} onBlur={state.blur} />
+                    <TextInput type="number" label={d.label} isLabelHidden min={d.min ?? undefined} max={d.max ?? undefined} value={String(value)} onChange={edit} onBlur={state.blur} />
                 )}
                 {(PROFILE_KEYS.has(d.key) || d.key.startsWith("agents.profile.")) && <ProfileChoice d={d} value={value} disabled={false} edit={choose} />}
                 {((d.kind === "string" && !(PROFILE_KEYS.has(d.key) || d.key.startsWith("agents.profile."))) || d.kind === "tool_list") && (
