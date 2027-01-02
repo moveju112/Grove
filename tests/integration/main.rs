@@ -58,6 +58,7 @@ mod instruction_trust;
 mod local_models;
 mod logging;
 mod main_chat;
+mod main_parallel;
 mod memory;
 mod model_capabilities;
 mod model_catalog;

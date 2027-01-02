@@ -1,4 +1,6 @@
-import { mkdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { frames } from "./fixture";
 import { apiCall, ensureProfile, freshProject, login, openSettings, releaseScript, script, selectChoice, sessionView, state } from "./helpers";
@@ -12,9 +14,56 @@ async function requestCount(): Promise<number> {
     return all.filter((r) => JSON.stringify(r).includes(MAIN)).length;
 }
 
+const git = (root: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: root });
+
 for (const width of [390, 1280]) {
     test.describe(`${width}px`, () => {
         test.use({ viewport: { width, height: width < 760 ? 844 : 900 }, isMobile: width < 760, hasTouch: width < 760 });
+        test("같은 프로젝트의 별개 일을 동시에 하고 겹치면 합치기 전에 묻는다", async ({ page }) => {
+            await page.emulateMedia({ reducedMotion: "reduce" });
+            await ensureProfile();
+            const project = await freshProject("동시앱-"), file = join(project.root_path, "문구.txt"), mark = `${width}-${Date.now()}`;
+            writeFileSync(file, "처음\n");
+            git(project.root_path, "init", "-q"); git(project.root_path, "add", "."); git(project.root_path, "commit", "-qm", "처음");
+            const main = await apiCall<{ session_id: string }>("GET", "/main");
+            await login(page);
+            if (width < 760) await page.getByRole("button", { name: "사이드바", exact: true }).click();
+            await page.getByTestId("main-chat-entry").filter({ visible: true }).click();
+            const view = sessionView(page, main.session_id), jobs = view.getByTestId("main-job").filter({ hasText: project.name });
+            await script({ marker: MAIN, frames: frames.text(["```grove-jobs\n", JSON.stringify([
+                { project: project.id.slice(-6), title: "긴 일", task: `긴-${mark}` },
+                { project: project.id.slice(-6), title: "문구 바꾸기", task: `문구-${mark}`, parallel: true },
+            ]), "\n```"]) });
+            await script({ marker: `긴-${mark}`, frames: frames.text(["오래 걸리는 중이야."]).slice(0, 1), hang: true });
+            await script({ marker: `문구-${mark}`, frames: frames.tool(`sed-${mark}`, "shell", { command: "echo 복사본 > 문구.txt" }) });
+            await script({ marker: `문구-${mark}`, frames: frames.text(["문구를 바꿨어."]).slice(0, 1), hang: true });
+            await view.getByLabel("메시지 입력").fill("긴 일이랑 문구 바꾸기 해 줘");
+            await view.getByRole("button", { name: "보내기", exact: true }).click();
+            await expect(jobs.filter({ hasText: "진행 중" })).toHaveCount(2);
+            await expect(jobs.filter({ hasText: "문구를 바꿨어." })).toHaveCount(1);
+            expect(readFileSync(file, "utf8")).toBe("처음\n");
+            writeFileSync(file, "원래 폴더\n");
+            await releaseScript();
+            const answer = view.getByTestId("main-answer").filter({ hasText: "문구를 바꿨어." }).last(), held = answer.getByTestId("main-held");
+            await expect(held).toContainText("문구.txt");
+            expect(readFileSync(file, "utf8")).toBe("원래 폴더\n");
+            await held.scrollIntoViewIfNeeded();
+            if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: `${SHOTS}/${width}-8-겹침.png` }); }
+            if (width < 760) {
+                page.once("dialog", (dialog) => void dialog.accept());
+                await held.getByRole("button", { name: "변경 버리기", exact: true }).click();
+                await expect(held).toHaveCount(0);
+                expect(readFileSync(file, "utf8")).toBe("원래 폴더\n");
+                return;
+            }
+            await script({ marker: `문구-${mark}`, frames: frames.tool(`fix-${mark}`, "shell", { command: "echo 둘 다 > 문구.txt" }) });
+            await script({ marker: `문구-${mark}`, frames: frames.text(["정리해서 합쳤어."]) });
+            await held.getByRole("button", { name: "정리해서 합치기", exact: true }).click();
+            await expect(view.getByTestId("main-answer").filter({ hasText: "정리해서 합쳤어." }).last()).toBeVisible();
+            await expect(view.getByTestId("main-held")).toHaveCount(0);
+            expect(readFileSync(file, "utf8")).toBe("둘 다\n");
+        });
+
         test("나눠 맡긴 일의 진행·질문·답변을 메인에서 보고 바로 이어서 말한다", async ({ page }) => {
             const shot = async (name: string) => {
                 if (!SHOTS) return;

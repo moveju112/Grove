@@ -87,7 +87,7 @@ impl ProjectResources {
         Ok(guard)
     }
 
-    async fn write_guard(&self, app: &App, project: &str) -> ApiResult<OwnedRwLockWriteGuard<()>> {
+    pub(crate) async fn write_guard(&self, app: &App, project: &str) -> ApiResult<OwnedRwLockWriteGuard<()>> {
         let mut shutdown=app.shutdown_rx.clone();
         tokio::select! {
             biased;
