@@ -93,21 +93,21 @@ for (const width of [1400, 390]) for (const theme of ["light", "dark"] as const)
         await page.screenshot({ path: info.outputPath(`project-tabs-${width}-${theme}.png`) });
         await choose(b);
         await page.reload();
-        // 미전송 입력은 새로고침 뒤 복원하지 않는다(composer-no-drafts). 탭·분할과 열린 대화만 복원한다.
-        await expect(view(2).getByLabel("메시지 입력")).toHaveValue("");
+        // 탭·분할과 열린 대화, 쓰던 글을 복원한다.
+        await expect(view(2).getByLabel("메시지 입력")).toHaveValue("collector draft");
         await checkTabs([tabs[2]!.title]);
         await choose(a);
         await expect(panes).toHaveCount(width === 390 ? 1 : 2);
         await checkTabs([tabs[0]!.title, tabs[1]!.title]);
         if (width === 390) await activateMobileTab(page, tabs[1]!.title);
-        await expect(view(1).getByLabel("메시지 입력")).toHaveValue("");
+        await expect(view(1).getByLabel("메시지 입력")).toHaveValue("Ubuntu second draft");
         // 닫은 탭은 원본 공용 배치에 남아 있어도 프로젝트 복원 때 되살리지 않는다.
         await closeTab(tabs[1]!.title);
         await choose(b);
         await choose(a);
         await page.reload();
         await checkTabs([tabs[0]!.title]);
-        await expect(view(0).getByLabel("메시지 입력")).toHaveValue("");
+        await expect(view(0).getByLabel("메시지 입력")).toHaveValue("Ubuntu first draft");
         await expect(panes).toHaveCount(1);
         // 다른 프로젝트 항목을 현재 pane에 놓아도 탭이 섞이지 않는다. 넓은 화면은 그 프로젝트를 프로젝트 분할로 연다.
         await dropOtherProject(page, { kind: "session", project_id: b.id, resource_id: sessions[2]!.id, title: tabs[2]!.title });
@@ -132,6 +132,8 @@ for (const width of [1400, 390]) for (const theme of ["light", "dark"] as const)
         await closeTab("새 대화");
         await page.reload();
         await checkTabs([]);
+        // 탭이 없는 화면은 목록보다 먼저 나온다. 프로젝트 목록을 받기 전의 놓기는 대상을 확인할 수 없어 무시된다.
+        if (width !== 390) await expect(page.getByTestId("project-row").getByRole("button", { name: a.name, exact: true })).toBeVisible();
         await dropOtherProject(page, { kind: "session", project_id: a.id, resource_id: sessions[0]!.id, title: tabs[0]!.title });
         await expect(view(0).getByLabel("메시지 입력")).toBeVisible();
         await checkTabs([tabs[0]!.title]);
@@ -139,6 +141,8 @@ for (const width of [1400, 390]) for (const theme of ["light", "dark"] as const)
 }
 
 async function dropOtherProject(page: Page, target: Record<string, string>) {
+    // 놓기는 프로젝트 목록을 받은 뒤에 동작한다. 실제로도 그 목록이 보여야 항목을 끌 수 있다.
+    if (page.viewportSize()!.width > 760) await expect(page.getByTestId("project-row").first()).toBeVisible();
     const dataTransfer = await page.evaluateHandle((value) => {
         const transfer = new DataTransfer();
         transfer.setData("application/x-grove-open", JSON.stringify(value));

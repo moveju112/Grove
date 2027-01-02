@@ -313,7 +313,7 @@ test("지연이 있어도 큰 파일은 흐름 제어 창을 넘어 끝까지 �
     await expectNoConnectionNoise(page);
 });
 
-test("지연이 있는 relay 새로고침에서 프로젝트를 복원하고 미전송 입력은 저장하지 않는다", async ({ page }, info) => {
+test("지연이 있는 relay 새로고침에서 프로젝트와 쓰던 글을 복원한다", async ({ page }, info) => {
     test.skip(!local(), "격리된 로컬 스택의 고정 지연으로 비교한다");
     const p = await project("relay-reload");
     await enter(page);
@@ -329,7 +329,7 @@ test("지연이 있는 relay 새로고침에서 프로젝트를 복원하고 미
     }).toBe(true);
     await net("delay", 100);
     // Playwright assertion의 재확인 간격이 아니라 브라우저가 실제 화면을 그린 시각을 잰다.
-    await page.addInitScript((name) => {
+    await page.addInitScript(({ name, draft }) => {
         const state = window as unknown as { projectRestoredAt?: number };
         const check = () => {
             if (state.projectRestoredAt !== undefined) return;
@@ -337,7 +337,7 @@ test("지연이 있는 relay 새로고침에서 프로젝트를 복원하고 미
             const view = [...document.querySelectorAll<HTMLElement>('[data-testid="project-view"]')]
                 .find((node) => node.getBoundingClientRect().width > 0 && node.getBoundingClientRect().height > 0);
             const input = view?.querySelector<HTMLTextAreaElement>('textarea[aria-label="메시지 입력"]');
-            if (!current?.textContent?.includes(name) || !input || input.value !== "") return;
+            if (!current?.textContent?.includes(name) || !input || input.value !== draft) return;
             requestAnimationFrame(() => {
                 if (state.projectRestoredAt === undefined) state.projectRestoredAt = performance.now();
                 observer.disconnect();
@@ -346,13 +346,13 @@ test("지연이 있는 relay 새로고침에서 프로젝트를 복원하고 미
         const observer = new MutationObserver(check);
         observer.observe(document, { childList: true, subtree: true, characterData: true });
         check();
-    }, p.name);
+    }, { name: p.name, draft });
     const timings: number[] = [];
     for (let i = 0; i < 3; i++) {
         await page.reload();
         const restored = page.getByTestId("project-view").filter({ visible: true });
         await expect(page.getByTestId("navigation-context")).toContainText(p.name, { timeout: 20_000 });
-        await expect(restored.getByLabel("메시지 입력", { exact: true })).toHaveValue("");
+        await expect(restored.getByLabel("메시지 입력", { exact: true })).toHaveValue(draft);
         await expect.poll(() => page.evaluate(() => typeof (window as unknown as { projectRestoredAt?: number }).projectRestoredAt)).toBe("number");
         timings.push(await page.evaluate(() => Math.round((window as unknown as { projectRestoredAt: number }).projectRestoredAt)));
     }

@@ -17,6 +17,7 @@ import { DetailDialog } from "./ui/Controls";
 import { ApiError, api, authGeneration, isLoggedIn, newKey } from "../api/client";
 import type { ModelProfile, SessionTurnModel } from "../api/generated";
 import { usePrefs } from "../state/device";
+import { initialDraft } from "../state/composerDrafts";
 import { useComposerMemory, useComposerMemoryStore } from "../state/useComposerMemory";
 import { clearInvalidRecovery, loadRecovery, saveRecovery, settleRecovery, validSendOptions, type PendingSend } from "../state/sendRecovery";
 import { type FollowKind, type SendOptions, capabilityProblem, inheritTurnModel, initialProfile, resolveOptions, sendOptionsSignature, supportedServiceTier } from "../state/sendOptions";
@@ -77,7 +78,7 @@ export type RunCommand = SlashCommand & { run: (arg: string, o: SendOptions) => 
 
 export type { FollowKind } from "../state/sendOptions";
 
-/// 작성 중인 입력은 메모리에만 둔다. 이미 보낸 요청의 결과 확인에만 기기 저장소를 쓴다.
+/// 작성 중인 입력은 ComposerMemory가 기기에도 남긴다. 이미 보낸 요청의 결과 확인 기록(sendRecovery)과는 따로 둔다.
 export function Composer({ projectId, resourceKey, copyId, disabled: parentDisabled, running, lastModel, onSend, commands, worktreeId, beforeComposer, sendAccessory, statusAccessory }: Props) {
     const serverBlocked = useServerBlockReason();
     const disabled = parentDisabled ?? serverBlocked;
@@ -85,10 +86,11 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
     const memory = useComposerMemoryStore();
     const selectionKey = `${OPT_KEY}.${resourceKey}#${copyId}`;
     const [initial] = useState(() => loadRecovery(store, resourceKey, copyId));
-    const [text, setText] = useComposerMemory(resourceKey, copyId, "text", () => initial.pending?.raw ?? "");
+    const [draft] = useState(() => initialDraft(initial.pending, memory.draft(resourceKey, copyId)));
+    const [text, setText] = useComposerMemory(resourceKey, copyId, "text", () => draft.text);
     const [pending, setPending] = useComposerMemory<PendingSend | null>(resourceKey, copyId, "pending", () => initial.pending);
     const [pendingInvalid, setPendingInvalid] = useComposerMemory(resourceKey, copyId, "pendingInvalid", () => initial.invalid);
-    const attachments = useAttachments(projectId, resourceKey, copyId, initial.pending?.attachments, initial.pending?.missing);
+    const attachments = useAttachments(projectId, resourceKey, copyId, draft.attachments, draft.missing);
     const [sending] = useComposerMemory(resourceKey, copyId, "sending", () => ({ current: false }));
     const [checking] = useComposerMemory(resourceKey, copyId, "checking", () => ({ current: false }));
     const [deviceOptions] = useState(loadOpts);
@@ -539,15 +541,14 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
             </Notice>}
             {pending && !pending.missing && !busy && (
                 <Notice tone="yellow" role="alert" data-testid="send-unsure">
-                    보냈는지 확인할 수 없습니다(연결 문제). 입력은 그대로 보관했고 자동으로 다시 보내지 않습니다.
-                    글·모델/도구 옵션·첨부를 바꾸지 않고 확인하면 원래 전송 위치·옵션·같은 요청 키를 사용합니다.
+                    {recovering ? "보냈는지 확인하지 못했어요. 보내기를 누르면 중복 없이 확인해요."
+                        : "앞서 보낸 메시지를 확인하지 못했어요. 지금 입력은 새 메시지로 보내요."}
                     {!recovering && <>
                         <DetailDialog label="원래 전송 요청" title="원래 요청 보기"><pre>{pending.raw}</pre>
                             <GroveText as="p" display="block" type="supporting" color="inherit">모델: {pending.options.profileId ?? "없음"} · 첨부 {pending.attachmentIds.length}개 · {pending.follow ? FOLLOW_LABEL[pending.follow] : pending.options.mode === "save" ? "메시지만 저장" : "모델로 보내기"}</GroveText>
                         </DetailDialog>
                         <GroveButton variant="secondary" density="compact" disabled={busy || !!disabled}
                             onClick={() => void sendText(pending.body, pending.raw, pending)}>원래 요청 결과 확인</GroveButton>
-                        <GroveText type="supporting" color="inherit">현재 입력과 새 첨부는 보존합니다. 현재 내용을 보내면 별도의 새 요청입니다.</GroveText>
                     </>}
                 </Notice>
             )}

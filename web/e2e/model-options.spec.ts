@@ -185,7 +185,7 @@ for (const theme of ["light", "dark"] as const) {
             await expect(view.getByRole("button", { name: "보내기", exact: true })).toBeDisabled();
             await expect(view.getByLabel("메시지 입력")).toHaveValue("모델 변경 후에도 남는 초안");
             await page.reload();
-            await expect(sessionView(page, session.id).getByLabel("메시지 입력")).toHaveValue("");
+            await expect(sessionView(page, session.id).getByLabel("메시지 입력")).toHaveValue("모델 변경 후에도 남는 초안");
             await expectChoice(await composerSetting(sessionView(page, session.id), "추론"), "xhigh");
             // 미지원 값에서는 ← 한 번으로 고를 수 있는 칸(auto)에 닿는다.
             await composerOption(sessionView(page, session.id), "추론", "auto");

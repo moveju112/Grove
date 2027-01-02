@@ -11,7 +11,7 @@ import { When } from "./When";
 import { createPortal } from "react-dom";
 import { HOSTS_KEY, insecureRemote, loadHosts, markHostOpened, recentHosts, removeHost, saveHost, type Host } from "../state/hosts";
 import { currentServer, parseConnectionLink, renameServer, savedServerFor, savedServers, type SavedServer } from "../api/transport";
-import { hasUnsentInput } from "../state/composerMemory";
+import { losesInputOnReload } from "../state/composerMemory";
 import { forgetServer, switchServer } from "../state/serverStorage";
 
 import { Icon } from "./icons";
@@ -26,9 +26,9 @@ function registeredServers(current: SavedServer): SavedServer[] {
     try { return savedServers(); } catch { return [current]; }
 }
 
-/// 전환은 화면을 다시 로드하므로 메모리에만 있는 미전송 입력이 사라지기 전에 묻는다.
+/// 전환은 화면을 다시 로드한다. 쓰던 글은 기기에 남지만, 다 올리지 못한 첨부처럼 사라지는 것이 있으면 묻는다.
 function openServer(id: string) {
-    if (hasUnsentInput() && !confirm("보내지 않은 메시지나 첨부가 사라져요. 데몬을 전환할까요?")) return;
+    if (losesInputOnReload() && !confirm("다 올리지 못한 첨부가 사라져요. 데몬을 전환할까요?")) return;
     switchServer(id);
 }
 

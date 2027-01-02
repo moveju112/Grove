@@ -165,8 +165,15 @@ test("취소로 멈춘 대기열은 지금 시작하거나 지울 수 있다", a
     page.once("dialog", (dialog) => dialog.accept());
     await view.getByTestId("turn-status").getByRole("button", { name: "취소" }).click();
     await expect(view.getByTestId("followups")).toContainText("멈췄습니다");
-    await view.getByRole("button", { name: "대기 메시지 삭제: 대기 둘" }).click();
+    // 취소하기 전까지 받은 답변은 대화에 남는다.
+    await expect(view.getByTestId("partial-answer")).toContainText("멈춤");
+    // 수정은 대기열에서 빼서 입력창으로 옮기고, 쓰던 글은 그 뒤에 남긴다.
+    await box.fill("쓰던 글");
+    await view.getByRole("button", { name: "대기 메시지 수정: 대기 둘" }).click();
     await expect(view.getByTestId("followup")).toHaveCount(1);
+    await expect(box).toHaveValue("대기 둘\n쓰던 글");
+    await expect(box).toBeFocused();
+    await box.fill("");
     await script({ frames: frames.text(["하나 답"]) });
     await view.getByTestId("followup").getByRole("button", { name: "지금 시작" }).click();
     await expect(view.getByTestId("msg-assistant").filter({ hasText: "하나 답" })).toHaveCount(1, { timeout: 15_000 });

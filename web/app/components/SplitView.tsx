@@ -357,7 +357,7 @@ function PaneView(p: ViewProps & { leaf: L.Leaf }) {
                     onDragEnd={() => { newConversationDrag = null; }}><Icon name="plus" size={16} /></GroveButton>}
                 <Stack direction="horizontal" align="center" gap={1} xstyle={splitStyles.tabActions} data-testid="pane-tab-actions">
                 {p.onCloseProject && <GroveButton variant="secondary" appearance="icon" density="compact" aria-label="프로젝트 분할 닫기"
-                    title="프로젝트 화면만 닫습니다. 실행은 계속되며 작성 중인 입력은 저장되지 않습니다." onClick={p.onCloseProject}><Icon name="close" size={12} /></GroveButton>}
+                    title="프로젝트 화면만 닫습니다. 실행과 쓰던 글은 그대로 남습니다." onClick={p.onCloseProject}><Icon name="close" size={12} /></GroveButton>}
                 {others.length > 0 && !p.narrow && <GroveButton appearance="icon" density="compact" aria-label={maximizeLabel}
                             aria-pressed={maximized} title={`${maximizeLabel} · 화면 배치만 변경합니다(작업은 계속)`}
                             onClick={() => p.toggleMaximize(leaf.id)}>

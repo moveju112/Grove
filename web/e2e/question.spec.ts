@@ -65,6 +65,7 @@ test("단일 선택 질문: 답변 대기로 표시되고, 고른 답으로 이�
     await postgres.press("Enter");
     await expect(view.getByTestId("msg-assistant").filter({ hasText: "Postgres로 진행" })).toHaveCount(1, { timeout: 15_000 });
     await expect(view.getByTestId("question")).toHaveCount(0);
+    await expect(view.getByTestId("answered-question")).toContainText("Postgres");
     await expect(waiting.getByText("답변 대기", { exact: true })).toHaveCount(0);
     await expect(waiting).not.toHaveAttribute("data-recent-state", "question");
     const r = (await requests()).slice(before);

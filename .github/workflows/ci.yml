@@ -32,8 +32,14 @@ jobs:
       - run: npx vitest run
       - run: npm run theme:check
 
+  # 서로 기다리지 않게 기본 화면 시험과 relay 시험을 다른 머신에서 동시에 돌린다.
   browser:
+    name: browser (${{ matrix.suite }})
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [app, relay]
     timeout-minutes: 35
     env:
       CARGO_INCREMENTAL: '0'
@@ -55,19 +61,18 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           cache-targets: 'false'
-      - name: Mobile browser tests
+      - name: Allow isolated test networks
+        if: matrix.suite == 'app'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Mobile and Codex browser tests
+        if: matrix.suite == 'app'
         env:
           GROVE_E2E_FAKE_CLI: '1'
         run: |
           export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
-          python3 scripts/build.py test --e2e 'e2e/.*\.mobile\.spec\.ts' --e2e-regression
-      - name: Codex browser test
-        if: ${{ !cancelled() }}
-        run: |
-          export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
-          GROVE_E2E_FAKE_CLI=1 python3 scripts/build.py test --e2e e2e/cli-turn.spec.ts --e2e-regression
+          python3 scripts/build.py test --e2e 'e2e/.*\.mobile\.spec\.ts' e2e/cli-turn.spec.ts --e2e-regression
       - name: Relay browser tests
-        if: ${{ !cancelled() }}
+        if: matrix.suite == 'relay'
         run: |
           export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
           python3 scripts/build.py test --relay-e2e

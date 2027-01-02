@@ -70,7 +70,7 @@ test("첨부 업로드와 전송 응답 유실 뒤 같은 요청으로 원문을
     await expect(page.getByTestId("session-view").getByLabel("메시지 첨부파일")).toContainText(name);
 });
 
-test("미전송 첨부는 새로고침 뒤 복원하지 않고 붙여넣기·드롭으로 선택한 이미지를 모델로 보낸다", async ({ page }, testInfo) => {
+test("미전송 첨부는 새로고침 뒤에도 남고 붙여넣기·드롭으로 선택한 이미지를 모델로 보낸다", async ({ page }, testInfo) => {
     const { b } = await ensureProjects();
     const profile = await ensureProfile();
     await login(page);
@@ -85,10 +85,8 @@ test("미전송 첨부는 새로고침 뒤 복원하지 않고 붙여넣기·드
     }, png.toString("base64"));
     await pasteImage();
     await expect(project.getByRole("img", { name: "clipboard.png", exact: true })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => Object.entries(localStorage).some(([key, value]) => key.startsWith("grove.composing.") && value.includes('"stored":true')))).toBe(true);
     await page.reload();
-    await startProjectConversation(project);
-    await expect(project.getByTestId("attachment-card")).toHaveCount(0);
-    await pasteImage();
     await expect(project.getByRole("img", { name: "clipboard.png", exact: true })).toBeVisible();
     await expect(project.getByRole("button", { name: "파일 첨부", exact: true })).toBeEnabled();
     await input.evaluate((el) => {

@@ -337,7 +337,7 @@ test("서버 protocol이 바뀌면 새로고침을 안내하고 변경 요청을
     await page.unroute("**/api/v1/**");
 });
 
-test("작성 중인 입력은 저장하지 않으며 새로고침 뒤 복원하지 않는다", async ({ page }) => {
+test("작성 중인 입력은 새로고침 뒤에도 남는다", async ({ page }) => {
     const { b } = await ensureProjects();
     const s = await apiCall<{ id: string }>("POST", `/projects/${b.id}/sessions`, { title: "초안 대화" });
     await apiCall("POST", "/recent/touch", { kind: "session", project_id: b.id, resource_id: s.id });
@@ -347,7 +347,7 @@ test("작성 중인 입력은 저장하지 않으며 새로고침 뒤 복원하�
     await view.getByLabel("메시지 입력").fill("아직 안 보낸 글");
     await page.reload();
     await expect(page.getByTestId("conn")).toHaveText("연결됨", { timeout: 15_000 });
-    await expect(view.getByLabel("메시지 입력")).toHaveValue("");
+    await expect(view.getByLabel("메시지 입력")).toHaveValue("아직 안 보낸 글");
     await expect(view.getByRole("button", { name: "초안", exact: true })).toHaveCount(0);
 });
 

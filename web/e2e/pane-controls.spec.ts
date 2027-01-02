@@ -178,7 +178,7 @@ test("실행 중인 탭을 옮겨도 승인·작업은 취소하지 않고 한 �
     }
 });
 
-test("탭 이동은 입력·진행 중 첨부를 유지하고 탭 닫기·새로고침은 미전송 입력을 버린다", async ({ page }) => {
+test("탭 이동·새로고침은 입력과 첨부를 유지하고 탭 닫기는 미전송 입력을 버린다", async ({ page }) => {
     const { left, right, title, project, s } = await setup(page);
     await apiCall("POST", "/recent/touch", { kind: "session", project_id: project.id, resource_id: s.id });
     await left.getByLabel("메시지 입력").fill("합쳐도 유지할 입력");
@@ -208,8 +208,6 @@ test("탭 이동은 입력·진행 중 첨부를 유지하고 탭 닫기·새로
         await right.getByRole("tab").filter({ hasText: title }).getByTestId("tab-title").click();
         await expect(right.getByLabel("메시지 입력")).toHaveValue("합쳐도 유지할 입력");
         await expect(right.getByRole("button", { name: "merge-note.txt 첨부 제거", exact: true })).toBeEnabled();
-        expect(await page.evaluate(() => [localStorage, sessionStorage].some((store) =>
-            Object.values(store).some((value) => typeof value === "string" && value.includes("합쳐도 유지할 입력"))))).toBe(false);
         await right.getByRole("tab").filter({ hasText: title }).getByRole("button", { name: "탭 닫기", exact: true }).click();
         await expect(page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(title) })).toHaveCount(0);
         await apiCall("POST", "/recent/touch", { kind: "session", project_id: project.id, resource_id: s.id });
@@ -218,7 +216,7 @@ test("탭 이동은 입력·진행 중 첨부를 유지하고 탭 닫기·새로
         await expect(right.getByRole("button", { name: "merge-note.txt 첨부 제거", exact: true })).toHaveCount(0);
         await right.getByLabel("메시지 입력").fill("새로고침 전 입력");
         await page.reload();
-        await expect(right.getByLabel("메시지 입력")).toBeEmpty();
+        await expect(right.getByLabel("메시지 입력")).toHaveValue("새로고침 전 입력");
     } finally {
         release();
     }

@@ -112,7 +112,7 @@ test("대화 생성 뒤 offline 전환은 원래 생성·전송 키로만 확인
     }
 });
 
-test("오프라인 cold start는 미전송 입력을 저장하지 않고 명시적인 온라인 복구를 안내한다", async ({ page }) => {
+test("오프라인 cold start는 로그인 전에 미전송 입력을 보이지 않고 명시적인 온라인 복구를 안내한다", async ({ page }) => {
     const { a } = await ensureProjects();
     const title = `Cold start ${Date.now()}`;
     const session = await apiCall<{ id: string }>("POST", `/projects/${a.id}/sessions`, { title });
@@ -123,8 +123,8 @@ test("오프라인 cold start는 미전송 입력을 저장하지 않고 명시�
     const privateText = "인증 전에는 보이면 안 되는 기존 초안";
     await view.getByLabel("메시지 입력").fill(privateText);
     const drafts = () => page.evaluate(() => Object.fromEntries(Object.keys(localStorage)
-        .filter((key) => key.startsWith("grove.draft.")).map((key) => [key, localStorage.getItem(key)])));
-    expect(await drafts()).toEqual({});
+        .filter((key) => key.startsWith("grove.composing.")).map((key) => [key, localStorage.getItem(key)])));
+    await expect.poll(async () => Object.values(await drafts()).some((value) => value?.includes(privateText))).toBe(true);
     const before = await drafts();
     await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
     // 시험 소유 쿠키만 제거해, 다른 사용자/인증 없는 브라우저의 재시작을 재현한다.
@@ -155,7 +155,7 @@ test("오프라인 cold start는 미전송 입력을 저장하지 않고 명시�
     expect(await drafts()).toEqual(before);
     await login(page);
     await expect(page.getByTestId("conn")).toHaveText("연결됨");
-    await expect(sessionView(page, session.id).getByLabel("메시지 입력")).toHaveValue("");
+    await expect(sessionView(page, session.id).getByLabel("메시지 입력")).toHaveValue(privateText);
     expect(mutations.some((url) => /\/sessions\/[^/]+\/(turns|messages|followups)/.test(url))).toBe(false);
 });
 
