@@ -84,7 +84,6 @@ test(`우클릭하면 항목은 Grove 메뉴, 글·입력·링크는 브라우�
     expect(await rightClick(page, text, { x: width - 8, y: 10 })).toBe(true);
     expect(await rightClick(page, page.getByRole("button", { name: "새 대화 탭", exact: true }))).toBe(true);
     expect(await rightClick(page, page.getByTestId("project-list-heading"))).toBe(true);
-    expect(await rightClick(page, page.locator('[data-ui="new-chat"]'))).toBe(true);
     expect(await rightClick(page, page.locator('[data-ui="brand"]').getByText("Grove", { exact: true }))).toBe(true);
     await expect(page.getByRole("menu").filter({ visible: true })).toHaveCount(0);
 

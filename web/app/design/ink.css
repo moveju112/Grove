@@ -19,15 +19,9 @@ html:root {
     & [data-testid="mobile-drawer-left"] [data-testid="mobile-drawer-header"] + * { display: none; }
     & [data-ui="brand"] { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
     & [data-ui="navigation"] div:has(> [data-ui="brand"]) { min-height: 56px; padding-inline: 20px 10px; }
-    & [data-ui="new-chat"] {
-        width: 100%; height: 44px; min-height: 44px; justify-content: center; border: 0; border-radius: 14px;
-        background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 600;
-    }
-    & [data-ui="new-chat"]:disabled { opacity: 0.45; }
     /* 가로로 눕힌 휴대폰처럼 낮은 화면은 프로젝트 목록 높이를 먼저 남긴다. */
     @media (max-height: 480px) {
         & [data-ui="navigation"] div:has(> [data-ui="brand"]) { min-height: 40px; }
-        & [data-ui="new-chat"] { height: 32px; min-height: 32px; border-radius: 10px; }
         & [data-testid="main-chat-entry"][data-variant="navigation"] { height: 32px; min-height: 32px; }
     }
     /* 최근 묶음의 위아래 여백. */
