@@ -28,6 +28,14 @@ current state, open questions and the next intended steps. Keep exact identifier
 /// 프로필에 max_tokens가 없을 때 응답용으로 남겨 둘 token.
 const DEFAULT_OUTPUT_RESERVE: u64 = 4096;
 
+/// 긴 대화를 모델 한도보다 일찍 압축하는 설정. CLI 대화는 CLI의 압축 기준으로 넘기고, API 대화는 턴 시작에 Grove가 압축한다.
+pub const EARLY_COMPACT: &str = "context.early_compact";
+pub const EARLY_COMPACT_TOKENS: u64 = 200_000;
+
+pub fn early_compact(c: &Connection, project_id: &str, session_id: &str) -> ApiResult<bool> {
+    Ok(crate::settings::effective(c, EARLY_COMPACT, Some(project_id), Some(session_id))?.as_bool().unwrap_or(false))
+}
+
 pub struct ContextBoundary {
     pub upto_seq: i64,
     pub summary: Option<String>,
@@ -396,12 +404,18 @@ pub async fn maybe_auto_compact(app: &App, session_id: &str, profile_id: &str, i
             let s = crate::sessions::get(c, &sid)?;
             if !idle {
                 let th = crate::settings::effective(c, "context.auto_compact_percent", Some(&s.project_id), Some(&sid))?.as_f64().unwrap_or(0.0);
-                if th <= 0.0 {
+                // CLI 대화의 이른 압축은 CLI가 턴 안에서 직접 한다.
+                let early = early_compact(c, &s.project_id, &sid)?
+                    && !provider::cli::is_cli(&crate::models::get_profile(c, &pid)?.protocol);
+                if th <= 0.0 && !early {
                     return Ok((false, false));
                 }
                 let u = usage(c, &sid, Some(&pid))?;
                 // 비율 기준을 넘었거나, 비율은 낮아도 출력·다음 입력 여유가 모자라면 압축한다.
-                if !(u["percent"].as_f64().is_some_and(|p| p >= th) || u["available_tokens"].as_i64().is_some_and(|a| a < 0)) {
+                let full = th > 0.0
+                    && (u["percent"].as_f64().is_some_and(|p| p >= th) || u["available_tokens"].as_i64().is_some_and(|a| a < 0));
+                let long = early && u["tokens"].as_u64().is_some_and(|tokens| tokens >= EARLY_COMPACT_TOKENS);
+                if !full && !long {
                     return Ok((false, false));
                 }
             }

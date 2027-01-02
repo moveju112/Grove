@@ -58,6 +58,8 @@ pub struct CliContext {
     pub(crate) codex_questions: Option<codex_question::Handle>,
     pub(crate) codex_session: Option<codex_session::Handle>,
     pub(crate) claude_activity_limit: Option<u64>,
+    /// 대화가 이 token 수에 이르면 CLI가 스스로 압축한다. None이면 CLI 기준을 그대로 쓴다.
+    pub(crate) compact_at: Option<u64>,
     /// 예약과 그 후속 턴의 도구는 runner가 사용량과 승인 정책을 확인한 뒤 실행한다.
     pub(crate) managed: bool,
 }
@@ -183,6 +185,10 @@ fn args_with_bridge(profile: &Profile, req: &ModelRequest, new_session: &str, st
         // Claude Code의 비대화형 실행은 사용자 opt-in을 inline --settings에도 요구한다.
         if persist && claude_code_mode {
             settings["env"][claude::CODE_MODE_ENV] = json!("1");
+        }
+        // 전용 인자는 모르는 구버전 CLI가 실행을 거부하므로 환경 변수로 전달한다.
+        if persist && let Some(tokens) = req.cli.as_ref().and_then(|c| c.compact_at) {
+            settings["env"][claude::AUTO_COMPACT_ENV] = json!(tokens.to_string());
         }
         a.extend([s("--settings"), claude::settings(settings)]);
         // 일반 대화는 CLI 설정을 그대로 쓴다. 제목·요약만 사용자 hook·MCP·설정을 제외한다.
@@ -325,6 +331,9 @@ fn codex_config(req: &ModelRequest) -> Vec<(String, Value)> {
     if let Some(effort) = &req.effort { config.push(("model_reasoning_effort".into(), json!(effort))); }
     if let Some(tier) = service_tier(req) {
         config.push(("service_tier".into(), json!(tier)));
+    }
+    if let Some(tokens) = req.cli.as_ref().and_then(|c| c.compact_at) {
+        config.push(("model_auto_compact_token_limit".into(), json!(tokens)));
     }
     config
 }
@@ -1584,6 +1593,21 @@ echo '{{"type":"result","result":"ok"}}'"#);
         fast_summary.service_tier = Some("priority".into());
         let (a, _) = args(&prof("codex_cli"), &fast_summary, "x");
         assert!(a.contains(&"service_tier=\"priority\"".into()), "보조 호출은 워크플로우에서 고른 속도를 쓴다");
+    }
+
+    #[test]
+    fn early_compaction_reaches_both_clis_only_when_enabled() {
+        for resume in [None, Some("abc")] {
+            let mut request = req(resume);
+            for (at, claude_env, codex_arg) in [(None, Value::Null, false), (Some(200_000), json!("200000"), true)] {
+                request.cli.as_mut().unwrap().compact_at = at;
+                let (a, _) = args(&prof("claude_code"), &request, "sid");
+                let settings: Value = serde_json::from_str(&a[a.iter().position(|v| v == "--settings").unwrap()+1]).unwrap();
+                assert_eq!(settings["env"][claude::AUTO_COMPACT_ENV], claude_env);
+                let (a, _) = args(&prof("codex_cli"), &request, "sid");
+                assert_eq!(a.contains(&"model_auto_compact_token_limit=200000".into()), codex_arg);
+            }
+        }
     }
 
     #[test]

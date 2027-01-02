@@ -734,6 +734,8 @@ fn load_step(c: &Connection, turn_id: &str, epoch: &str, data: &std::path::Path)
             codex_questions: None,
             codex_session: None,
             claude_activity_limit: def["claude_activity_limit"].as_u64(),
+            compact_at: (!managed_cli && crate::context::early_compact(c, &s.project_id, &s.id)?)
+                .then_some(crate::context::EARLY_COMPACT_TOKENS),
             managed: managed_cli,
         })
     } else { None };
@@ -2555,6 +2557,12 @@ mod tests {
             let adjacent = start("a2", "claude", "Adjacent question")?;
             assert_eq!(adjacent.cli.as_ref().unwrap().resume.as_deref(), Some("a1"));
             assert_eq!(provider::cli::prompt(&adjacent, false), "Adjacent question");
+            assert_eq!(adjacent.cli.as_ref().unwrap().compact_at, None, "이른 압축은 기본으로 꺼져 있다");
+            c.execute("INSERT INTO settings(scope,scope_id,key,value,revision,updated_at) VALUES ('project','p',?1,'true',1,?2)",
+                params![crate::context::EARLY_COMPACT, now])?;
+            let early = load_step(c, "a2", "epoch", &data)?.unwrap().request.cli.unwrap();
+            assert_eq!(early.compact_at, Some(crate::context::EARLY_COMPACT_TOKENS));
+            assert_eq!(early.resume.as_deref(), Some("a1"), "설정을 바꿔도 CLI 대화를 이어 쓴다");
             let t = get_turn(c, "a2")?;
             assert!(native_resume(c, &t, "claude", "claude_code", "changed system")?.is_none());
             assert!(native_resume(c, &t, "claude", "codex_cli", &adjacent.system)?.is_none());
