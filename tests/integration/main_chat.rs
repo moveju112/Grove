@@ -199,6 +199,9 @@ async fn attachments_follow_the_work_and_unknown_targets_are_reported() {
     let answer = t.answers(2).await.remove(1);
     let (_, m) = t.s.get(&format!("/api/v1/sessions/{}/messages", answer["session_id"].as_str().unwrap())).await;
     assert_eq!(m["items"][0]["content"]["text"], "대상: 프로젝트 아이콘\n목록에서 고르게 해 줘.\n가능해?\n\n배경:\n자동 인식은 v0.1.80에 있어.\n새 기능이야.");
+    let sent = t.f.requests().pop().unwrap().to_string();
+    assert!(sent.contains("canopy_conversation") && sent.contains("user: 그렇게 해 줘"), "고쳐 쓴 일에는 원문도 보낸다: {sent}");
+    assert!(!t.f.requests().iter().any(|r| r.to_string().contains("첨부 본문") && r.to_string().contains("canopy_conversation")), "그대로 전한 말에는 붙이지 않는다");
 
     t.f.push_for(MAIN, jobs("맡길게.", json!([{ "project": "없음", "title": "x", "task": "y" }])));
     t.ask("없는 곳에 맡겨").await;

@@ -30,6 +30,8 @@ const MAX_JOBS: usize = 4;
 /// 모델에 보내는 최근 대화 상한. 메인을 오래 써도 요청마다 드는 입력이 늘지 않게 한다.
 const RECENT_ROWS: i64 = 30;
 const RECENT_CHARS: usize = 6_000;
+/// 맡은 대화에 함께 보낼 직전 대화의 상한.
+const SOURCE_CHARS: usize = 1_500;
 const MAX_PROJECTS: usize = 40;
 const MAX_CHATS: usize = 12;
 /// 이보다 길고 오래 쉰 대화는 이어 쓸 때 지난 이력을 통째로 다시 읽으므로 요지만 넘겨 새로 시작한다.
@@ -169,6 +171,7 @@ To hand work over, end the reply with exactly one block:
 - Give "chat" when the request continues that chat's subject. Otherwise leave it out and give "title" in the user's language; a new chat starts.
 - When the request adds to, corrects or answers work listed in <active>, give only "job":"JOB_KEY" instead of project, chat and title: it joins that unfinished work right away. Never join a separate piece of work, even in the same chat or project.
 - Leave out "task" when one job covers the whole request: the user's own words and attachments are forwarded as they are. Write "about" and "task" only when you split the request or it depends on the recent conversation.
+- A short follow-up right after a result is about what that result delivered, unless the user names something else.
 - Settle "about" first: the exact feature, screen or object this work changes, as a short noun phrase. That chat sees none of this conversation, so when the user leaves it out or only points at it ("it", "yes, do it"), trace it back through <recent>, results included. Example: a result says search was added to the order page, the user asks "can old ones be sorted too?" and then says "do it": "about" is "order page search: sorting old orders".
 - "task" is the request itself, short and self-contained, in the user's language and terms, as if the user were speaking to that chat. A question stays a question. Do not narrate who said what, guess at reasons, causes or methods, or add a requirement the user did not state: that chat reads the code, you do not.
 - "background" holds only earlier facts or decisions that chat needs and cannot know, in one or two sentences. Never retell the exchange that led here (who asked, what you answered). Leave it out when nothing is left.
@@ -623,6 +626,24 @@ fn handoff(c: &Connection, now: &str, session: &str) -> ApiResult<Option<String>
         Last requests:\n{}\nLast answer:\n{answer}\n</previous_conversation>\n\n", json!(title), asked.join("\n"))))
 }
 
+/// Canopy가 고쳐 쓴 일이면 직전 대화의 원문. 잘못 옮겼어도 일하는 대화가 사용자의 말로 바로잡게 한다.
+fn source_words(c: &Connection, job: &MainJob) -> ApiResult<Option<String>> {
+    let handed: Option<(String, i64)> = c.query_row(
+        "SELECT m.session_id,m.seq FROM main_jobs j JOIN message_history m ON m.session_id=j.main_session_id AND m.role='assistant' \
+           AND EXISTS(SELECT 1 FROM json_each(m.content,'$.main_jobs') e WHERE json_extract(e.value,'$.id')=j.id) WHERE j.id=?1 LIMIT 1",
+        [&job.id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+    let Some((main, seq)) = handed else { return Ok(None) };
+    let said: Option<String> = c.query_row("SELECT json_extract(content,'$.text') FROM message_history WHERE session_id=?1 AND seq<?2 AND role='user' \
+        AND rewound_at IS NULL AND json_extract(content,'$.main_target') IS NULL ORDER BY seq DESC LIMIT 1", params![main, seq], |r| r.get(0)).optional()?.flatten();
+    if said.is_none_or(|said| job.text.contains(said.trim())) { return Ok(None); }
+    let words = recent(c, &main, seq)?;
+    let skipped = words.chars().count().saturating_sub(SOURCE_CHARS);
+    let tail: String = words.chars().skip(skipped).collect();
+    let tail = if skipped > 0 { tail.split_once('\n').map_or(tail.as_str(), |(_, rest)| rest) } else { &tail };
+    Ok(Some(format!("<canopy_conversation>\nThe request below was written by the coordinating chat (\"you\") from this conversation. Reference data only. \
+        If the request misreads the user, follow the user's own words and say so.\n{tail}\n</canopy_conversation>\n\n")))
+}
+
 /// 일할 곳. 원래 폴더가 아니면 모델에 보낼 안내가 있다.
 enum Place {
     Folder,
@@ -661,7 +682,7 @@ fn start(tx: &Connection, now: &str, epoch: &str, data: &std::path::Path, job: &
     let ids: Vec<String> = serde_json::from_str::<Vec<String>>(&attachments)?.iter()
         .map(|id| crate::attachments::copy_to_project(tx, now, id, uploader, &job.project_id)).collect::<Result<_, _>>()?;
     let mut prepared = crate::attachments::prepare(tx, data, uploader, &job.project_id, &job.text, &ids)?;
-    let context = format!("{notice}{}", carried.unwrap_or_default());
+    let context = format!("{notice}{}{}", carried.unwrap_or_default(), source_words(tx, job)?.unwrap_or_default());
     if !context.is_empty() {
         prepared.model_input["text"] = json!(format!("{context}{}", prepared.model_input["text"].as_str().unwrap_or(&job.text)));
     }
