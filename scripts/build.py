@@ -81,6 +81,8 @@ def env():
             managed = os.path.join(os.path.dirname(legacy), "managed-v1", "{workspace-path-hash}")
             if configured and os.path.realpath(configured) == managed:
                 e["CARGO_BUILD_BUILD_DIR"] = configured
+    # 호스트 기본값(2)은 모든 프로젝트용 제한이다. 8코어 첫 빌드가 357초 → 153초라 Grove는 이 머신에 맞는 값을 쓴다.
+    e["CARGO_BUILD_JOBS"] = str(default_jobs())
     e["PATH"] = os.pathsep.join([os.path.join(e["CARGO_HOME"], "bin"), os.path.join(DEV, "bin"), os.path.join(DEV, "venv", "bin"), e.get("PATH", "")])
     return e
 
@@ -555,12 +557,15 @@ def require_unchanged_sources(server_inputs, web_inputs, toolchain, node):
 
 
 def cmd_package(a):
-    names = a.targets.split(",") if a.targets else (["linux-arm64" if os.uname().machine == "aarch64" else "linux-x64"] if a.deb else list(TARGETS))
+    native = "linux-arm64" if os.uname().machine == "aarch64" else "linux-x64"
+    names = a.targets.split(",") if a.targets else ([native] if a.deb else list(TARGETS))
     for n in names:
         if n not in TARGETS:
             raise SystemExit(f"알 수 없는 target: {n} (가능: {', '.join(TARGETS)})")
+    # .deb는 native target만 만든다. 함께 지정한 cross target은 압축본만 만들어 두 빌드를 동시에 진행할 수 있다.
+    deb_names = ([native] if native in names else names) if a.deb else []
     if a.deb:
-        debian.validate(names, a.deb_revision)
+        debian.validate(deb_names, a.deb_revision)
     with open(os.path.join(ROOT, "Cargo.toml")) as manifest:
         version = next(l.split('"')[1] for l in manifest if l.startswith("version"))
     toolchain = out(["rustc", "-V"])
@@ -590,7 +595,7 @@ def cmd_package(a):
         return
     if all(p["action"] == "reuse" for p in plan):
         if a.deb:
-            for p in plan:
+            for p in (p for p in plan if p["target"] in deb_names):
                 rdir = os.path.join(ROOT, p["dir"])
                 receipt = load_json(os.path.join(rdir, "receipt.json"))
                 add_deb(receipt, rdir, p["target"], a.deb_revision)
@@ -616,7 +621,7 @@ def cmd_package(a):
         if p["action"] == "reuse":
             print(f"{n}: 입력·artifact hash 일치 → 재사용")
             results.append(load_json(os.path.join(ROOT, p["dir"], "receipt.json")))
-            if a.deb:
+            if n in deb_names:
                 add_deb(results[-1], os.path.join(ROOT, p["dir"]), n, a.deb_revision)
             continue
         print(f"{n}: 빌드{' 결과 대기' if n in started else ''}")
@@ -678,7 +683,7 @@ def cmd_package(a):
         receipt = {"target": n, "inputs": p["inputs"], "archive": os.path.basename(archive), "archive_sha256": sums[os.path.basename(archive)],
                    "size": os.path.getsize(archive), "verify": verify, "version": version, "protocol": manifest["protocol"], "schema": manifest["schema"]}
         dump_json(os.path.join(rdir, "receipt.json"), receipt, indent=2, ensure_ascii=False)
-        if a.deb:
+        if n in deb_names:
             add_deb(receipt, rdir, n, a.deb_revision)
         results.append(receipt)
     pool.shutdown()
@@ -708,7 +713,7 @@ def main(argv=None):
     pk.add_argument("--targets")
     pk.add_argument("--dry-run", action="store_true")
     pk.add_argument("--jobs", type=int)
-    pk.add_argument("--deb", action="store_true", help="Linux native .deb도 생성(기본 target: 현재 아키텍처, 설치·배포 없음)")
+    pk.add_argument("--deb", action="store_true", help="Linux native .deb도 생성(기본 target: 현재 아키텍처, 함께 지정한 다른 target은 압축본만, 설치·배포 없음)")
     pk.add_argument("--deb-revision", default="1", help="Debian packaging revision (기본: 1)")
     sp.add_parser("bench")
     a = ap.parse_args(argv)

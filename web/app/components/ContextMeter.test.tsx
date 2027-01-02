@@ -53,4 +53,9 @@ describe("컨텍스트 게이지", () => {
         state.partials.session = { ...snapshot, context_usage: { tokens: 5000, context_window: 100_000 } };
         expect(render()).toContain('stroke-dasharray="5 95"');
     });
+
+    it("실행 중 한도가 아직 오지 않으면 알고 있는 한도로 도넛을 채운다", () => {
+        state.partials.session = { turn_id: "turn", profile_id: "profile", context_usage: { tokens: 75_000, context_window: null } };
+        expect(render()).toContain('stroke-dasharray="75 25"');
+    });
 });

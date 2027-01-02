@@ -455,10 +455,12 @@ pub fn apply_event(protocol: &str, e: &Value, out: &mut ModelOutput, final_text:
     Ok(())
 }
 
+/// 실제 요청의 입력은 0일 수 없다. CLI가 만든 합성 메시지의 0은 점유량이 아니라 "실측 없음"이다.
 fn claude_context_input(usage: &Value) -> Option<u64> {
     usage["input_tokens"].as_u64()?
         .checked_add(usage["cache_creation_input_tokens"].as_u64().unwrap_or(0))?
         .checked_add(usage["cache_read_input_tokens"].as_u64().unwrap_or(0))
+        .filter(|tokens| *tokens > 0)
 }
 
 fn claude_context_tokens(usage: &Value) -> Option<u64> {
@@ -681,7 +683,9 @@ impl CliStream {
                 self.claude_tool_wait(e);
                 if e["type"] == "message_start" {
                     self.claude_context_input = claude_context_input(&e["message"]["usage"]);
-                    self.output.context_usage.get_or_insert_with(ContextUsage::default).tokens = self.claude_context_input;
+                    if let Some(tokens) = self.claude_context_input {
+                        self.output.context_usage.get_or_insert_with(ContextUsage::default).tokens = Some(tokens);
+                    }
                 } else if e["type"] == "message_delta" {
                     if let Some(tokens) = self.claude_context_input.zip(e["usage"]["output_tokens"].as_u64())
                         .and_then(|(input, output)| input.checked_add(output))
@@ -1721,6 +1725,25 @@ echo '{{"type":"result","result":"ok"}}'"#);
         apply_event("claude_code", &json!({"type":"result","usage":{"input_tokens":900_000},
             "modelUsage":{"main":{"contextWindow":200_000}}}), &mut output, &mut None).unwrap();
         assert_eq!(output.context_usage.unwrap(), ContextUsage { tokens:None, context_window:Some(200_000) });
+    }
+
+    #[test]
+    fn claude_context_usage_ignores_messages_without_a_real_request() {
+        let mut stream = CliStream::default();
+        let start = |usage: Value| json!({"type":"stream_event","event":{"type":"message_start","message":{"usage":usage}}});
+        stream.apply("claude_code", &start(json!({"input_tokens":1_000,"cache_read_input_tokens":2_000}))).unwrap();
+        // 코드 모드는 도구를 실행할 때마다 사용량이 0인 합성 메시지를 보낸다.
+        stream.apply("claude_code", &json!({"type":"assistant","message":{"model":"<synthetic>",
+            "usage":{"input_tokens":0,"output_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0},
+            "content":[{"type":"tool_use","id":"t","name":"Bash","input":{}}]}})).unwrap();
+        assert_eq!(stream.output.context_usage.as_ref().unwrap().tokens, Some(3_000));
+        for usage in [json!({"input_tokens":0}), Value::Null] {
+            stream.apply("claude_code", &start(usage)).unwrap();
+            assert_eq!(stream.output.context_usage.as_ref().unwrap().tokens, Some(3_000));
+        }
+        // 압축 뒤의 실제 요청은 더 작은 값으로 바뀐다.
+        stream.apply("claude_code", &start(json!({"input_tokens":500}))).unwrap();
+        assert_eq!(stream.output.context_usage.as_ref().unwrap().tokens, Some(500));
     }
 
     /// 가짜 CLI 실행 파일. 인자는 무시하고 스크립트대로 stream-json 줄을 낸다.

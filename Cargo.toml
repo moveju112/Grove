@@ -64,19 +64,17 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Securit
 rusqlite = { version = "0.41", features = ["bundled", "backup", "functions", "fallible_uint"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json", "blocking"] }
 
-[profile.test]
+# 시험(profile.test)은 이 설정을 그대로 물려받는다. 둘의 설정이 다르면 의존성 전체를 두 번 컴파일하므로 따로 두지 않는다.
+[profile.dev]
 debug = "line-tables-only"
-incremental = false
 
-# 시험 시간 대부분은 SQLite·암호화 같은 의존성 안에서 쓴다. 의존성만 최적화하고 grove 자체는 빠른 컴파일을 유지한다.
-[profile.test.package."*"]
-opt-level = 3
-
-# E2E·개발 서버도 debug 빌드라 최적화하지 않은 PBKDF2(60만 회)가 요청마다 2초 가까이 걸린다. 같은 방식으로 의존성만 최적화한다.
+# 시험 시간 대부분은 SQLite·암호화 같은 의존성 안에서 쓰고, 최적화하지 않은 PBKDF2(60만 회)는 E2E·개발 서버 요청마다 2초 가까이 걸린다.
+# 의존성만 최적화하고 grove 자체는 빠른 컴파일을 유지한다.
 [profile.dev.package."*"]
 opt-level = 3
 
+# 측정(8코어): thin LTO·4개 단위 대비 수정 후 빌드 97초 → 65초, 실행 파일 +5%, scripts/perf.py 지연·메모리 차이는 오차~3% 수준.
 [profile.release]
-lto = "thin"
-codegen-units = 4
+lto = false
+codegen-units = 16
 strip = "symbols"

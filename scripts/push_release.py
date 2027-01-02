@@ -71,6 +71,11 @@ def version_files(root, old, new):
 
 
 ARM64 = "linux-arm64"
+# Cargo가 쓰는 내용과 같아야 호스트 정리 도구가 Cargo 캐시로 인식한다.
+CACHE_TAG = """Signature: 8a477f597d28d172789f06886806bc55
+# This file is a cache directory tag created by cargo.
+# For information about cache directory tags see https://bford.info/cachedir/
+"""
 
 
 def artifact_names(version):
@@ -146,6 +151,10 @@ def release_build_env(source, parent):
         external = Path(meta["build_directory"])
         external.mkdir(parents=True, exist_ok=True)
         (external / ".prune-last").touch()
+        # Cargo는 직접 만든 디렉터리에만 이 표식을 남긴다. 없으면 정리 대상에서 빠져 캐시가 무한히 커지고 개발 캐시만 지워진다.
+        tag = external / "CACHEDIR.TAG"
+        if not tag.exists():
+            tag.write_text(CACHE_TAG)
     return env
 
 
@@ -210,9 +219,9 @@ def prepare_package(commit, version, parent):
             # 이전 절차로 준비한 패키지는 해당 커밋의 검사를 통과한 뒤에만 재사용한다.
             (dest / checked).write_text(commit)
             return dest
-        run(sys.executable, "scripts/build.py", "package", "--targets", deploy.TARGET, "--deb", cwd=source, env=env, pass_fds=(lock_fd,))
-        # ARM64는 압축본만 cross 빌드한다(.deb는 native 빌드 전용). 실행 대신 verify_cross_archive로 구조를 확인한다.
-        run(sys.executable, "scripts/build.py", "package", "--targets", ARM64, cwd=source, env=env, pass_fds=(lock_fd,))
+        # 한 번에 넘겨야 두 target을 동시에 빌드한다. ARM64는 압축본만 cross 빌드한다(.deb는 native 빌드 전용).
+        # 실행 대신 verify_cross_archive로 구조를 확인한다.
+        run(sys.executable, "scripts/build.py", "package", "--targets", f"{deploy.TARGET},{ARM64}", "--deb", cwd=source, env=env, pass_fds=(lock_fd,))
         pkg = source / "dist/release" / f"grove-{version}-{deploy.TARGET}"
         receipt = json.loads((pkg / "receipt.json").read_text())
         manifest = json.loads((pkg / "manifest.json").read_text())

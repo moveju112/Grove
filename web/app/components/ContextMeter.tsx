@@ -33,13 +33,15 @@ export function ContextMeter({ sessionId, profileId, activeTurnId, busy, onError
         const snapshot = state.partials[sessionId] as { turn_id: string; profile_id?: string; context_usage?: ContextUsage | null } | undefined;
         return activeTurnId && snapshot?.turn_id === activeTurnId && snapshot.profile_id === profileId ? snapshot.context_usage : undefined;
     });
+    // Claude는 전체 한도를 턴이 끝날 때만 보고한다. 그 전에는 이미 알고 있는 한도로 계산한다.
+    const liveWindow = live?.context_window ?? q.data?.context_window ?? null;
     const u = live?.tokens != null && q.data ? {
         ...q.data,
         basis: "native" as const,
         tokens: live.tokens,
-        context_window: live.context_window,
-        percent: live.context_window ? Math.round(live.tokens / live.context_window * 1000) / 10 : null,
-        available_tokens: live.context_window === null ? null : live.context_window - live.tokens - q.data.reserve_tokens,
+        context_window: liveWindow,
+        percent: liveWindow ? Math.round(live.tokens / liveWindow * 1000) / 10 : null,
+        available_tokens: liveWindow === null ? null : liveWindow - live.tokens - q.data.reserve_tokens,
     } : q.data;
     if (!u) return null;
     const tokens = u.tokens;

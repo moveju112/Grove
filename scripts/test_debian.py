@@ -59,6 +59,26 @@ class DebianPolicy(unittest.TestCase):
             self.assertFalse((root / "dist").exists())
             self.assertIn(".deb:", output.getvalue())
 
+    def test_deb_is_limited_to_the_native_target_when_a_cross_target_is_built_together(self):
+        for targets, expected in (("linux-x64,linux-arm64", ["linux-x64"]), ("linux-arm64", ["linux-arm64"])):
+            with self.subTest(targets=targets), tempfile.TemporaryDirectory(prefix="grove-deb-cross-") as temporary:
+                root = Path(temporary)
+                (root / "Cargo.toml").write_text('[package]\nversion = "0.1.0"\n')
+                for name in targets.split(","):
+                    release = root / "dist/release" / f"grove-0.1.0-{name}"
+                    release.mkdir(parents=True)
+                    (release / "archive").write_text(name)
+                    (release / "receipt.json").write_text(json.dumps(
+                        {"inputs": "same", "archive": "archive", "archive_sha256": build.sha256(release / "archive")}))
+                with patch.object(build, "ROOT", temporary), patch.object(build.os, "uname") as uname, \
+                        patch.object(debian, "validate") as validate, patch.object(build, "out", return_value="tool"), \
+                        patch.object(build, "tree_hash", return_value="same"), patch.object(build, "add_deb") as add_deb, \
+                        redirect_stdout(StringIO()):
+                    uname.return_value.machine = "x86_64"
+                    build.main(["package", "--targets", targets, "--deb"])
+                validate.assert_called_once_with(expected, "1")
+                self.assertEqual([call.args[2] for call in add_deb.call_args_list], expected)
+
     def test_source_changes_cannot_be_reported_as_a_successful_build(self):
         with tempfile.TemporaryDirectory(prefix="grove-source-test-") as temporary:
             root = Path(temporary)

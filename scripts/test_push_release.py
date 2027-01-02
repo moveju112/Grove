@@ -65,6 +65,7 @@ class ReleasePush(unittest.TestCase):
                 env = push.release_build_env(source, parent)
             self.assertNotEqual(env.get("CARGO_BUILD_BUILD_DIR"), str(parent / "cargo-build"))
             self.assertTrue((external / ".prune-last").is_file())
+            self.assertEqual((external / "CACHEDIR.TAG").read_text(), push.CACHE_TAG)
 
     def test_cached_package_requires_passing_rust_tests_for_the_archived_commit(self):
         commit = push.output("git", "rev-parse", "HEAD")

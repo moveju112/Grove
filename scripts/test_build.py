@@ -32,6 +32,10 @@ class Environment(unittest.TestCase):
         self.assertEqual(result["CARGO_HOME"], os.path.join(build.DEV, "cargo"))
         self.assertEqual(result["RUSTUP_HOME"], os.path.join(build.DEV, "rustup"))
 
+    def test_host_wide_job_limit_does_not_slow_grove_builds(self):
+        with patch.dict(os.environ, {"CARGO_BUILD_JOBS": "2"}), patch.object(build, "default_jobs", return_value=8):
+            self.assertEqual(build.env()["CARGO_BUILD_JOBS"], "8")
+
     def test_release_binary_uses_cargo_reported_shared_target(self):
         metadata = json.dumps({"target_directory": "/shared/cargo-target"})
         with patch.object(build, "run"), patch.object(build, "out", return_value=metadata):
