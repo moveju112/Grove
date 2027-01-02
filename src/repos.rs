@@ -149,8 +149,9 @@ pub async fn clone(State(app): State<App>, p: Principal, headers: HeaderMap, Jso
     }
     let root = crate::util::canonical(&checkout).map_err(|e| ApiError::internal(e.to_string()))?.to_string_lossy().to_string();
     let (name, display) = (repo.name.clone(), repo.display.clone());
+    let icon = crate::project_icon::detect(&root).await;
     idem::run(&app, &p, &headers, &h, move |tx, now| {
-        let project = crate::projects::insert(tx, now, &root, &name)?;
+        let project = crate::projects::insert(tx, now, &root, &name, icon.as_ref())?;
         Ok((StatusCode::CREATED, json!({ "project": project, "checkout_path": root, "repo": display })))
     })
     .await

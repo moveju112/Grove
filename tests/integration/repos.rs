@@ -25,7 +25,8 @@ async fn clone_registers_project_replays_once_and_never_leaves_partial_checkouts
     let src = s.make_project_dir("src-work");
     git(&src, &["init", "-q", "-b", "main"]);
     std::fs::write(src.join("README"), "hello\n").unwrap();
-    git(&src, &["add", "README"]);
+    image::RgbaImage::new(64, 64).save(src.join("icon.png")).unwrap();
+    git(&src, &["add", "README", "icon.png"]);
     git(&src, &["-c", "user.email=t@example.invalid", "-c", "user.name=T", "commit", "-q", "-m", "init"]);
     let bare = src.parent().unwrap().join("lib.git");
     git(src.parent().unwrap(), &["clone", "-q", "--bare", src.to_str().unwrap(), bare.to_str().unwrap()]);
@@ -39,6 +40,7 @@ async fn clone_registers_project_replays_once_and_never_leaves_partial_checkouts
     let checkout = target.join("lib");
     assert_eq!(std::fs::read_to_string(checkout.join("README")).unwrap(), "hello\n");
     assert_eq!(v["project"]["name"], "lib");
+    assert!(v["project"]["icon_photo_sha256"].is_string(), "저장소의 아이콘을 쓴다: {v}");
     assert_eq!(v["project"]["root_path"], std::fs::canonicalize(&checkout).unwrap().to_str().unwrap());
     // 같은 키 재전송은 clone을 다시 하지 않고 같은 프로젝트
     let again = s.raw(reqwest::Method::POST, "/api/v1/projects/clone", Some(body.clone()), Some("clone-1"), None).await;

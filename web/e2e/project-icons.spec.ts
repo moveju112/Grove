@@ -52,6 +52,9 @@ test("프로젝트와 최근 행에서 색상·사진·기본 아이콘을 공�
     await showSidebar();
     await expect(tile.locator("img")).toBeVisible();
     await expect(tiny.locator("img")).toHaveAttribute("src", (await tile.locator("img").getAttribute("src"))!);
+    // 투명한 사진 뒤로 글자 아이콘의 배경색이 비치지 않는다.
+    await expect(tile).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(tiny).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await page.screenshot({ path: info.outputPath("project-icons-390.png") });
     await edit();
     await dialog.getByRole("button", { name: "기본 아이콘으로" }).click();
