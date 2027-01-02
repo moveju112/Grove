@@ -52,9 +52,9 @@ for (const [width, name, text] of [
             expect(m.x + m.width).toBeLessThanOrEqual(e.x + 1);
             expect(e.x + e.width <= send.x || e.y + e.height <= send.y + 1).toBe(true);
             expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-            if (width < 760) return;
+            if (width >= 760) return;
             // Canopy에서 고른 값은 새 대화로 넘어가지 않는다.
-            await page.locator('[data-ui="new-chat"]').click();
+            await page.getByRole("banner").getByRole("button", { name: "새 대화", exact: true }).click();
             await page.getByRole("menuitem", { name: project.name, exact: true }).click();
             const fresh = page.getByTestId("project-view").filter({ visible: true });
             await expect(fresh.getByRole("button", { name: "모델 설정", exact: true })).toBeVisible();
