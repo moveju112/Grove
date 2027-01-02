@@ -13,12 +13,12 @@ const report: AccountUsageReport = { accounts: [
 
 async function expectOnePercentFill(region: Locator) {
     const track = region.getByRole("progressbar", { name: /Codex.*5시간/ });
-    const percent = await track.evaluate((node) => {
+    // 열리는 중에는 폭이 0일 수 있어 자리가 잡힐 때까지 다시 잰다.
+    await expect.poll(() => track.evaluate((node) => {
         const rail = node.getBoundingClientRect();
         const fill = node.querySelector(".astryx-progress-bar-fill")!.getBoundingClientRect();
         return 100 * (Math.min(rail.right, fill.right) - Math.max(rail.left, fill.left)) / rail.width;
-    });
-    expect(percent).toBeCloseTo(1, 1);
+    })).toBeCloseTo(1, 1);
 }
 
 test.beforeEach(async () => {

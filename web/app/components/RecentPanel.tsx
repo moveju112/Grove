@@ -296,7 +296,7 @@ export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS,
                     e.dataTransfer.effectAllowed = "copy";
                 }}>
                 <Stack as="span" direction="horizontal" align="center" gap={2} xstyle={workspaceStyles.recentTitleContent} width="100%">
-                    <ProjectIcon size={32} project={{ id: it.project_id, name: it.project_name, icon: it.project_icon ?? null,
+                    <ProjectIcon size={16} project={{ id: it.project_id, name: it.project_name, icon: it.project_icon ?? null,
                         icon_color: it.icon_color, icon_photo_sha256: it.icon_photo_sha256 }} />
                     <Stack as="span" gap={0} xstyle={workspaceStyles.recentTitleContent}>
                         <GroveText type="inherit" color="inherit" maxLines={1} hasTruncateTooltip={false} data-ui="recent-title">

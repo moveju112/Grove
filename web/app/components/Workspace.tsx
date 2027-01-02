@@ -731,7 +731,7 @@ export function Workspace() {
                 controls={<>{!header && connection}{settingsControl}<HostSwitcher compact /></>} />}
             {!portrait && <MobileDrawer enabled={narrow} side="left" open={mobile.panel === "left"} drag={mobile.drag}
                 label="탐색 메뉴" title={ink ? inkBrand : undefined}
-                headerActions={ink ? undefined : <>{create()}{usageControl}{settingsControl}</>} onClose={() => mobile.setPanel(null)}>
+                headerActions={<>{!ink && create()}{usageControl}{settingsControl}</>} onClose={() => mobile.setPanel(null)}>
                 <LayoutPanel width={narrow ? "100%" : undefined} resizable={narrow ? undefined : navigation}
                     hasDivider={!narrow} padding={0} isScrollable={false}
                     role="complementary" label="탐색" data-testid="sidebar" xstyle={workspaceStyles.navigation}>
@@ -739,43 +739,26 @@ export function Workspace() {
                     {drawer === "left" && closeNotices}
                     {!narrow && <Stack direction="horizontal" align="center" justify="between" gap={0} minHeight={40} paddingInline={4}>
                         {ink ? inkBrand : brand}{wideSidebar && <Stack direction="horizontal" align="center" gap={0}>
-                            {ink ? !header && connection : <>{usageControl}{settingsControl}</>}{sidebarControl}
+                            {ink && !header && connection}{usageControl}{settingsControl}{sidebarControl}
                         </Stack>}
                     </Stack>}
                     <Stack gap={0} paddingInline={2}><HostSwitcher /></Stack>
-                    {ink && <>
-                        <Stack paddingInline={3} paddingBlock={2}>
-                            <Button type="button" data-ui="new-chat" disabled={!selectedProject?.available} onClick={startConversation}>
-                                <Icon name="plus" />새 대화
-                            </Button>
-                        </Stack>
-                        <Stack gap={0} paddingInline={2} data-ui="recent-dock">
-                            <RecentPanel warmProject={warmProject} hides={recentHides} open={openRecent} splitGroups={splitGroups} shown={sidebar}
-                                currentSession={layout && currentSession(layout)} />
-                        </Stack>
-                    </>}
+                    {ink && <Stack paddingInline={3} paddingBlock={2}>
+                        <Button type="button" data-ui="new-chat" disabled={!selectedProject?.available} onClick={startConversation}>
+                            <Icon name="plus" />새 대화
+                        </Button>
+                    </Stack>}
                     <StackItem size="fill" xstyle={workspaceStyles.projects}>
                     {projectPanel}
                     </StackItem>
-                    {ink && <Stack gap={0} paddingInline={2} xstyle={workspaceStyles.recentDock}>
+                    {/* 먹은 최근이 길면 목록 안에서 스크롤해 프로젝트 자리를 남긴다. */}
+                    <Stack gap={0} paddingInline={2} xstyle={!ink && workspaceStyles.recentDock} data-ui={ink ? "recent-dock" : undefined}>
+                        <RecentPanel warmProject={warmProject} hides={recentHides} open={openRecent} splitGroups={splitGroups} shown={sidebar}
+                            currentSession={ink && layout ? currentSession(layout) : undefined} />
                         {showSidebarUsage && <PaneVisibility value={sidebar}>
                             <SidebarUsage onOpen={showUsage} onAuthenticate={authenticateUsage} />
                         </PaneVisibility>}
-                        <Stack direction="horizontal" gap={1} data-ui="navigation-footer">
-                            <Button type="button" appearance="navigation" width="auto" aria-haspopup="dialog" aria-expanded={usageOpen} onClick={showUsage}>
-                                <Icon name="usage" />사용량
-                            </Button>
-                            <Button type="button" appearance="navigation" width="auto" onClick={() => open({ kind: "settings", title: "설정" })}>
-                                <Icon name="settings" />설정
-                            </Button>
-                        </Stack>
-                    </Stack>}
-                    {!ink && <Stack gap={0} paddingInline={2} xstyle={workspaceStyles.recentDock}>
-                        <RecentPanel warmProject={warmProject} hides={recentHides} open={openRecent} splitGroups={splitGroups} shown={sidebar} />
-                        {showSidebarUsage && <PaneVisibility value={sidebar}>
-                            <SidebarUsage onOpen={showUsage} onAuthenticate={authenticateUsage} />
-                        </PaneVisibility>}
-                    </Stack>}
+                    </Stack>
                     </Stack>
                 </LayoutPanel>
             </MobileDrawer>}
@@ -792,7 +775,7 @@ export function Workspace() {
                 {portrait && !wideSidebar && <Stack direction="horizontal" align="center" gap={0} role="group" aria-label="빠른 탐색" data-testid="dock-controls"><HostSwitcher compact />{dockControls}</Stack>}
                 {connection}
                 {ink && narrow && <Stack as="div" ref={setHeaderTools} direction="horizontal" gap={0} data-testid="header-tools" />}
-                {narrow && !ink && <Button variant="secondary" appearance="icon" aria-label="새 대화" title="새 대화"
+                {narrow && <Button variant="secondary" appearance="icon" aria-label="새 대화" title="새 대화"
                     disabled={!selectedProject || !selectedProject.available} onClick={startConversation}><Icon name="plus" /></Button>}
                 {mobileSessionId && !ink && <Button variant="secondary" appearance="icon" aria-label="현재 탭 닫기" title={SESSION_CLOSE_HINT}
                     onClick={() => closeTab(key, mobileSessionId)}><Icon name="close" /></Button>}

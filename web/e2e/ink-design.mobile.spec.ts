@@ -4,7 +4,7 @@ import { apiCall, ensureProfile, ensureProjects, login, openSettings, script, se
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
-test("먹의 모바일은 상단에 대화 제목·도구·열린 세션만 두고 새 대화와 닫기를 서랍으로 옮긴다", async ({ page }) => {
+test("먹의 모바일은 상단에 대화 제목·도구·새 대화·열린 세션만 두고 닫기를 서랍으로 옮긴다", async ({ page }) => {
     const { a } = await ensureProjects();
     const profile = await ensureProfile();
     const title = "먹 모바일의 아주 길어서 한 줄에 다 들어가지 않는 대화 제목";
@@ -24,9 +24,9 @@ test("먹의 모바일은 상단에 대화 제목·도구·열린 세션만 두�
 
     await expect(bar.getByTestId("navigation-context").locator('[aria-current="page"]')).toHaveText(title);
     await expect(bar.getByTestId("navigation-context")).toContainText(a.name);
-    for (const name of ["새 대화", "현재 탭 닫기"]) await expect(bar.getByRole("button", { name, exact: true })).toHaveCount(0);
+    await expect(bar.getByRole("button", { name: "현재 탭 닫기", exact: true })).toHaveCount(0);
     const box = (await bar.boundingBox())!;
-    for (const name of ["도구 패널", "열린 세션"]) {
+    for (const name of ["도구 패널", "새 대화", "열린 세션"]) {
         const button = (await bar.getByRole("button", { name, exact: true }).boundingBox())!;
         expect(button.width).toBeGreaterThanOrEqual(32);
         expect(button.y).toBeGreaterThanOrEqual(box.y);
@@ -41,9 +41,7 @@ test("먹의 모바일은 상단에 대화 제목·도구·열린 세션만 두�
     await expect(page.getByTestId("mobile-drawer-right").getByRole("button", { name: `${title} 탭 닫기`, exact: true })).toBeVisible();
     await page.getByRole("button", { name: "열린 세션 닫기", exact: true }).click();
 
-    await menu.click();
-    await left.getByRole("button", { name: "새 대화", exact: true }).click();
-    await expect(left).toBeHidden();
+    await bar.getByRole("button", { name: "새 대화", exact: true }).click();
     await expect(bar.getByTestId("navigation-context").locator('[aria-current="page"]')).toHaveText("새 대화");
     await expect(bar.getByRole("button", { name: "도구 패널", exact: true })).toHaveCount(1);
     await expect(page.getByLabel("메시지 입력", { exact: true }).filter({ visible: true })).toBeFocused();
