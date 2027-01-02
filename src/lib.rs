@@ -10,7 +10,7 @@ pub mod source_settings;
 pub mod native_commands;
 pub mod approvals;
 mod project_fs;
-mod project_icon;
+pub mod project_icon;
 mod project_guidance;
 pub mod auth;
 pub mod e2ee;
@@ -112,6 +112,7 @@ pub const CAPABILITIES: &[&str] = &[
     "native_skills_v1",
     "project_folders_v1",
     "project_icons_v1",
+    "project_icon_candidates_v1",
     "agent_auth_v1",
     "claude_login_v1",
     "agent_auth_alerts_v1",
@@ -274,6 +275,7 @@ pub fn router(app: App) -> Router {
         .route("/projects/clone", post(repos::clone))
         .route("/projects/{id}", get(projects::show).patch(projects::update))
         .route("/projects/{id}/icon/{sha}", get(projects::icon_photo))
+        .route("/projects/{id}/icon-candidates", get(projects::icon_candidates))
         .route("/labels", get(labels::list).post(labels::create))
         .route("/project-folders", get(project_folders::list).post(project_folders::create))
         .route("/project-folders/{id}", axum::routing::patch(project_folders::update).delete(project_folders::remove))

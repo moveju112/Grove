@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { mkdtempSync } from "node:fs";
+import { copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { apiCall, login, state } from "./helpers";
 
@@ -61,4 +61,38 @@ test("프로젝트와 최근 행에서 색상·사진·기본 아이콘을 공�
     await save();
     await expect(tiny).toHaveText("노");
     await expect(tiny).toHaveCSS("background-color", original);
+});
+
+test("등록한 프로젝트의 아이콘을 폴더에서 찾은 목록에서 골라 바꾼다", async ({ page }, info) => {
+    const root = mkdtempSync(join(dirname(state().projA), "project-icon-pick-"));
+    const project = await apiCall<{ id: string }>("POST", "/projects", { root_path: root, name: "목록" });
+    await login(page);
+    const sidebar = page.getByRole("button", { name: "사이드바", exact: true });
+    if (await sidebar.getAttribute("aria-expanded") !== "true") await sidebar.click();
+    const row = page.getByTestId("project-row").filter({ has: page.getByRole("button", { name: "목록", exact: true }) });
+    const dialog = page.getByRole("dialog", { name: "프로젝트 아이콘", exact: true });
+    const edit = async () => {
+        await row.getByRole("button", { name: "프로젝트 메뉴" }).click();
+        await page.getByRole("button", { name: "아이콘 변경" }).click();
+    };
+    const found = dialog.getByRole("group", { name: "폴더에서 찾은 아이콘" });
+    await edit();
+    await expect(found).toHaveCount(0);
+    await dialog.getByRole("button", { name: "취소" }).click();
+
+    copyFileSync("public/icon-192.png", join(root, "icon-192.png"));
+    copyFileSync("public/icon-512.png", join(root, "icon-512.png"));
+    writeFileSync(join(root, "logo.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==", "base64"));
+    await edit();
+    await expect(found.getByRole("button")).toHaveCount(2);
+    const pick = found.getByRole("button", { name: "icon-512.png", exact: true });
+    const box = (await pick.boundingBox())!;
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    await pick.click();
+    await expect(pick).toHaveAttribute("aria-pressed", "true");
+    await page.screenshot({ path: info.outputPath("project-icon-candidates-390.png") });
+    await dialog.getByRole("button", { name: "저장", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(row.getByTestId("project-icon").locator("img")).toBeVisible();
+    expect((await apiCall<{ icon_photo_sha256?: string }>("GET", `/projects/${project.id}`)).icon_photo_sha256).toBeTruthy();
 });

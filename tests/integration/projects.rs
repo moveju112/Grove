@@ -133,6 +133,30 @@ async fn adding_a_project_uses_the_app_icon_in_its_folder() {
     assert!(reset.get("icon_photo_sha256").is_none());
 }
 
+/// 등록한 뒤 폴더에 생긴 아이콘도 목록에서 골라 저장한다. 압축되지 않는 큰 그림도 저장 한도 안이어야 한다.
+#[tokio::test]
+async fn an_existing_project_picks_an_icon_from_its_folder() {
+    let server = TestServer::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let (_, project) = server.post("/api/v1/projects", json!({ "root_path": dir.path() })).await;
+    let path = format!("/api/v1/projects/{}", project["id"].as_str().unwrap());
+    let (status, empty) = server.get(&format!("{path}/icon-candidates")).await;
+    assert_eq!((status, &empty["items"]), (StatusCode::OK, &json!([])), "{empty}");
+    let mut seed = 1u32;
+    image::RgbaImage::from_fn(256, 256, |_, _| {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        image::Rgba(seed.to_be_bytes())
+    }).save(dir.path().join("logo.png")).unwrap();
+    let (status, found) = server.get(&format!("{path}/icon-candidates")).await;
+    assert_eq!(status, StatusCode::OK, "{found}");
+    assert_eq!(found["items"][0]["path"], "logo.png");
+    let (status, saved) = server.send(Method::PATCH, &path, json!({ "expected_revision": project["revision"], "icon_photo_base64": found["items"][0]["png_base64"] })).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert!(saved["icon_photo_sha256"].is_string());
+    let (status, _) = server.get("/api/v1/projects/missing/icon-candidates").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
 /// PROJECT-008: 작업공간 고정과 색상 라벨의 생성·다중 할당·이름/색 수정·충돌 거절·삭제 영향.
 #[tokio::test]
 async fn pin_and_labels_create_assign_edit_and_delete() {

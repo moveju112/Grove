@@ -280,6 +280,11 @@ pub async fn icon_photo(State(app): State<App>, _p: Principal, Path((id, sha)): 
     crate::icon_image::png_response(&headers, png, &sha)
 }
 
+pub async fn icon_candidates(State(app): State<App>, _p: Principal, Path(id): Path<String>) -> ApiResult<Json<crate::project_icon::ProjectIconCandidates>> {
+    let root = app.db.call(move |c| get(c, &id)).await?.root_path;
+    Ok(Json(crate::project_icon::list(root).await?))
+}
+
 #[derive(Deserialize)]
 pub struct UpdateProject {
     pub expected_revision: i64,

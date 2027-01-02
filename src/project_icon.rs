@@ -1,10 +1,14 @@
-//! 프로젝트를 추가할 때 폴더 안의 앱 아이콘을 찾는다(PROJECT-002).
+//! 프로젝트 폴더 안의 앱 아이콘을 찾는다(PROJECT-002). 추가할 때는 하나를 바로 쓰고, 등록한 뒤에는 후보 목록에서 고른다.
 //!
 //! - 정해진 파일 이름(PNG·WebP)만 후보로 삼고, 큰 앱 아이콘을 작은 favicon보다 먼저 쓴다.
 //! - 의존성·빌드 결과·시험·숨김 폴더, 심볼릭 링크 폴더, 안에 든 다른 저장소(화면 폴더는 예외)는 보지 않는다.
 //! - 못 찾거나 읽지 못하면 글자 아이콘을 쓰며 프로젝트 등록을 막지 않는다.
 
+use crate::error::{ApiError, ApiResult};
 use crate::project_fs::ProjectFs;
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use image::imageops::FilterType;
+use serde::Serialize;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 
@@ -28,6 +32,24 @@ const MAX_DEPTH: usize = 5;
 /// 아주 큰 폴더에서도 등록이 늦어지지 않게 살펴볼 항목 수를 제한한다. 얕은 폴더부터 본다.
 const MAX_ENTRIES: usize = 10_000;
 const MAX_TRIES: usize = 8;
+/// 고르는 목록은 더 넓게 읽되 한 화면에 들어올 만큼만 보인다.
+const MAX_LIST_TRIES: usize = 32;
+const MAX_LIST: usize = 12;
+/// 목록의 그림은 그대로 `icon_photo_base64`로 저장한다. 압축되지 않는 그림도 저장 한도(base64 128KiB)를 넘지 않는 크기다.
+const LIST_SIDE: u32 = 128;
+
+/// 폴더에서 찾은 아이콘 후보. `png_base64`를 그대로 프로젝트 사진으로 저장할 수 있다.
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+pub struct ProjectIconCandidate {
+    /// 프로젝트 폴더 기준 경로
+    pub path: String,
+    pub png_base64: String,
+}
+
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+pub struct ProjectIconCandidates {
+    pub items: Vec<ProjectIconCandidate>,
+}
 
 pub(crate) async fn detect(root: &str) -> Option<Photo> {
     let root = PathBuf::from(root);
@@ -36,17 +58,59 @@ pub(crate) async fn detect(root: &str) -> Option<Photo> {
 
 fn find(root: &Path) -> Option<Photo> {
     let fs = ProjectFs::open(root).ok()?;
-    candidates(&fs).into_iter().take(MAX_TRIES).find_map(|rel| {
-        let bytes = fs.read(&fs.root().join(rel), crate::icon_image::MAX_BYTES as u64).ok()?;
-        let (png, _, width, height) = crate::icon_image::normalize(&bytes).ok()?;
-        // 가로로 긴 로고나 여러 아이콘을 모은 그림은 작은 정사각형에 맞지 않는다.
-        if width != height { return None; }
+    candidates(&fs).into_iter().filter(|(rank, _)| *rank < NAMES.len()).take(MAX_TRIES).find_map(|(_, rel)| {
+        let png = square(&fs, &rel)?;
         let sha = crate::util::sha256_hex(&png);
         Some((png, sha))
     })
 }
 
-fn candidates(fs: &ProjectFs) -> Vec<PathBuf> {
+fn square(fs: &ProjectFs, rel: &Path) -> Option<Vec<u8>> {
+    let bytes = fs.read(&fs.root().join(rel), crate::icon_image::MAX_BYTES as u64).ok()?;
+    let (png, _, width, height) = crate::icon_image::normalize(&bytes).ok()?;
+    // 가로로 긴 로고나 여러 아이콘을 모은 그림은 작은 정사각형에 맞지 않는다.
+    (width == height).then_some(png)
+}
+
+pub(crate) async fn list(root: String) -> ApiResult<ProjectIconCandidates> {
+    tokio::task::spawn_blocking(move || choices(Path::new(&root))).await.map_err(|e| ApiError::internal(e.to_string()))?
+}
+
+fn choices(root: &Path) -> ApiResult<ProjectIconCandidates> {
+    let fs = ProjectFs::open(root).map_err(|_| ApiError::not_found("프로젝트 폴더를 열 수 없습니다"))?;
+    let mut items = vec![];
+    let mut seen: Vec<Vec<u8>> = vec![];
+    for (_, rel) in candidates(&fs).into_iter().take(MAX_LIST_TRIES) {
+        if items.len() == MAX_LIST { break; }
+        let Some(image) = square(&fs, &rel).and_then(|png| image::load_from_memory(&png).ok()) else { continue };
+        let look = fingerprint(&image);
+        if seen.iter().any(|other| same_look(other, &look)) { continue; }
+        let image = if image.width() > LIST_SIDE { image.thumbnail(LIST_SIDE, LIST_SIDE) } else { image };
+        let mut png = std::io::Cursor::new(vec![]);
+        if image.write_to(&mut png, image::ImageFormat::Png).is_err() { continue; }
+        seen.push(look);
+        items.push(ProjectIconCandidate { path: rel.to_string_lossy().replace('\\', "/"), png_base64: STANDARD.encode(png.into_inner()) });
+    }
+    Ok(ProjectIconCandidates { items })
+}
+
+/// 크기만 다른 같은 그림을 알아보려고 같은 작은 크기로 줄인 값. 투명한 곳의 보이지 않는 색은 비교하지 않는다.
+fn fingerprint(image: &image::DynamicImage) -> Vec<u8> {
+    let mut rgba = image.to_rgba8();
+    for pixel in rgba.pixels_mut() {
+        let alpha = u16::from(pixel[3]);
+        for channel in 0..3 { pixel[channel] = (u16::from(pixel[channel]) * alpha / 255) as u8; }
+    }
+    image::imageops::resize(&rgba, 16, 16, FilterType::Triangle).into_raw()
+}
+
+fn same_look(a: &[u8], b: &[u8]) -> bool {
+    let total: usize = a.iter().zip(b).map(|(a, b)| usize::from(a.abs_diff(*b))).sum();
+    total < a.len() * 4
+}
+
+/// 먼저 쓸 순서대로 놓은 (이름 순위, 경로). 순위가 `NAMES`를 벗어난 로고는 고르는 목록에만 쓴다.
+fn candidates(fs: &ProjectFs) -> Vec<(usize, PathBuf)> {
     let mut found = vec![];
     let mut seen = 0;
     let mut queue = VecDeque::from([(PathBuf::new(), 0)]);
@@ -73,12 +137,13 @@ fn candidates(fs: &ProjectFs) -> Vec<PathBuf> {
         queue.extend(dirs.into_iter().map(|dir| (dir, depth + 1)));
     }
     found.sort();
-    found.into_iter().map(|(_, _, path)| path).collect()
+    found.into_iter().map(|(rank, _, path)| (rank, path)).collect()
 }
 
 fn rank(file_name: &str) -> Option<usize> {
     let stem = file_name.strip_suffix(".png").or_else(|| file_name.strip_suffix(".webp"))?;
     NAMES.iter().position(|name| *name == stem)
+        .or_else(|| stem.split(|c: char| !c.is_alphanumeric()).any(|word| word == "logo").then_some(NAMES.len()))
 }
 
 #[cfg(test)]
@@ -113,6 +178,29 @@ mod tests {
         let (bytes, _) = find(root).unwrap();
         let icon = image::load_from_memory(&bytes).unwrap().to_rgba8();
         assert_eq!((icon.width(), icon.get_pixel(0, 0)[3]), (192, 0), "투명 배경을 유지한다");
+    }
+
+    #[test]
+    fn lists_distinct_square_icons_with_logos_last() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        assert!(choices(root).unwrap().items.is_empty());
+        let draw = |rel: &str, side: u32, flip: bool| {
+            std::fs::create_dir_all(root.join(rel).parent().unwrap()).unwrap();
+            image::RgbaImage::from_fn(side, side, |x, _| image::Rgba(if (x < side / 2) != flip { [200, 40, 40, 255] } else { [0, 0, 0, 0] }))
+                .save(root.join(rel)).unwrap();
+        };
+        draw("web/public/icon-512.png", 512, false);
+        draw("web/public/favicon.png", 32, false);
+        draw("brand-logo.png", 64, true);
+        png(root, "wide-logo.png", 200, 50);
+        png(root, "catalogo.png", 64, 64);
+        let items = choices(root).unwrap().items;
+        let paths: Vec<_> = items.iter().map(|item| item.path.as_str()).collect();
+        assert_eq!(paths, ["web/public/icon-512.png", "brand-logo.png"], "크기만 다른 그림은 하나로, 로고는 뒤에");
+        let icon = image::load_from_memory(&STANDARD.decode(&items[0].png_base64).unwrap()).unwrap();
+        assert_eq!(icon.width(), LIST_SIDE);
+        assert!(choices(&root.join("missing")).is_err(), "폴더를 열지 못한 것은 빈 목록이 아니다");
     }
 
     #[test]
