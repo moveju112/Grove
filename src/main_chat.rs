@@ -4,6 +4,7 @@
 //! - 메인 모델은 도구 없이 한 번만 호출한다. 답하면서 맡길 일이 있으면 답 끝에 `grove-jobs` 블록을 적고, 서버가 그 블록을 접수한다.
 //!   후보 대화 찾기, 차례 기다리기, 결과 표시, 이어 말하기는 모델을 부르지 않는다.
 //! - 메인에는 답변 전체를 남기지만 모델은 결과마다 한 줄만 읽는다. 입력 크기는 이력이 길어져도 상한을 넘지 않는다.
+//! - 진행 중인 일에 이어지는 말은 줄 세우지 않고 그 일에 바로 합친다. 합칠지는 메인 모델이 맡길 곳과 함께 한 번에 정한다.
 //! - 같은 프로젝트에 맡긴 일은 대화가 달라도 접수 순서대로 하나씩, 다른 프로젝트끼리는 함께 실행한다.
 
 use crate::App;
@@ -124,7 +125,7 @@ pub async fn show(State(app): State<App>, _p: Principal) -> ApiResult<Json<MainC
         let tx = c.transaction()?;
         let session_id = ensure(&tx, &now, &data)?;
         let jobs = {
-            let mut st = tx.prepare(&format!("SELECT {COLS} FROM main_jobs j WHERE j.status IN ('queued','running') ORDER BY j.rowid"))?;
+            let mut st = tx.prepare(&format!("SELECT {COLS} FROM main_jobs j WHERE j.status IN ('queued','running') AND j.merged_into IS NULL ORDER BY j.rowid"))?;
             st.query_map([], from_row)?.collect::<Result<Vec<_>, _>>()?
         };
         tx.commit()?;
@@ -141,6 +142,7 @@ To hand work over, end the reply with exactly one block:
 [{"project":"PROJECT_KEY","chat":"CHAT_KEY","title":"short title","task":"instruction"}]
 ```
 - Give "chat" when the request continues that chat's subject. Otherwise leave it out and give "title" in the user's language; a new chat starts.
+- When the request adds to, corrects or answers work listed in <active>, give only "job":"JOB_KEY" instead of project, chat and title: it joins that unfinished work right away. Never join a separate piece of work, even in the same chat or project.
 - Leave out "task" when one job covers the whole request: the user's own words and attachments are forwarded as they are. Write "task" only when you split the request or it depends on the recent conversation. Make it self-contained and add no requirement the user did not state.
 - Split into several jobs (at most 4) only when the parts are independent of each other. Jobs in the same project run one after another; different projects run at the same time.
 - If it is unclear which project is meant, ask one short question instead.
@@ -192,7 +194,7 @@ fn recent(c: &Connection, session: &str, before: i64) -> ApiResult<String> {
             "assistant" => {
                 let mut line = format!("you: {}", clip(text, 400));
                 for job in m["main_jobs"].as_array().into_iter().flatten() {
-                    line.push_str(&format!(" [handed to {}: {}]", job["project_name"].as_str().unwrap_or(""), job["title"].as_str().unwrap_or("")));
+                    line.push_str(&format!(" [{} {}: {}]", if job["merged"] == true { "added to" } else { "handed to" }, job["project_name"].as_str().unwrap_or(""), job["title"].as_str().unwrap_or("")));
                 }
                 line
             }
@@ -238,26 +240,49 @@ fn candidates(c: &Connection, request: &str, now: &str) -> ApiResult<Vec<String>
     Ok(scored.into_iter().take(MAX_CHATS).map(|(.., line)| line).collect())
 }
 
+/// 끝나지 않은 일. 이어지는 말을 합칠 곳을 고르게 한다.
+fn active(c: &Connection) -> ApiResult<String> {
+    let mut st = c.prepare(&format!(
+        "SELECT {COLS} FROM main_jobs j WHERE j.status IN ('queued','running') AND j.merged_into IS NULL ORDER BY j.rowid DESC LIMIT {MAX_CHATS}"))?;
+    let jobs = st.query_map([], from_row)?.collect::<Result<Vec<_>, _>>()?;
+    Ok(jobs.iter().rev().map(|job| format!("{} | {} | {} | {} | {}", key(&job.id), job.project_name, clip(&job.title, 60),
+        if job.status == "queued" { "waiting" } else { "running" }, clip(&job.text, 200).replace('\n', " "))).collect::<Vec<_>>().join("\n"))
+}
+
+/// 이번 요청에서 아직 답하지 않은 말. 답하는 사이 이어 보낸 말이 여럿이면 함께 다룬다. (순서, 원문, 준비한 입력)
+fn asked(c: &Connection, session: &str) -> ApiResult<Vec<(i64, Value, Value)>> {
+    const SAID: &str = "session_id=?1 AND role='user' AND rewound_at IS NULL AND json_extract(content,'$.main_target') IS NULL";
+    let (last, turn): (i64, Option<String>) = c.query_row(
+        &format!("SELECT seq,turn_id FROM message_history WHERE {SAID} ORDER BY seq DESC LIMIT 1"), [session], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    let rows = c.prepare(&format!(
+        "SELECT seq,content,model_input FROM message_history WHERE {SAID} AND seq<=?2 AND (seq=?2 OR (turn_id=?3 \
+         AND seq>COALESCE((SELECT MAX(seq) FROM message_history WHERE turn_id=?3 AND role='assistant' AND rewound_at IS NULL),0))) ORDER BY seq"))?
+        .query_map(params![session, last, turn], |r| Ok((r.get(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?)))?
+        .collect::<Result<Vec<_>, _>>()?;
+    rows.into_iter().map(|(seq, content, input)| Ok((seq, serde_json::from_str(&content)?,
+        input.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()))).collect()
+}
+
 /// 메인 모델 입력. 이력 전체 대신 상한이 있는 요약만 한 메시지로 보낸다.
 pub(crate) fn input(c: &Connection, session: &str, now: &str) -> ApiResult<Input> {
-    let (seq, content, model_input): (i64, String, Option<String>) = c.query_row(
-        "SELECT seq,content,model_input FROM message_history WHERE session_id=?1 AND role='user' AND rewound_at IS NULL \
-         AND json_extract(content,'$.main_target') IS NULL ORDER BY seq DESC LIMIT 1",
-        [session], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-    )?;
-    let content: Value = serde_json::from_str(&content)?;
-    let prepared: Value = model_input.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-    let request = prepared["text"].as_str().or(content["text"].as_str()).unwrap_or("").to_owned();
-    let images: Vec<ImageInput> = serde_json::from_value(prepared["images"].clone()).unwrap_or_default();
+    let asked = asked(c, session)?;
+    let text = |content: &Value| content["text"].as_str().unwrap_or("").to_owned();
+    let request = asked.iter().map(|(_, content, prepared)| prepared["text"].as_str().map_or_else(|| text(content), str::to_owned)).collect::<Vec<_>>().join("\n\n");
+    let images: Vec<ImageInput> = asked.iter().flat_map(|(.., prepared)| serde_json::from_value::<Vec<ImageInput>>(prepared["images"].clone()).unwrap_or_default()).collect();
+    let words = asked.iter().map(|(_, content, _)| text(content)).collect::<Vec<_>>().join("\n");
     let projects = {
         let mut st = c.prepare("SELECT id,name FROM projects WHERE id!=?1 AND archived_at IS NULL ORDER BY pinned_at IS NULL, \
             (SELECT MAX(updated_at) FROM sessions WHERE project_id=projects.id) DESC LIMIT ?2")?;
         st.query_map(params![PROJECT, MAX_PROJECTS as i64], |r| Ok(format!("{} | {}", key(&r.get::<_, String>(0)?), r.get::<_, String>(1)?)))?
             .collect::<Result<Vec<_>, _>>()?.join("\n")
     };
-    let chats = candidates(c, content["text"].as_str().unwrap_or(""), now)?.join("\n");
-    let text = format!("<projects>\nkey | name\n{projects}\n</projects>\n<chats>\nkey | project | title | last active | last answer\n{chats}\n</chats>\n\
-        <recent>\n{}\n</recent>\n<request>\n{request}\n</request>", recent(c, session, seq)?);
+    let chats = candidates(c, &words, now)?.join("\n");
+    let active = match active(c)? {
+        jobs if jobs.is_empty() => jobs,
+        jobs => format!("<active>\nkey | project | title | state | request\n{jobs}\n</active>\n"),
+    };
+    let text = format!("<projects>\nkey | name\n{projects}\n</projects>\n<chats>\nkey | project | title | last active | last answer\n{chats}\n</chats>\n{active}\
+        <recent>\n{}\n</recent>\n<request>\n{request}\n</request>", recent(c, session, asked[0].0)?);
     Ok(Input { system: SYSTEM.into(), messages: vec![ChatMsg::User { text, images }] })
 }
 
@@ -267,6 +292,8 @@ pub(crate) fn input(c: &Connection, session: &str, now: &str) -> ApiResult<Input
 struct Request {
     project: Option<String>,
     chat: Option<String>,
+    /// 이어지는 말이면 합칠 일.
+    job: Option<String>,
     title: Option<String>,
     task: Option<String>,
 }
@@ -329,34 +356,111 @@ fn insert(tx: &Connection, now: &str, job: NewJob) -> ApiResult<MainJob> {
     get(tx, &id)
 }
 
+fn find_job(c: &Connection, value: &str) -> ApiResult<Option<MainJob>> {
+    Ok(c.query_row(&format!("SELECT {COLS} FROM main_jobs j WHERE substr(j.id,-6)=?1 AND j.merged_into IS NULL ORDER BY j.rowid DESC LIMIT 1"),
+        [value.trim()], from_row).optional()?)
+}
+
+/// 이어지는 말을 끝나지 않은 일에 합친다. 그 사이 끝났거나 합칠 수 없으면 false이며, 부른 쪽이 따로 맡긴다.
+fn merge(tx: &Connection, now: &str, data: &std::path::Path, target: &MainJob, job: &NewJob) -> ApiResult<bool> {
+    let ids: Vec<&str> = job.attachments.iter().filter_map(|a| a["id"].as_str()).collect();
+    if target.status == "queued" {
+        // 아직 시작하지 않은 일은 맡길 글에 덧붙인다.
+        let (attachments, owner): (String, String) = tx.query_row("SELECT attachments,owner_key FROM main_jobs WHERE id=?1", [&target.id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        let mut all: Vec<String> = serde_json::from_str(&attachments)?;
+        all.extend(ids.iter().map(|id| id.to_string()));
+        let text = [target.text.as_str(), job.text].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n\n");
+        if owner != job.owner || all.len() > crate::attachments::MAX_ATTACHMENTS || crate::sessions::validate_message(&text, &all).is_err() { return Ok(false); }
+        tx.execute("UPDATE main_jobs SET text=?2,attachments=?3,updated_at=?4 WHERE id=?1", params![target.id, text, json!(all).to_string(), now])?;
+        emit(tx, now, &target.id)?;
+        return Ok(true);
+    }
+    let Some(turn) = target.turn_id.as_deref().filter(|_| target.status == "running") else { return Ok(false) };
+    tx.execute_batch("SAVEPOINT main_merge")?;
+    let result = (|| -> ApiResult<()> {
+        let id = crate::util::new_id();
+        let uploader = job.owner.strip_prefix("token:").unwrap_or(job.owner);
+        let copies: Vec<String> = ids.iter().map(|id| crate::attachments::copy_to_project(tx, now, id, uploader, &target.project_id)).collect::<Result<_, _>>()?;
+        crate::followups::add_steer(tx, now, &id, turn, job.text, &copies, job.owner, data)?;
+        // 전달하기 전에 그 일이 끝나면 이 행이 그대로 다음 일이 된다.
+        tx.execute(
+            "INSERT INTO main_jobs (id,main_session_id,project_id,session_id,title,text,attachments,model,owner_key,direct,status,merged_into,created_at,updated_at) \
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,1,'queued',?10,?11,?11)",
+            params![id, job.main, target.project_id, target.session_id, target.title, job.text, json!(ids).to_string(), serde_json::to_string(job.fallback)?, job.owner, target.id, now],
+        )?;
+        Ok(())
+    })();
+    match result {
+        Ok(()) => { tx.execute_batch("RELEASE main_merge")?; Ok(true) }
+        Err(error) => {
+            tx.execute_batch("ROLLBACK TO main_merge; RELEASE main_merge")?;
+            tracing::info!(code = error.code, "진행 중인 일에 합치지 못해 따로 맡깁니다");
+            Ok(false)
+        }
+    }
+}
+
+/// 끝난 일에 합치려던 말을 정리한다. 전달 전에 잘 끝났으면 다음 일로 시작하고, 아니면 사용자에게 알릴 말을 돌려준다.
+fn settle_merged(c: &Connection, now: &str, id: &str, completed: bool) -> ApiResult<Option<&'static str>> {
+    use crate::followups::Withdrawn;
+    let merged: Vec<String> = c.prepare("SELECT id FROM main_jobs WHERE merged_into=?1 AND status='queued' ORDER BY rowid")?
+        .query_map([id], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    let mut notice = None;
+    for job in merged {
+        let status = match crate::followups::withdraw(c, now, &job)? {
+            Withdrawn::Delivered => "completed",
+            Withdrawn::Undelivered if completed => {
+                c.execute("UPDATE main_jobs SET merged_into=NULL,updated_at=?2 WHERE id=?1", params![job, now])?;
+                emit(c, now, &job)?;
+                continue;
+            }
+            Withdrawn::Undelivered => { notice = Some("덧붙인 말은 전달하기 전에 끝났어요. 필요하면 다시 말해 주세요."); "cancelled" }
+            Withdrawn::Unknown => { notice = Some("덧붙인 말이 전달됐는지 확인하지 못했어요. 답을 보고 필요하면 다시 말해 주세요."); "interrupted" }
+        };
+        c.execute("UPDATE main_jobs SET status=?2,updated_at=?3 WHERE id=?1", params![job, status, now])?;
+    }
+    Ok(notice)
+}
+
 /// 메인 답을 확정하는 transaction에서 부른다. 보일 글과 접수한 일을 돌려준다.
-pub(crate) fn accept(tx: &Connection, now: &str, turn: &crate::runner::Turn, answer: &str) -> ApiResult<(String, Vec<Value>)> {
+pub(crate) fn accept(tx: &Connection, now: &str, data: &std::path::Path, turn: &crate::runner::Turn, answer: &str) -> ApiResult<(String, Vec<Value>)> {
     let mut text = visible(answer).to_owned();
     let Some(parsed) = requests(answer) else { return Ok((text, vec![])) };
-    let origin: String = tx.query_row(
-        "SELECT content FROM message_history WHERE session_id=?1 AND role='user' AND rewound_at IS NULL \
-         AND json_extract(content,'$.main_target') IS NULL ORDER BY seq DESC LIMIT 1", [&turn.session_id], |r| r.get(0))?;
-    let origin: Value = serde_json::from_str(&origin)?;
-    let attachments = origin["attachments"].as_array().cloned().unwrap_or_default();
+    let said = asked(tx, &turn.session_id)?;
+    let said_text = said.iter().filter_map(|(_, content, _)| content["text"].as_str()).filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n\n");
+    let attachments: Vec<Value> = said.iter().flat_map(|(_, content, _)| content["attachments"].as_array().cloned().unwrap_or_default()).collect();
     let owner: String = tx.query_row("SELECT owner_key FROM turns WHERE id=?1", [&turn.id], |r| r.get(0))?;
     let fallback = turn_model(tx, "t.id=?1", &turn.id)?
         .ok_or_else(|| ApiError::invalid("모델 프로필이 없습니다"))?;
     let (mut jobs, mut missed) = (vec![], parsed.is_err());
     for request in parsed.unwrap_or_default().iter().take(MAX_JOBS) {
-        let chat = request.chat.as_deref().map(|v| find_chat(tx, v)).transpose()?.flatten();
-        let project = match &chat {
-            Some((_, project)) => Some(project.clone()),
-            None => request.project.as_deref().map(|v| find_project(tx, v)).transpose()?.flatten(),
+        let target = request.job.as_deref().map(|v| find_job(tx, v)).transpose()?.flatten();
+        let chat = match &target {
+            // 합칠 일이 이미 시작했으면 그 대화가, 아니면 그 프로젝트가 합치지 못했을 때 맡을 곳이다.
+            Some(job) => job.session_id.clone().map(|id| (id, job.project_id.clone())),
+            None => request.chat.as_deref().map(|v| find_chat(tx, v)).transpose()?.flatten(),
         };
-        let task = request.task.as_deref().map(str::trim).filter(|t| !t.is_empty()).or(origin["text"].as_str()).unwrap_or("");
+        let project = match (&chat, &target) {
+            (Some((_, project)), _) => Some(project.clone()),
+            (None, Some(job)) => Some(job.project_id.clone()),
+            (None, None) => request.project.as_deref().map(|v| find_project(tx, v)).transpose()?.flatten(),
+        };
+        let task = request.task.as_deref().map(str::trim).filter(|t| !t.is_empty()).unwrap_or(&said_text);
         let Some(project) = project.filter(|_| !task.is_empty() || !attachments.is_empty()) else { missed = true; continue };
-        let title = request.title.as_deref().map(|t| clip(t, 60)).filter(|t| !t.is_empty()).unwrap_or_else(|| headline(task, 40));
-        let job = insert(tx, now, NewJob {
+        let title = request.title.as_deref().map(|t| clip(t, 60)).filter(|t| !t.is_empty())
+            .or(target.as_ref().map(|job| job.title.clone())).unwrap_or_else(|| headline(task, 40));
+        let new = NewJob {
             main: &turn.session_id, project: &project, session: chat.as_ref().map(|(id, _)| id.as_str()),
             title: if title.is_empty() { "새 대화" } else { &title }, text: task, attachments: &attachments,
             fallback: &fallback, owner: &owner, direct: false,
-        })?;
-        jobs.push(json!({ "id": job.id, "project_id": job.project_id, "project_name": job.project_name, "session_id": job.session_id, "title": job.title }));
+        };
+        let (job, merged) = match target {
+            Some(target) if merge(tx, now, data, &target, &new)? => (target, true),
+            _ => (insert(tx, now, new)?, false),
+        };
+        let mut shown = json!({ "id": job.id, "project_id": job.project_id, "project_name": job.project_name, "session_id": job.session_id, "title": job.title });
+        if merged { shown["merged"] = json!(true); }
+        jobs.push(shown);
     }
     if missed {
         if !text.is_empty() { text.push_str("\n\n"); }
@@ -457,6 +561,7 @@ fn finish(c: &Connection, now: &str, id: &str, status: &str, answer: Value, erro
     });
     if answer["attachments"].is_array() { note["attachments"] = answer["attachments"].clone(); }
     if let Some(message) = error.and_then(|e| e["message"].as_str()) { note["error"] = json!(message); }
+    if let Some(notice) = error.and_then(|e| e["notice"].as_str()) { note["notice"] = json!(notice); }
     crate::sessions::append_message(c, now, &main, "note", &note, None, None)?;
     c.execute("UPDATE main_jobs SET answer_seq=(SELECT MAX(seq) FROM message_history WHERE session_id=?2) WHERE id=?1", params![id, main])?;
     emit(c, now, id)
@@ -471,7 +576,10 @@ pub(crate) fn on_turn_finished(c: &Connection, now: &str, turn_id: &str, to: &st
         "SELECT content FROM message_history WHERE turn_id=?1 AND role='assistant' AND rewound_at IS NULL ORDER BY seq DESC LIMIT 1", [turn_id], |r| r.get(0)).optional()?;
     let answer = answer.filter(|_| to == "completed").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
     let error: Option<String> = c.query_row("SELECT error FROM turns WHERE id=?1", [turn_id], |r| r.get(0))?;
-    let error = error.and_then(|s| serde_json::from_str::<Value>(&s).ok()).filter(|_| to != "completed");
+    let mut error = error.and_then(|s| serde_json::from_str::<Value>(&s).ok()).filter(|_| to != "completed");
+    if let Some(notice) = settle_merged(c, now, &id, to == "completed")? {
+        error.get_or_insert_with(|| json!({}))["notice"] = json!(notice);
+    }
     finish(c, now, &id, to, answer, error.as_ref())
 }
 
@@ -498,8 +606,8 @@ pub async fn kick(app: &App) {
         let next = app.db.call(move |c| {
             let now = crate::util::fmt_time(time::OffsetDateTime::now_utc());
             let job = c.query_row(&format!(
-                "SELECT {COLS} FROM main_jobs j WHERE j.status='queued' \
-                 AND NOT EXISTS (SELECT 1 FROM main_jobs k WHERE k.project_id=j.project_id AND (k.status='running' OR (k.status='queued' AND k.rowid<j.rowid))) \
+                "SELECT {COLS} FROM main_jobs j WHERE j.status='queued' AND j.merged_into IS NULL \
+                 AND NOT EXISTS (SELECT 1 FROM main_jobs k WHERE k.project_id=j.project_id AND (k.status='running' OR (k.status='queued' AND k.merged_into IS NULL AND k.rowid<j.rowid))) \
                  AND NOT EXISTS (SELECT 1 FROM turns t WHERE t.session_id=j.session_id AND t.status IN ('queued','running','awaiting_approval')) \
                  ORDER BY j.rowid LIMIT 1"), [], from_row).optional()?;
             let Some(job) = job else { return Ok(None) };
@@ -559,10 +667,17 @@ pub async fn reply(State(app): State<App>, p: Principal, headers: HeaderMap, Jso
         if !prepared.items.is_empty() { content["attachments"] = json!(prepared.items); }
         let message = crate::sessions::append_message(tx, now, &main, "user", &content, None, None)?;
         crate::attachments::bind(tx, now, &message.id, &prepared)?;
-        let job = insert(tx, now, NewJob {
+        let new = NewJob {
             main: &main, project: &target.project_id, session: Some(&target.id), title: &target.title, text: &b.text, attachments: &prepared.items,
             fallback: &ModelSelection { model, ..ModelSelection::from_profile(b.profile_id) }, owner: &format!("token:{uploader}"), direct: true,
-        })?;
+        };
+        // 그 대화가 맡은 일이 아직 안 끝났으면 기다리지 않고 합친다. 고른 대화에 이어 쓴 말이라 모델에 묻지 않는다.
+        let unfinished = tx.query_row(&format!("SELECT {COLS} FROM main_jobs j WHERE j.session_id=?1 AND j.status IN ('queued','running') AND j.merged_into IS NULL \
+            ORDER BY j.rowid DESC LIMIT 1"), [&target.id], from_row).optional()?;
+        let job = match unfinished {
+            Some(unfinished) if merge(tx, now, &data, &unfinished, &new)? => get(tx, &unfinished.id)?,
+            _ => insert(tx, now, new)?,
+        };
         Ok((StatusCode::ACCEPTED, json!({ "message": message, "job": job })))
     }).await?;
     kick(&app).await;
