@@ -92,7 +92,7 @@ const COLS: &str = "s.id, s.project_id, s.title, s.created_at, s.updated_at, s.r
     (SELECT COUNT(*) FROM tool_calls c WHERE c.session_id = s.id AND c.status = 'unknown' AND c.reviewed_at IS NULL), \
     (SELECT m.history_preview FROM messages m WHERE m.session_id = s.id AND m.rewound_at IS NULL AND m.role IN ('user','assistant') \
        AND m.history_preview != '' ORDER BY m.seq DESC LIMIT 1), \
-    COALESCE((SELECT json_extract(r.view_state, '$.last_seen_seq') FROM recent_items r WHERE r.kind = 'session' AND r.resource_id = s.id), 0), \
+    COALESCE((SELECT json_extract(r.view_state, '$.last_seen_seq') FROM recent_items r WHERE r.kind = 'session' AND r.project_id = s.project_id AND r.resource_id = s.id), 0), \
     s.worktree_id";
 
 /// COLS 뒤에 붙이는 추가 열의 시작 번호.
@@ -1296,6 +1296,17 @@ mod sidebar_tests {
         assert_eq!((unread.total, unread.unread, unread.filtered_total), (3, 2, 2));
         assert!(unread.items.iter().all(|i| i.session.id != "a" && i.session.unread));
         assert!(!page(&c, 0, 30, false).items[0].session.unread);
+    }
+
+    /// 색인의 앞 두 열만 맞으면 대화마다 최근 항목 전체를 훑어 대화 수의 제곱으로 느려진다.
+    #[test]
+    fn session_columns_read_recent_items_by_full_key() {
+        let c = database();
+        let plan: Vec<String> = c.prepare(&format!("EXPLAIN QUERY PLAN SELECT {COLS}, r.id FROM sessions s {RECENT_JOIN} WHERE s.project_id = 'p'")).unwrap()
+            .query_map([], |r| r.get(3)).unwrap().collect::<Result<_, _>>().unwrap();
+        let recent: Vec<_> = plan.iter().filter(|step| step.contains(" r ")).collect();
+        assert_eq!(recent.len(), 2, "{plan:?}");
+        assert!(recent.iter().all(|step| step.contains("resource_id=?")), "{plan:?}");
     }
 
     #[test]

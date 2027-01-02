@@ -28,10 +28,22 @@ export function serverTimeZone(value: unknown): string {
 export function absoluteTime(at: string, p: TimePrefs, part: TimePart = "datetime", timeZone?: string): string {
     const date = new Date(at);
     if (Number.isNaN(date.getTime())) return UNKNOWN_TIME;
-    const options: Intl.DateTimeFormatOptions = { hour12: hour12(p), timeZone, timeZoneName: timeZone ? "short" : undefined };
-    if (part === "minute") return date.toLocaleTimeString(undefined, { ...options, hour: "numeric", minute: "2-digit" });
-    return part === "time" ? date.toLocaleTimeString(undefined, options) : date.toLocaleString(undefined, options);
+    // 기기 시간대가 바뀌면(이동·서머타임) 새로 만들도록 그 시각의 오프셋을 key에 넣는다.
+    const key = `${part}|${p.clock}|${timeZone ?? date.getTimezoneOffset()}`;
+    let format = formats.get(key);
+    if (!format) {
+        format = new Intl.DateTimeFormat(undefined, {
+            hour12: hour12(p), timeZone, timeZoneName: timeZone ? "short" : undefined,
+            ...(part === "datetime" ? { year: "numeric", month: "numeric", day: "numeric" } : {}),
+            hour: "numeric", ...(part === "minute" ? { minute: "2-digit" } : { minute: "numeric", second: "numeric" }),
+        });
+        formats.set(key, format);
+    }
+    return format.format(date);
 }
+
+// 형식기를 만드는 비용이 표시보다 훨씬 커서, 메시지마다 시각이 있는 대화를 그릴 때 재사용한다.
+const formats = new Map<string, Intl.DateTimeFormat>();
 
 /// 진행 기록의 날짜·UTC 오프셋은 같은 날짜와 오프셋을 공유하는 행에서 한 번만 표시한다.
 export function timelineTime(at: string, p: TimePrefs, timeZone: string) {
