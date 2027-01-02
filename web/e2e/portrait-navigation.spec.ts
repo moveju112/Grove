@@ -198,7 +198,7 @@ for (const [width, height, columns] of [[1338, 2016, 3], [1200, 1920, 3], [1080,
         expect(await dock(page).getByRole("button", { name: "프로젝트 목록 옵션", exact: true }).evaluate((node) => [...node.querySelectorAll("*")]
             .filter((part) => part.getBoundingClientRect().width > 1).every((part) => part.scrollWidth <= part.clientWidth))).toBe(true);
         // 시안을 그린 실제 창 폭에서는 프로젝트 이름과 최근 제목이 잘리지 않는다.
-        if (width === 1338) expect(await dock(page).evaluate((node) => [...node.querySelectorAll<HTMLElement>('[data-project-drag] .astryx-text, [data-testid="recent-item"] button[title] .astryx-text')]
+        if (width === 1338) expect(await dock(page).evaluate((node) => [...node.querySelectorAll<HTMLElement>('[data-project-drag] .ui-text, [data-testid="recent-item"] button[title] .ui-text')]
             .filter((text) => text.scrollWidth > text.clientWidth + 1).map((text) => text.textContent))).toEqual([]);
         // 세 열 모두 패널 안에 들어오고 사용 한도 글자가 12px보다 작지 않다.
         const usageBox = (await dock(page).getByTestId("sidebar-usage").boundingBox())!;

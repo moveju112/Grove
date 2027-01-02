@@ -7,7 +7,7 @@ const dialogGutter = "max(var(--spacing-1), env(safe-area-inset-left), env(safe-
 export const dashboardStyles = stylex.create({
     dialog: {
         maxWidth: { default: null, [narrow]: `calc(100dvw - 2 * ${dialogGutter})` },
-        "--astryx-dialog-padding-inline": { default: null, [narrow]: "var(--spacing-1)" },
+        "--dialog-padding-inline": { default: null, [narrow]: "var(--spacing-1)" },
     },
     page: { minWidth: 0, outline: "none" },
     // 닫기 버튼의 확장된 터치 영역이 좁은 모달의 경계를 넘지 않게 한다.

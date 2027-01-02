@@ -14,7 +14,7 @@ const styles = stylex.create({
 
 /** 글자색을 따르는 진행 표시. 상태는 옆의 글이 전한다. */
 export function Spinner() {
-    return <svg viewBox="0 0 20 20" aria-hidden="true" className={`astryx-spinner ${stylex.props(styles.spinner).className}`}>
+    return <svg viewBox="0 0 20 20" aria-hidden="true" className={`ui-spinner ${stylex.props(styles.spinner).className}`}>
         <circle cx="10" cy="10" r="7" {...stylex.props(styles.ring, styles.track)} />
         <circle cx="10" cy="10" r="7" pathLength="8" strokeDasharray="3 5" transform="rotate(-90 10 10)" {...stylex.props(styles.ring, styles.arc)} />
     </svg>;

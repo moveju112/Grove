@@ -71,7 +71,7 @@ for (const theme of ["light", "dark"] as const) {
                                 return box.width >= 32 && box.height >= 32
                                     && document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest("button") === button;
                             }),
-                            // Astryx의 투명한 44px 터치 확장은 카드 안에서 허용한다. 실제 카드·페이지는 넘치면 안 된다.
+                            // 버튼의 투명한 44px 터치 확장은 카드 안에서 허용한다. 실제 카드·페이지는 넘치면 안 된다.
                             noOverflow: composer.scrollWidth <= composer.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth,
                         };
                     })).toEqual({ expandedAboveActions: true, readable: true, insideViewport: true, touchTargets: true, noOverflow: true });

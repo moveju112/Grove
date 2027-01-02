@@ -7,11 +7,11 @@ export const contentStyles = stylex.create({
     // 가로 스크롤 영역의 내용은 max-content 폭이라 표 폭은 바깥 답변 폭(cqi)을 기준으로 정한다.
     markdownTableArea: { containerType: "inline-size" },
     markdownTable: (columns: number) => ({ width: "100cqi", minWidth: `${columns * 5}em` }),
-    // Astryx 줄바꿈 셀의 max-width:0은 열을 균등 분배한다. 답변 표는 내용 길이에 따라 열 폭을 나눈다.
+    // 표 부품의 줄바꿈 셀에 둔 max-width:0은 열을 균등 분배한다. 답변 표는 내용 길이에 따라 열 폭을 나눈다.
     // 머리글 nowrap과 셀의 word-break:break-word는 긴 머리글 열만 넓히고 짧은 열을 글자 단위로 끊는다.
     // 머리글도 단어 사이에서 줄바꿈하고, 긴 식별자·경로는 cellBreaks가 넣은 자리에서만 끊는다.
     markdownCell: { maxWidth: "none", whiteSpace: "normal", wordBreak: "keep-all", overflowWrap: "break-word" },
-    // Astryx Code의 word-break:break-word는 열의 최소 폭을 한 글자로 만들어, 옆 열이 길면 코드가 세로로 쪼개진다.
+    // Code의 word-break:break-word는 열의 최소 폭을 한 글자로 만들어, 옆 열이 길면 코드가 세로로 쪼개진다.
     markdownCellCode: { wordBreak: "keep-all" },
     // 코드 글꼴은 본문과 기준선 위치가 달라, 본문 행간을 그대로 쓰면 코드가 든 줄만 높아진다.
     inlineCode: { lineHeight: 1 },
@@ -55,7 +55,7 @@ export const contentStyles = stylex.create({
     },
     previewImage: { maxWidth: "100%", maxHeight: "70dvh", objectFit: "contain" },
     attachmentText: { maxHeight: 240, overflow: "auto", whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
-    // 외부 문서 격리용 iframe은 Astryx에 대응 표면이 없다.
+    // 외부 문서 격리용 iframe은 공용 부품이 없다.
     artifactFrame: {
         width: "100%",
         height: "min(32em, 65dvh)",

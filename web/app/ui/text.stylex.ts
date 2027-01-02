@@ -55,8 +55,8 @@ export const textWeights = stylex.create({
 
 // 긴 주소·ID도 줄을 바꿔 가로 스크롤을 만들지 않는다. 배너처럼 감싼 쪽이 더 강한 줄바꿈을 정할 수 있다.
 export const textDisplays = stylex.create({
-    inline: { display: "inline", overflowWrap: "var(--_astryx-text-overflow-wrap, break-word)" },
-    block: { display: "block", overflowWrap: "var(--_astryx-text-overflow-wrap, break-word)" },
+    inline: { display: "inline", overflowWrap: "var(--text-overflow-wrap, break-word)" },
+    block: { display: "block", overflowWrap: "var(--text-overflow-wrap, break-word)" },
 });
 
 export const textClamps = stylex.create({

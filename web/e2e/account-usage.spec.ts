@@ -16,7 +16,7 @@ async function expectOnePercentFill(region: Locator) {
     // 열리는 중에는 폭이 0일 수 있어 자리가 잡힐 때까지 다시 잰다.
     await expect.poll(() => track.evaluate((node) => {
         const rail = node.getBoundingClientRect();
-        const fill = node.querySelector(".astryx-progress-bar-fill")!.getBoundingClientRect();
+        const fill = node.querySelector(".ui-progress-bar-fill")!.getBoundingClientRect();
         return 100 * (Math.min(rail.right, fill.right) - Math.max(rail.left, fill.left)) / rail.width;
     })).toBeCloseTo(1, 1);
 }
@@ -207,7 +207,7 @@ test("사이드바는 요금제에 없는 5시간 자리를 비우고 높은 사
     await expect(summary.getByText("—", { exact: true })).toHaveCount(0);
     const x = async (text: string) => (await summary.getByText(text, { exact: true }).boundingBox())!.x;
     expect(await x("Codex 주간")).toBe(await x("Claude 주간"));
-    const fills = await summary.locator(".astryx-progress-bar-fill").evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).backgroundColor));
+    const fills = await summary.locator(".ui-progress-bar-fill").evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).backgroundColor));
     expect(fills).toHaveLength(3);
     expect(new Set(fills).size).toBe(1);
     await summary.screenshot({ path: info.outputPath("sidebar-usage-missing-period.png") });
@@ -228,7 +228,7 @@ for (const width of [390, 1280]) test(`${width}px 사이드바는 초기화까�
     await expect(summary.getByText(/^2시간 1[45]분 남음$/)).toBeVisible();
     await expect(summary.getByText(/^5일 7시간 남음$/)).toBeVisible();
     await expect(summary.getByText(/남음$/)).toHaveCount(4);
-    const tracks = await summary.locator(".astryx-progress-bar-track").evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height));
+    const tracks = await summary.locator(".ui-progress-bar-track").evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height));
     expect(tracks).toEqual([6, 6, 6, 6]);
     const fontSize = (text: RegExp) => summary.getByText(text).first().evaluate((node) => getComputedStyle(node).fontSize);
     expect(await fontSize(/^5일 7시간 남음$/)).toBe("10.5px");
@@ -259,7 +259,7 @@ for (const [width, theme] of [[390, "dark"], [1280, "light"]] as const) test(`${
     await expect(summary.getByText("80%", { exact: true })).toHaveCount(0);
     expect(await summary.getByText(/Fable/).evaluateAll((nodes) => nodes.every((node) => node.getBoundingClientRect().width <= 1))).toBe(true);
     const weekly = summary.getByTestId("account-usage-limit").filter({ has: page.getByRole("progressbar", { name: "Claude Fable 주간 사용", exact: true }) });
-    const [main, thin] = await weekly.locator(".astryx-progress-bar-track").evaluateAll((nodes) => nodes.map((node) => {
+    const [main, thin] = await weekly.locator(".ui-progress-bar-track").evaluateAll((nodes) => nodes.map((node) => {
         const rect = node.getBoundingClientRect();
         return { x: rect.x, width: rect.width, height: rect.height };
     }));

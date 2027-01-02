@@ -88,7 +88,7 @@ export function formatShortcut(binding: string | null, mac: boolean): string {
     return [...parsed.modifiers.map((modifier) => modifier === "Meta" ? "Cmd" : modifier), key].join("+");
 }
 
-/// Astryx `Kbd`의 keys 형식(소문자, `+` 구분)으로 바꾼다. Cmd는 Kbd의 meta 키다.
+/// `Kbd`의 keys 형식(소문자, `+` 구분)으로 바꾼다. Cmd는 Kbd의 meta 키다.
 export function kbdKeys(binding: string | null, mac: boolean): string {
     return formatShortcut(binding, mac).split("+").map((key) => key === "Cmd" ? "meta" : key.toLowerCase()).join("+");
 }

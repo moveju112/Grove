@@ -540,7 +540,7 @@ export async function closeMobileSidebar(page: Page) {
     if (page.viewportSize()!.width <= 760) await expect(page.getByTestId("mobile-drawer-left")).toHaveJSProperty("open", false);
 }
 
-/// 실제 Astryx 선택창이나 모델 하위 메뉴를 열어 값을 고른다.
+/// 실제 선택창이나 모델 하위 메뉴를 열어 값을 고른다.
 export async function selectChoice(control: Locator, value: string) {
     control = control.and(control.page().locator("button"));
     if (await control.getAttribute("data-testid") === "model-effort") {

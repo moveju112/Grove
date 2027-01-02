@@ -58,7 +58,7 @@ for (const theme of ["light", "dark"] as const) {
                 expect(labelBox.x + labelBox.width).toBeLessThanOrEqual(controlBox.x);
                 expect(Math.abs(labelBox.y + labelBox.height / 2 - controlBox.y - controlBox.height / 2)).toBeLessThanOrEqual(2);
                 const target = await control.evaluate((node) =>
-                    (node.closest(".astryx-selector") ?? node).getBoundingClientRect().height);
+                    (node.closest(".ui-selector") ?? node).getBoundingClientRect().height);
                 expect(target).toBeGreaterThanOrEqual(44);
             }
             const menuBox = (await panel.boundingBox())!;
@@ -68,14 +68,14 @@ for (const theme of ["light", "dark"] as const) {
             await expect(speed).toBeChecked();
             // 토글의 모션이 시작된 다음 완료를 확인해 손잡이가 사라진 중간 프레임을 피한다.
             await panel.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-            await expect.poll(() => panel.locator(".astryx-switch-thumb").evaluate(node =>
+            await expect.poll(() => panel.locator(".ui-switch-thumb").evaluate(node =>
                 getComputedStyle(node).opacity === "1" && node.getAnimations().every(animation => animation.playState === "finished"))).toBe(true);
             await page.screenshot({ path: info.outputPath(`model-settings-fast-on-${theme}-390.png`) });
             await speed.press("Space");
             await expect(speed).not.toBeChecked();
             // 토글의 모션이 시작된 다음 완료를 확인해 손잡이가 사라진 중간 프레임을 피한다.
             await panel.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-            await expect.poll(() => panel.locator(".astryx-switch-thumb").evaluate(node =>
+            await expect.poll(() => panel.locator(".ui-switch-thumb").evaluate(node =>
                 getComputedStyle(node).opacity === "1" && node.getAnimations().every(animation => animation.playState === "finished"))).toBe(true);
             await page.screenshot({ path: info.outputPath(`model-settings-fast-off-${theme}-390.png`) });
             await closeModelSettings(view);

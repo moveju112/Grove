@@ -4,6 +4,7 @@
 - Rust: 대상 플랫폼별 일반·빌드 의존성(dev 제외)
 - 웹: package.json dependencies의 전이 의존성(번들에 들어가는 것만)
 허용 목록 밖의 라이선스가 하나라도 있으면 종료 코드 1. `--notice 파일`로 NOTICE 목록을 쓴다.
+소스에 옮겨 담은 코드의 고지는 copied_licenses.txt에서 그대로 붙인다.
 """
 import argparse
 import json
@@ -84,6 +85,8 @@ def main():
             f.write("Grove에 포함된 제3자 구성요소와 라이선스(자동 생성: scripts/check_licenses.py)\n\n")
             for k in sorted(rows):
                 f.write(f"{k[0]}\t{k[1]}\t{k[2]}\t{k[3]}\n")
+            with open(os.path.join(ROOT, "scripts", "copied_licenses.txt")) as copied:
+                f.write("\n" + copied.read())
     if bad:
         print("허용 목록 밖 라이선스:")
         for b in bad:

@@ -4,7 +4,7 @@ import { login, openSettings, selectChoice } from "./helpers";
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
 for (const theme of ["light", "dark"] as const) {
-    test(`${theme}: Astryx 설정 카드와 선택기는 터치·키보드로 설정하고 새로고침 뒤 유지한다`, async ({ page }, info) => {
+    test(`${theme}: 설정 카드와 선택기는 터치·키보드로 설정하고 새로고침 뒤 유지한다`, async ({ page }, info) => {
         await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
         await login(page);
         await openSettings(page, "local");

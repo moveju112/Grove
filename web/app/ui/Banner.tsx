@@ -17,11 +17,11 @@ const styles = stylex.create({
     wordsWithAction: { flexBasis: "8rem" },
     title: {
         fontSize: "var(--text-label-size)", lineHeight: "var(--text-label-leading)", fontWeight: "var(--font-weight-semibold)",
-        overflowWrap: "anywhere", "--_astryx-text-overflow-wrap": "anywhere",
+        overflowWrap: "anywhere", "--text-overflow-wrap": "anywhere",
     },
     description: {
         fontSize: "var(--text-supporting-size)", lineHeight: "var(--text-supporting-leading)",
-        overflowWrap: "anywhere", "--_astryx-text-overflow-wrap": "anywhere",
+        overflowWrap: "anywhere", "--text-overflow-wrap": "anywhere",
     },
     actions: {
         display: "flex", alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end", gap: "var(--spacing-2)", flexShrink: 0, maxWidth: "100%",
