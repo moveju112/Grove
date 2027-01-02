@@ -10,7 +10,7 @@ import { useQuery } from "../../state/store";
 import { rememberedProjectName } from "../../state/workspaceStartup";
 import type { Opener } from "../Workspace";
 import { Icon } from "../icons";
-import { MAIN_PROJECT, MAIN_TITLE } from "../../state/mainChat";
+import { MAIN_PROJECT, MAIN_TITLE, useMainJobs } from "../../state/mainChat";
 import { navigationContext, projectTarget, resourceLabel } from "./context";
 import { navigationStyles } from "./navigation.stylex";
 
@@ -23,6 +23,14 @@ export type NavigationContextProps = {
     sidebarOpen: boolean;
     narrow?: boolean;
 };
+
+/// 맡긴 일이 있으면 몇 개가 남았는지, 없으면 맡는 범위를 보인다.
+function MainSummary() {
+    const states = useMainJobs();
+    const asking = states.filter(({ state }) => state === "asking").length, rest = states.length - asking;
+    return <>{asking > 0 && <GroveText type="inherit" color="warning" weight="semibold">답변 필요 {asking}</GroveText>}
+        {asking > 0 && rest > 0 && " · "}{rest > 0 && `진행 중 ${rest}`}{!states.length && "모든 프로젝트"}</>;
+}
 
 export function NavigationContext({ layout, projects, splitProject, open, onBrowseProjects, sidebarOpen, narrow = false }: NavigationContextProps) {
     const selected = navigationContext(layout, projects);
@@ -43,7 +51,7 @@ export function NavigationContext({ layout, projects, splitProject, open, onBrow
     if (context.projectId === MAIN_PROJECT) return <Stack as="nav" direction={narrow ? "vertical" : "horizontal"} align={narrow ? undefined : "center"} justify={narrow ? "center" : undefined}
         gap={narrow ? 0 : 2} xstyle={navigationStyles.root} aria-label="현재 위치" data-testid="navigation-context" data-project-id={context.projectId} data-session-id={context.sessionId}>
         <GroveText type="inherit" color="inherit" maxLines={1} aria-current="page" data-ui="location-title">{MAIN_TITLE}</GroveText>
-        <GroveText type={narrow ? "inherit" : "supporting"} color={narrow ? "inherit" : "secondary"} maxLines={1} data-ui="location-project">모든 프로젝트</GroveText>
+        <GroveText type={narrow ? "inherit" : "supporting"} color={narrow ? "inherit" : "secondary"} maxLines={1} data-ui="location-project"><MainSummary /></GroveText>
     </Stack>;
     const browseProjects = <GroveButton type="button" appearance="link" onClick={onBrowseProjects}
         aria-label="프로젝트 탐색" aria-expanded={sidebarOpen}>Grove</GroveButton>;

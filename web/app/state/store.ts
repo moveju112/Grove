@@ -2,7 +2,7 @@
 // 소유자: 서버 상태 = 이 cache(서버가 원천), 기기별 UI 상태 = layout(localStorage), 영속 서버 상태는 API로만 변경.
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { EventRecord, Message, MessagePage, RecentPage, Session, ToolCallRow } from "../api/generated";
+import type { EventRecord, MainChat, Message, MessagePage, RecentPage, Session, ToolCallRow } from "../api/generated";
 import { conversationVisibility, mergeToolCall, RANGE_WINDOW } from "./conversationPages";
 import { refreshFiles } from "./fileWatch";
 import { isTransportError } from "../api/client";
@@ -330,6 +330,10 @@ export function applyEvent(e: EventRecord) {
             if (sid) {
                 if (!upsertToolCall(sid, e.payload)) invalidate(`calls:${sid}`);
                 invalidate(`session:${sid}`);
+                // 맡긴 일이 답변을 기다리기 시작하거나 그칠 때만 Canopy의 일 목록을 다시 읽는다.
+                // 목록을 읽는 사이에 온 질문도 놓치지 않도록 기다리기 시작할 때는 목록에 있는지 따지지 않는다.
+                const { status } = e.payload as { status?: string }, jobs = (entries.get("main")?.data as MainChat | undefined)?.jobs;
+                if (status === "awaiting_input" || status === "pending_approval" || jobs?.some((job) => job.asking && job.session_id === sid)) invalidate("main");
             }
             invalidate("recent", true);
             invalidate("recovery");

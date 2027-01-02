@@ -25,6 +25,8 @@ const PATHS = {
     file: <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" /><path d="M14 2v6h6" /></>,
     terminal: <><path d="m4 6 6 6-6 6M13 18h7" /></>,
     chat: <><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-3 2v-5.2A7.5 7.5 0 0 1 10.5 4h2A7.5 7.5 0 0 1 20 11.5Z" /><path d="M9 11.5h6" /></>,
+    canopy: <><path d="M12 21v-7M12 17l3-2.5" /><path d="M7.5 14.5a4 4 0 0 1-1.2-7.8 5.8 5.8 0 0 1 11.3-.1 4 4 0 0 1-1.1 7.9Z" /></>,
+    reply: <><path d="m9 6-5 5 5 5" /><path d="M4 11h10a6 6 0 0 1 6 6v2" /></>,
     keyboard: <><rect x="2.5" y="6" width="19" height="12" rx="2" /><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8" /></>,
     attachment: <path d="m21 11-8.5 8.5a6 6 0 0 1-8.5-8.5L13 2.5a4 4 0 0 1 5.5 5.5L10 16.5a2 2 0 0 1-3-3L15 5" />,
     mic: <><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></>,

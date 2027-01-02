@@ -1386,6 +1386,11 @@ pub const MIGRATIONS: &[&str] = &[
     CREATE INDEX main_jobs_turn ON main_jobs(turn_id);
     CREATE INDEX main_jobs_session ON main_jobs(session_id);
     "#,
+    // 메인 대화의 이름을 Canopy로 바꾼다. 탭·알림 제목은 저장된 대화 제목을 쓴다.
+    r#"
+    UPDATE projects SET name='Canopy' WHERE id='main' AND name='메인';
+    UPDATE sessions SET title='Canopy' WHERE project_id='main' AND title='메인';
+    "#,
 ];
 
 #[cfg(test)]
@@ -1438,6 +1443,23 @@ mod tests {
             assert_eq!(layers["layers"]["project"]["revision"], revision);
         }
         assert_eq!(crate::settings::all_layers(&c, "tools.deny", Some("p"), None).unwrap(), [serde_json::json!("write")]);
+    }
+
+    #[test]
+    fn main_chat_rename_keeps_names_the_user_chose() {
+        let c = rusqlite::Connection::open_in_memory().unwrap();
+        let index = super::MIGRATIONS.iter().position(|sql| sql.contains("SET name='Canopy'")).unwrap();
+        for sql in &super::MIGRATIONS[..index] { c.execute_batch(sql).unwrap(); }
+        c.execute_batch("
+            INSERT INTO projects (id,name,root_path,created_at,updated_at) VALUES ('main','메인','/m','t','t'), ('p','메인','/p','t','t');
+            INSERT INTO sessions (id,project_id,title,created_at,updated_at) VALUES ('s','main','메인','t','t'), ('q','p','메인','t','t');
+        ").unwrap();
+        c.execute_batch(super::MIGRATIONS[index]).unwrap();
+        let read = |sql: &str| c.query_row(sql, [], |row| row.get::<_, String>(0)).unwrap();
+        assert_eq!(read("SELECT name FROM projects WHERE id='main'"), "Canopy");
+        assert_eq!(read("SELECT title FROM sessions WHERE id='s'"), "Canopy");
+        assert_eq!(read("SELECT name FROM projects WHERE id='p'"), "메인");
+        assert_eq!(read("SELECT title FROM sessions WHERE id='q'"), "메인");
     }
 
     #[test]

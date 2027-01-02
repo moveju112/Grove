@@ -167,7 +167,11 @@ session_id: string | null, title: string, text: string,
 /**
  * queued · running · completed · failed · cancelled · interrupted
  */
-status: string, turn_id: string | null, created_at: string, };
+status: string, turn_id: string | null, created_at: string,
+/**
+ * 사용자의 답변이나 승인을 기다리는 중이면 true. 아니면 생략한다.
+ */
+asking?: boolean, };
 
 export type MainChat = { project_id: string, session_id: string,
 /**

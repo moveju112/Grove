@@ -1,4 +1,4 @@
-//! 모든 프로젝트를 맡는 메인 대화.
+//! 모든 프로젝트를 맡는 메인 대화. 화면에서는 Canopy라고 부른다.
 //!
 //! - 메인 대화는 `projects.id = 'main'`인 숨은 프로젝트에 하나만 있다. 실제 작업은 각 프로젝트의 보통 대화에서 돈다.
 //! - 메인 모델은 도구 없이 한 번만 호출한다. 답하면서 맡길 일이 있으면 답 끝에 `grove-jobs` 블록을 적고, 서버가 그 블록을 접수한다.
@@ -41,7 +41,7 @@ pub fn is_main(project_id: &str) -> bool {
 /// 메인 대화에는 맞지 않는 작업(보관·삭제·분기 등)을 거절한다.
 pub(crate) fn refuse(project_id: &str) -> ApiResult<()> {
     if is_main(project_id) {
-        return Err(ApiError::conflict("main_chat", "메인 대화에서는 할 수 없는 작업입니다"));
+        return Err(ApiError::conflict("main_chat", "Canopy에서는 할 수 없는 작업입니다"));
     }
     Ok(())
 }
@@ -59,6 +59,10 @@ pub struct MainJob {
     pub status: String,
     pub turn_id: Option<String>,
     pub created_at: String,
+    /// 사용자의 답변이나 승인을 기다리는 중이면 true. 아니면 생략한다.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub asking: Option<bool>,
 }
 
 #[derive(Debug, Serialize, ts_rs::TS)]
@@ -70,12 +74,14 @@ pub struct MainChat {
 }
 
 const COLS: &str = "j.id, j.project_id, COALESCE((SELECT name FROM projects WHERE id=j.project_id),''), j.session_id, \
-    COALESCE((SELECT title FROM sessions WHERE id=j.session_id), j.title), j.text, j.status, j.turn_id, j.created_at";
+    COALESCE((SELECT title FROM sessions WHERE id=j.session_id), j.title), j.text, j.status, j.turn_id, j.created_at, \
+    EXISTS(SELECT 1 FROM tool_calls t WHERE t.turn_id=j.turn_id AND t.status IN ('pending_approval','awaiting_input'))";
 
 fn from_row(r: &Row) -> rusqlite::Result<MainJob> {
     Ok(MainJob {
         id: r.get(0)?, project_id: r.get(1)?, project_name: r.get(2)?, session_id: r.get(3)?, title: r.get(4)?,
         text: r.get(5)?, status: r.get(6)?, turn_id: r.get(7)?, created_at: r.get(8)?,
+        asking: r.get::<_, bool>(9)?.then_some(true),
     })
 }
 
@@ -99,16 +105,16 @@ fn main_session(c: &Connection) -> ApiResult<Option<String>> {
 /// 메인 대화를 찾고, 처음이면 만든다. 데이터 폴더를 옮겼으면 경로를 맞춘다.
 fn ensure(tx: &Connection, now: &str, data: &std::path::Path) -> ApiResult<String> {
     let dir = data.join("main-chat");
-    crate::store::private_dir(&dir).map_err(|e| ApiError::internal(format!("메인 대화 폴더: {e}")))?;
-    let root = crate::util::canonical(&dir).map_err(|e| ApiError::internal(format!("메인 대화 폴더: {e}")))?;
+    crate::store::private_dir(&dir).map_err(|e| ApiError::internal(format!("Canopy 폴더: {e}")))?;
+    let root = crate::util::canonical(&dir).map_err(|e| ApiError::internal(format!("Canopy 폴더: {e}")))?;
     tx.execute(
-        "INSERT INTO projects (id,name,root_path,created_at,updated_at) VALUES (?1,'메인',?2,?3,?3) \
+        "INSERT INTO projects (id,name,root_path,created_at,updated_at) VALUES (?1,'Canopy',?2,?3,?3) \
          ON CONFLICT(id) DO UPDATE SET root_path=excluded.root_path WHERE root_path!=excluded.root_path",
         params![PROJECT, root.to_string_lossy(), now],
     )?;
     if let Some(id) = main_session(tx)? { return Ok(id); }
     let id = crate::util::new_id();
-    tx.execute("INSERT INTO sessions (id,project_id,title,created_at,updated_at) VALUES (?1,?2,'메인',?3,?3)", params![id, PROJECT, now])?;
+    tx.execute("INSERT INTO sessions (id,project_id,title,created_at,updated_at) VALUES (?1,?2,'Canopy',?3,?3)", params![id, PROJECT, now])?;
     Ok(id)
 }
 
@@ -128,7 +134,7 @@ pub async fn show(State(app): State<App>, _p: Principal) -> ApiResult<Json<MainC
 
 // ---------------- 메인 모델 입력 ----------------
 
-const SYSTEM: &str = r#"You are the main chat of Grove, a workspace that runs coding agents. The user talks to you about all of their development projects. You have no tools and cannot read files: real work happens in project chats. In this single reply, either answer directly (small talk, or questions you can answer from the data given) or hand work over.
+const SYSTEM: &str = r#"You are Canopy, the main chat of Grove, a workspace that runs coding agents. The user talks to you about all of their development projects. You have no tools and cannot read files: real work happens in project chats. In this single reply, either answer directly (small talk, or questions you can answer from the data given) or hand work over.
 
 To hand work over, end the reply with exactly one block:
 ```grove-jobs

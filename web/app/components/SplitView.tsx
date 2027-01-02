@@ -1,4 +1,6 @@
-import { MAIN_PROJECT } from "../state/mainChat";
+import { MAIN_PROJECT, MAIN_TITLE } from "../state/mainChat";
+import { MainPeekHost } from "./MainPeek";
+import { mainStyles } from "./main-chat.stylex";
 import { Stack, StackItem } from "../ui/Stack";
 import { SPLIT_DIVIDER_SIZE, splitStyles } from "./split-layout.stylex";
 import { Divider } from "../ui/Divider";
@@ -51,6 +53,8 @@ if (typeof window !== "undefined") {
     if (kind && kind in views) views[kind as keyof typeof views].preload();
 }
 
+const ignoreTitle = () => undefined;
+
 export type RecentPaneReveal = { leafId: string; tabId: string; request: number };
 type Props = { layout: L.Layout; update: (f: (l: L.Layout) => L.Layout) => void; open: Opener; narrow: boolean; visible: boolean; projects: Project[];
     closeTab: (tabId: string) => void; closingTabs: ReadonlySet<string>;
@@ -94,7 +98,13 @@ export function SplitView(p: Props) {
 
 function NodeView(p: ViewProps & { node: L.Node; path: number[] }) {
     const ref = useRef<HTMLDivElement>(null);
-    if (p.node.type === "leaf") return <PaneView {...p} leaf={p.node} />;
+    if (p.node.type === "leaf") {
+        const view = <PaneView {...p} leaf={p.node} />;
+        return p.projectId === MAIN_PROJECT && !p.narrow ? <MainPeekHost open={p.open} visible={p.visible}
+            session={(target) => <Suspense fallback={<LoadingBar label="작업 과정 여는 중…" />}>
+                <SessionView peek tabId={`peek:${target.session_id}`} sessionId={target.session_id} projectId={target.project_id} open={p.open} onTitleChange={ignoreTitle} />
+            </Suspense>}>{view}</MainPeekHost> : view;
+    }
     const n = p.node;
     const single = p.narrow ? p.layout.focused_leaf : p.maximized;
     const shown = (node: L.Node) => !single || L.leaves(node).some((leaf) => leaf.id === single);
@@ -223,6 +233,8 @@ function PaneView(p: ViewProps & { leaf: L.Leaf }) {
         observer.observe(list);
         return () => observer.disconnect();
     }, [leaf.active_tab, p.narrow, visible]);
+    // Canopy는 대화가 하나뿐이라 탭 대신 이름과 맡는 범위를 둔다.
+    const soleMain = leaf.tabs.length === 1 && active?.kind === "session" && active.project_id === MAIN_PROJECT;
     const splittable = L.canSplit(p.layout, leaf.id);
     const projectId = active?.project_id ?? leaf.tabs.find((tab) => tab.project_id)?.project_id;
     const layoutProject = L.allTabs(p.layout).find((tab) => tab.project_id)?.project_id ?? p.projectId;
@@ -300,7 +312,9 @@ function PaneView(p: ViewProps & { leaf: L.Leaf }) {
                 }}
                 onDrop={(e) => accepts(e) && drop(e, "center")}
             >
-                <Stack ref={tabList} direction="horizontal" align="center" gap={0} xstyle={splitStyles.tabList} role="tablist" aria-label="열린 대화와 화면">
+                {soleMain ? <Stack direction="horizontal" align="center" gap={2} xstyle={mainStyles.heading} data-ui="main-title">
+                    <GroveText weight="bold">{MAIN_TITLE}</GroveText><GroveText type="supporting">모든 프로젝트</GroveText>
+                </Stack> : <Stack ref={tabList} direction="horizontal" align="center" gap={0} xstyle={splitStyles.tabList} role="tablist" aria-label="열린 대화와 화면">
                 {leaf.tabs.map((t, i) => { const status = tabStatus(t); return (
                     <Stack direction="horizontal" align="center" gap={0.5} key={t.id} xstyle={splitStyles.tab} role="tab" aria-selected={t.id === leaf.active_tab}
                         onContextMenu={(e) => openContextMenu(e, `${L.tabTitle(t)} 탭 메뉴`, [
@@ -346,7 +360,7 @@ function PaneView(p: ViewProps & { leaf: L.Leaf }) {
                         </GroveButton>
                     </Stack>
                 ); })}
-                </Stack>
+                </Stack>}
                 {projectId && projectId !== MAIN_PROJECT && <GroveButton variant="secondary" appearance="icon" density="compact" xstyle={splitStyles.newConversation}
                     aria-label="새 대화 탭" title="새 대화 · 끌어서 영역 가장자리에 놓으면 분할" disabled={L.allTabs(p.layout).length >= L.MAX_TABS}
                     onClick={newConversation} draggable
