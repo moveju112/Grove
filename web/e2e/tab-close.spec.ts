@@ -106,7 +106,8 @@ for (const mode of ["tab", "context", "browser"] as const) {
                 await composerOption(view, "도구", true);
                 await script({ frames: frames.tool("shell-close", "shell", {
                     command: `printf x >> ${prefix}-shell-count; touch ${prefix}-shell-started; while [ ! -f ${gate} ]; do sleep 0.02; done; printf 'offline shell result'`,
-                    background, timeout_ms: 20000,
+                    // 끝내는 것은 gate다. 느린 기계에서 화면을 다루는 동안 시간 제한이 먼저 끝내지 않게 넉넉히 둔다.
+                    background, timeout_ms: 90000,
                 }), marker: title });
                 if (background) await script({ frames: frames.text(["결과 대기"]), marker: title });
                 await script({ frames: frames.text(["셸 완료 확인"]), marker: title });

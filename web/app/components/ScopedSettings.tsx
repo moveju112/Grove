@@ -1,4 +1,4 @@
-import { DropdownMenu, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@astryxdesign/core/DropdownMenu";
+import { DropdownMenu, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "../ui/Menu";
 import { ProfileModelMenus, useModelCatalog } from "./ModelSelect";
 import { catalogModel, effortChoices, modelEfforts } from "./model-catalog";
 import { Stack as GroveStack } from "../ui/Stack";

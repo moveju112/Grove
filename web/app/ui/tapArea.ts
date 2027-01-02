@@ -1,5 +1,5 @@
 const MIN = 44;
-const SMALL = ".astryx-button, input[type=\"checkbox\"]";
+const SMALL = ".astryx-button, .astryx-info-tip, input[type=\"checkbox\"]";
 const TAKEN = "a[href], button, input, select, textarea, summary, label, [contenteditable], [role], [tabindex]:not([tabindex=\"-1\"])";
 
 /** 손끝이 작은 버튼을 살짝 비껴 빈 곳에 닿으면 가장 가까운 버튼을 누른 것으로 본다. 버튼마다 44px 안에서만 받는다. */

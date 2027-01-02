@@ -497,20 +497,6 @@ export const groveTheme = {
         "padding": "var(--spacing-3)"
       }
     },
-    "drawer": {
-      "base": {
-        "borderWidth": "0",
-        "transitionDuration": "280ms",
-        "transitionTimingFunction": "var(--motion-ease)"
-      }
-    },
-    "selector": {
-      "base": {
-        ":focus-within": {
-          "boxShadow": "none"
-        }
-      }
-    },
     "icon": {
       "size:xsm": {
         "width": "12px",

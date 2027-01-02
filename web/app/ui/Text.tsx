@@ -1,4 +1,4 @@
-import { Tooltip } from "@astryxdesign/core/Tooltip";
+import { Tooltip } from "./Tooltip";
 import * as stylex from "@stylexjs/stylex";
 import { type ElementType, type FocusEvent, type PointerEvent, type ReactNode, type Ref, useCallback, useRef, useState } from "react";
 import { type ElementProps, elementProps } from "./element";

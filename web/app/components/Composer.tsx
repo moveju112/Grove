@@ -8,7 +8,7 @@ import { Switch } from "../ui/Switch";
 import { composerStyles } from "./composer.stylex";
 import { ComposerInput } from "./ComposerInput";
 import { hardwareEnter } from "./composerKeys";
-import { CommandPaletteList, CommandPaletteItem } from "@astryxdesign/core/CommandPalette";
+import { SuggestionItem, SuggestionList } from "../ui/SuggestionList";
 import { Stack } from "../ui/Stack";
 import { Text as GroveText } from "../ui/Text";
 import { Button as GroveButton } from "../design/Button";
@@ -557,23 +557,18 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
             {nativeActive && nativeCatalog.error instanceof Error && <GroveText type="supporting" color="error" role="alert">{nativeCatalog.error.message}</GroveText>}
             {nativeActive && nativeCatalog.data?.has_errors && <GroveText type="supporting" color="warning" role="status">일부 스킬을 읽지 못했어요. CLI 설정을 확인하세요.</GroveText>}
             {sugg.length > 0 && (
-                <CommandPaletteList ref={commandList} id={commandListId} xstyle={chatLayout.commands} label="명령" data-testid="slash-list">
+                <SuggestionList ref={commandList} id={commandListId} xstyle={chatLayout.commands} label="명령" data-testid="slash-list">
                     {sugg.map((c, i) => (
-                        <CommandPaletteItem
+                        <SuggestionItem
                             key={c.name}
                             id={`${commandListId}-${c.name}`}
-                            value={c.name}
                             isSelected={i === selectedCommand}
-                            isHighlighted={i === selectedCommand}
-                            onMouseDown={(e) => {
-                                e.preventDefault();
-                            }}
                             onSelect={() => complete(c)}
                         >
                             <code>/{c.name}{c.args ? ` ${c.args}` : ""}</code> <GroveText type="supporting" color="secondary">{c.description}</GroveText>
-                        </CommandPaletteItem>
+                        </SuggestionItem>
                     ))}
-                </CommandPaletteList>
+                </SuggestionList>
             )}
             {eff.mode === "model" && profiles.data?.length === 0 && (
                 <AgentConnect disabled={busy || !!disabled} onConnected={(profile) => {

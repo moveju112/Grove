@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { Tooltip } from "@astryxdesign/core/Tooltip";
+import { Tooltip } from "./Tooltip";
 import type { AnchorHTMLAttributes, ReactNode, Ref } from "react";
 import { elementProps } from "./element";
 import { DrawnIcon, signs } from "./Icon";
@@ -41,5 +41,5 @@ export function Link({ type = "body", weight, hasUnderline = false, isExternalLi
         <Text type={type} weight={weight} color="inherit">{children}</Text>
         {isExternalLink && <><DrawnIcon glyph={signs.externalLink} size={12} /><VisuallyHidden>(새 탭에서 열기)</VisuallyHidden></>}
     </a>;
-    return tooltip ? <Tooltip content={tooltip} placement="above">{link}</Tooltip> : link;
+    return tooltip ? <Tooltip content={tooltip}>{link}</Tooltip> : link;
 }

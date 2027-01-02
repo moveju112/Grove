@@ -7,14 +7,13 @@ import { Stack, type StackProps } from "../../ui/Stack";
 import { Heading, Text } from "../../ui/Text";
 import { Button, type ButtonProps } from "../../design/Button";
 import { isNarrow, subscribeNarrow } from "../../state/device";
-import { Popover } from "@astryxdesign/core/Popover";
-import { Drawer } from "@astryxdesign/core/Drawer";
+import { Popover } from "../../ui/Popover";
+import { Drawer } from "../../ui/Modal";
 import { TabList, Tab } from "../../ui/Tabs";
 import { Badge } from "../../ui/Badge";
 import { Card, type CardVariant } from "../../ui/Card";
 import { controlStyles } from "./controls.stylex";
 import { chatLayout } from "../chat-layout.stylex";
-import { mobilePanelStyles } from "../mobile-panels.stylex";
 import { CONTEXT_TRIGGER } from "../../state/contextMenu";
 
 // 제목은 제목으로만 쓰고, 보조 정보는 명시적인 버튼으로 연다.
@@ -55,7 +54,7 @@ export function DetailDialog({ title, label, trigger, children, inline = false, 
         : <Stack gap={1} align="start" {...props}>{body}</Stack>;
 }
 
-// 위치·바깥 클릭·Escape·중첩 레이어와 초점 복귀는 Astryx Popover가 소유한다.
+// 위치·바깥 클릭·Escape·중첩 레이어와 초점 복귀는 ui/Popover가 소유한다.
 export function ActionMenu({ label, trigger, children, xstyle, ...props }: {
     label: string; trigger?: ReactNode; children: ReactNode; xstyle?: StackProps["xstyle"];
 } & Omit<HTMLAttributes<HTMLDivElement>, "children">) {
@@ -66,7 +65,7 @@ export function ActionMenu({ label, trigger, children, xstyle, ...props }: {
         content={<Stack gap={1} role="group" aria-label={label} onClick={(event) => {
                 const target = event.target as HTMLElement;
                 const action = target.closest("button");
-                // Astryx는 기본 submit 유형을 명시하므로 실제 폼 소속 여부로 구분한다.
+                // 공용 버튼은 기본 submit 유형을 명시하므로 실제 폼 소속 여부로 구분한다.
                 if (action && !action.hasAttribute("aria-haspopup") && !(action.type === "submit" && action.form)
                     && target.closest("dialog") === event.currentTarget.closest("dialog") && !event.defaultPrevented) setOpen(false);
             }}>
@@ -117,9 +116,9 @@ export function Workbench({ children, tools, label }: { children: ReactNode; too
     return <WorkbenchContext.Provider value={{ open: !!active, toggle, activity }}>
     <Stack xstyle={chatLayout.workbench} data-ui="workbench">
         <Stack gap={3} xstyle={chatLayout.main} data-ui="workbench-main">{children}</Stack>
-        <Drawer label={label} isOpen={opened} onOpenChange={(open) => { if (!open) close(); }}
+        <Drawer aria-label={label} isOpen={opened} onClose={close}
             hasScrim={compact} width={compact ? "100%" : 480} padding={3}
-            experimental={{ isFullWidthOnMobile: true }} xstyle={mobilePanelStyles.ease} data-testid="tool-dock">
+            isFullWidthOnMobile data-testid="tool-dock">
             <Stack gap={3}>
             <Stack direction="horizontal" align="center" gap={1}>
                 {/* 탭은 글자만 둔다. 넓은 화면은 한 줄, 좁은 화면은 가로로 넘기지 않고 4칸씩 줄바꿈한다(칸 배치는 global.css). */}

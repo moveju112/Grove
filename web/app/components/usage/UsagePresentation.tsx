@@ -33,7 +33,7 @@ function CostDetails({ row }: { row: UsageRow }) {
     );
 }
 
-/// 비율은 Astryx의 진행 표시로, 수치·분모는 색에 의존하지 않는 본문으로 제공한다.
+/// 비율은 진행 막대로, 수치·분모는 색에 의존하지 않는 본문으로 제공한다.
 export function TokenDonut({ total }: { total: UsageRow }) {
     const tokens = totalTokens(total);
     const inputShare = tokenShare(total.input_tokens, tokens);

@@ -1,8 +1,8 @@
 import { Stack as GroveStack } from "../ui/Stack";
-import { Popover, usePopover } from "@astryxdesign/core/Popover";
+import { Popover, PopoverSurface, useDisclosure } from "../ui/Popover";
 import * as stylex from "@stylexjs/stylex";
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuDivider, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSubMenu } from "@astryxdesign/core/DropdownMenu";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuDivider, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSubMenu } from "../ui/Menu";
 import { Text as GroveText } from "../ui/Text";
 import { Kbd } from "../ui/Kbd";
 import { Button } from "../design/Button";
@@ -45,7 +45,7 @@ export function ProfileModelMenus({ profiles, ...choice }: ProfileModelChoice & 
         const previous = current.open;
         if (!expanded) return previous === id ? { ...current, open: null } : current;
         if (previous === id) return current;
-        // Astryx 하위 메뉴는 자체적으로 열리므로 이전 메뉴만 다시 마운트해 닫는다.
+        // 하위 메뉴는 자체적으로 열리므로 이전 메뉴만 다시 마운트해 닫는다.
         const versions = previous === null ? current.versions
             : { ...current.versions, [previous]: (current.versions[previous] ?? 0) + 1 };
         return { open: id, versions };
@@ -139,7 +139,7 @@ function useEffortStops(effort: string, stops: string[], onChange: (value: strin
 }
 
 /// 칩 옆의 추론 단계 막대. auto부터 오름차순인 칸을 가로로 놓고, 현재 영역의 Alt+←/→와 같은 값을 바꾼다.
-/// Astryx Slider는 손잡이 20px이 이동 계산에 고정돼 굵은 알약 막대를 만들 수 없어, 보이지 않는 native range 위에 직접 그린다.
+/// 공용 Slider로는 굵은 알약 막대를 만들 수 없어, 보이지 않는 native range 위에 직접 그린다.
 function EffortBar({ effort, stops, shortcut, onChange }: {
     effort: string; stops: string[]; shortcut: boolean; onChange: (value: string) => void;
 }) {
@@ -210,15 +210,11 @@ export function ModelSelect({ profiles, profileId, model, effort, fast = false, 
     children?: ReactNode;
     onExpandedChange: (expanded: boolean) => void;
 }) {
-    // 터치 등장 애니메이션의 투명 가림막 없이 Astryx의 바깥 탭·Escape·초점 복귀를 유지한다.
-    const popover = usePopover({ dialogLabel: "모델 설정", closeButtonLabel: "모델 설정 닫기", padding: 3 });
+    const settingsId = useId();
+    const [isOpen, setOpen] = useState(false);
+    const disclosure = useDisclosure(isOpen, setOpen);
     const [menuClearance, setMenuClearance] = useState(0);
     const trigger = useRef<HTMLButtonElement>(null);
-    const { triggerRef } = popover;
-    const attachTrigger = useCallback((node: HTMLButtonElement | null) => {
-        trigger.current = node;
-        triggerRef(node);
-    }, [triggerRef]);
     const measurement = useRef<HTMLSpanElement>(null);
     const profile = profiles.find((p) => p.id === profileId);
     const catalog = useModelCatalog(profile);
@@ -239,7 +235,7 @@ export function ModelSelect({ profiles, profileId, model, effort, fast = false, 
     const currentFavorite = !save && profile?.enabled && concreteModel
         ? { profile_id: profile.id, model: concreteModel, effort: effort ?? "auto", fast: shownFast } : null;
     // 하위 메뉴를 열기 전, 최근 사용·즐겨찾기 공급자의 모델 목록을 병렬로 받아 둔다.
-    const prefetch = popover.isOpen && ready
+    const prefetch = isOpen && ready
         ? prefetchProfiles(profiles, profileId, readRecentProfiles(), favorites.state.value.map((item) => item.profile_id)) : [];
     const choose = (id: string, next: string | null) => {
         rememberRecentProfile(id);
@@ -269,8 +265,7 @@ export function ModelSelect({ profiles, profileId, model, effort, fast = false, 
         return () => observer.disconnect();
     }, [summary, shownProtocol, shownEffort, shownFast, onExpandedChange]);
     return <GroveStack direction="horizontal" align="center" gap={0} width="fit-content" maxWidth="100%" xstyle={composerStyles.modelControl}>
-        <Button {...popover.triggerProps} ref={attachTrigger}
-            onClick={popover.toggle} type="button" appearance="disclosure" aria-label="모델 설정" title={description} xstyle={composerStyles.modelTrigger}>
+        <Button {...disclosure} ref={trigger} aria-haspopup="dialog" aria-expanded={isOpen} aria-controls={isOpen ? settingsId : undefined} type="button" appearance="disclosure" aria-label="모델 설정" title={description} xstyle={composerStyles.modelTrigger}>
             <ModelSummary name={summary} protocol={shownProtocol} fast={shownFast} />
             <GroveText as="span" type="inherit" ref={measurement} aria-hidden="true" xstyle={composerStyles.modelMeasurement}>
                 <ModelSummary name={summary} protocol={shownProtocol} effort={shownEffort} fast={shownFast} measuring />
@@ -278,7 +273,9 @@ export function ModelSelect({ profiles, profileId, model, effort, fast = false, 
         </Button>
         {shownEffort && effortStops && onEffort && <EffortBar effort={shownEffort} stops={effortStops} shortcut={effortShortcut} onChange={onEffort} />}
         {prefetch.map((item) => <CatalogPrefetch key={item.id} profile={item} />)}
-        {popover.render(<GroveStack gap={1} data-testid="model-settings">
+        {isOpen && <PopoverSurface id={settingsId} label="모델 설정" anchor={() => trigger.current} onClose={() => setOpen(false)}
+            placement="above" gap={2} offset={menuClearance} width="min(304px, calc(100vw - 2 * var(--spacing-3)))" padding={3}>
+            <GroveStack gap={1} data-testid="model-settings">
                 <FavoriteChips favorites={favorites} current={currentFavorite} profiles={profiles} currentName={summary}
                     labelFor={(item) => (item.profile_id === profileId ? catalog.data?.models.find((m) => m.id === item.model)?.name : undefined) ?? item.model}
                     onApply={(favorite) => { rememberRecentProfile(favorite.profile_id); onFavorite(favorite); }} />
@@ -304,10 +301,7 @@ export function ModelSelect({ profiles, profileId, model, effort, fast = false, 
                 </GroveStack>
                 {catalog.error instanceof Error && <GroveText type="supporting" color="error" role="alert">{catalog.error.message}</GroveText>}
                 {children}
-            </GroveStack>, {
-            placement: "above", alignment: "start",
-            offset: `calc(${menuClearance}px + var(--spacing-2))`,
-            style: { inlineSize: "min(304px, calc(100vw - 2 * var(--spacing-3)))" },
-        })}
+            </GroveStack>
+        </PopoverSurface>}
     </GroveStack>;
 }

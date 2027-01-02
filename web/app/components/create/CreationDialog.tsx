@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { Dialog, type DialogProps } from "@astryxdesign/core/Dialog";
+import { Dialog, type DialogProps } from "../../ui/Modal";
 import { Stack, StackItem } from "../../ui/Stack";
 import { usePaneVisible } from "../../state/paneVisibility";
 
@@ -22,7 +22,7 @@ export function containCreationTab(dialog: HTMLDialogElement, event: KeyboardEve
     }
 }
 
-// 표면·중첩 레이어·Escape·초점 복귀는 Astryx가 소유한다.
+// 표면·중첩 레이어·Escape·초점 복귀는 ui/Modal이 소유한다.
 export function CreationDialog({ label, onClose, children, footer, busy = false, width = "36em", isOpen = true, fullscreen = false, fill = false, maxHeight = "calc(100dvh - 24px)", padding, xstyle }: {
     label: string; onClose: () => void; children: ReactNode; footer?: ReactNode; busy?: boolean; width?: number | string; isOpen?: boolean; fullscreen?: boolean;
     /** 본문이 대화상자 높이를 채운다. 사진처럼 남은 높이에 맞춰 그리는 내용에만 쓴다. */
@@ -54,8 +54,8 @@ export function CreationDialog({ label, onClose, children, footer, busy = false,
         };
     }, [visible]);
     return <Dialog ref={ref} isOpen={visible && isOpen} width={width} padding={padding ?? (fullscreen ? 6 : undefined)}
-        variant={fullscreen ? "fullscreen" : "standard"} maxHeight={fullscreen ? "100dvh" : maxHeight} xstyle={xstyle}
-        aria-label={label} aria-busy={busy} onOpenChange={(open) => { if (!open) close.current(); }}>
+        isFullscreen={fullscreen} maxHeight={fullscreen ? "100dvh" : maxHeight} xstyle={xstyle}
+        aria-label={label} aria-busy={busy} onClose={() => close.current()}>
         <StackItem size="fill" isScrollable aria-label={`${label} 내용`}>
             <Stack gap={2} height={fill ? "100%" : undefined}>{children}</Stack>
         </StackItem>

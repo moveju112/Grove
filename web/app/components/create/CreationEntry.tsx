@@ -1,4 +1,4 @@
-import { DropdownMenu, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
+import { DropdownMenu, DropdownMenuItem } from "../../ui/Menu";
 import { Button } from "../../design/Button";
 import { Icon } from "../icons";
 
