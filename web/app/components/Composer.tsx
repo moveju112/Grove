@@ -17,6 +17,8 @@ import { DetailDialog } from "./ui/Controls";
 import { ApiError, api, authGeneration, isLoggedIn, newKey } from "../api/client";
 import type { ModelProfile, SessionTurnModel } from "../api/generated";
 import { usePrefs } from "../state/device";
+import { LAST_OPTIONS_KEY as OPT_KEY, receiveSharedPrefs, setSharedPref, sharedPrefs, useSharedPrefs } from "../state/sharedPrefs";
+import type { SettingItem } from "./ScopedSettings";
 import { initialDraft } from "../state/composerDrafts";
 import { useComposerMemory, useComposerMemoryStore } from "../state/useComposerMemory";
 import { clearInvalidRecovery, loadRecovery, saveRecovery, settleRecovery, validSendOptions, type PendingSend } from "../state/sendRecovery";
@@ -45,16 +47,22 @@ import { takeSharedFiles, useSharedFiles } from "../state/sharedFiles";
 
 export type { SendOptions };
 
-const OPT_KEY = "grove.composer.options";
 const CANOPY_LABEL: ModelLabel = { icon: "canopy", full: `${MAIN_TITLE} 모델`, short: MAIN_TITLE };
 
 /// 입력창에는 역할 선택이 없다. 예전 화면이 저장한 역할은 보이지 않은 채 요청에 실리므로 복원하지 않는다.
 function loadOpts(): SendOptions {
     try {
-        return { mode: "model", profileId: null, ...(JSON.parse(serverStorage().getItem(OPT_KEY) ?? "{}") as Partial<SendOptions>), agentId: null };
+        const saved = JSON.parse(serverStorage().getItem(OPT_KEY) ?? "{}") as Partial<SendOptions>;
+        return { mode: "model", ...saved, ...sharedModel(), agentId: null };
     } catch {
-        return { mode: "model", profileId: null, agentId: null };
+        return { mode: "model", ...sharedModel(), agentId: null };
     }
+}
+
+/// 새 대화가 시작하는 마지막 모델·추론·속도. 같은 데몬의 기기가 공유한다.
+function sharedModel(): Pick<SendOptions, "profileId" | "model" | "effort" | "serviceTier"> {
+    const last = sharedPrefs().lastModel;
+    return { profileId: last?.profile_id ?? null, model: last?.model ?? null, effort: last?.effort, serviceTier: last?.service_tier };
 }
 
 type Props = {
@@ -148,12 +156,12 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
         else void attachments.add(taken.files);
     }, [shared, disabled, visible, inputFocused]);
     const profiles = useQuery<ModelProfile[]>("profiles", () => api.get("/model-profiles"));
-    const defaults = useQuery<{ items: { key: string; effective: unknown }[] }>(`settings:${projectId}`,
+    const defaults = useQuery<{ items: SettingItem[] }>(`settings:${projectId}`,
         () => api.get(`/settings/effective?project_id=${encodeURIComponent(projectId)}`));
     const voiceReady = useVoiceReady(defaults.data?.items.some((item) => item.key === "voice.enabled" && item.effective === true) ?? false);
     const [voicePhase, setVoicePhase] = useState<VoicePhase>("idle");
-    const prefs = usePrefs("runningSendMode", "enterToSend");
-    const follow = prefs.runningSendMode;
+    const prefs = usePrefs("enterToSend");
+    const { runningSendMode: follow } = useSharedPrefs("runningSendMode");
     const ready = !!inherit || selectionState.phase === "ready";
     useEffect(() => {
         if (!ready || !isLoggedIn() || authGeneration() !== owner) return;
@@ -174,11 +182,13 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
         }
         const configured = defaults.data.items.find((item) => item.key === "model.default_profile")?.effective;
         const ids = [...profiles.data].sort((a, b) => Number(a.enabled === false) - Number(b.enabled === false)).map((profile) => profile.id);
+        receiveSharedPrefs(defaults.data.items);
+        const last = sharedModel();
+        const profileId = initialProfile(configured, last.profileId, ids);
         setSelectionState((current) => current.phase === "ready" ? current : {
-            phase: "ready", options: { ...current.options, profileId: initialProfile(configured, deviceOptions.profileId, ids),
-                model: initialProfile(configured, deviceOptions.profileId, ids) === deviceOptions.profileId ? deviceOptions.model : null },
+            phase: "ready", options: { ...current.options, ...last, profileId, model: profileId === last.profileId ? last.model : null },
         });
-    }, [ready, profiles.data, defaults.data, deviceOptions.profileId, canopyPending, canopyCatalog.data, canopyLink]);
+    }, [ready, profiles.data, defaults.data, canopyPending, canopyCatalog.data, canopyLink]);
 
     // 화면 선택과 보내는 값이 같도록 매 렌더 계산한다(기본 프로필을 상태로 복사하지 않음).
     const resolvedTarget = resolveOptions(
@@ -219,11 +229,17 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
     const problem = capabilityProblem(selectedProfile?.capabilities, eff, attachments.items.some((item) =>
         (item.attachment?.mime ?? item.file?.type)?.startsWith("image/")), selectedModel);
     const update = (patch: Partial<SendOptions>) => {
-        setOpts({ ...opts, ...patch });
+        const next = { ...opts, ...patch };
+        setOpts(next);
         // Canopy의 모델은 Canopy에만 쓴다. 새 대화가 처음 고르는 모델로 넘기지 않는다.
         if (main) return;
-        // 다른 탭이 저장한 값을 오래된 입력창의 초기값으로 덮어쓰지 않는다.
         if (!isLoggedIn() || authGeneration() !== owner) return;
+        const profileId = next.profileId ?? resolvedTarget.profileId;
+        if (profileId && ["profileId", "model", "effort", "serviceTier"].some((key) => key in patch)) setSharedPref("lastModel", {
+            profile_id: profileId, model: next.model ?? null, ...(next.effort ? { effort: next.effort } : {}),
+            ...(next.serviceTier ? { service_tier: next.serviceTier } : {}),
+        });
+        // 도구 사용 여부처럼 공유하지 않는 선택은 다른 탭이 저장한 값을 덮어쓰지 않게 바뀐 것만 남긴다.
         try { serverStorage().setItem(OPT_KEY, JSON.stringify({ ...loadOpts(), ...patch })); }
         catch { setMsg("이 기기의 모델 선택을 저장하지 못했어요."); }
     };

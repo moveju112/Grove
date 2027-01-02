@@ -23,6 +23,7 @@ test("새 데몬의 5단계, 재접속, 추가 브라우저의 로컬 전용 설
     configurePairing(process.env.GROVE_BIN!, data);
     // 시작 출력을 놓치지 않도록 기다리는 준비는 서버를 띄우기 전에 끝낸다.
     const other = await browser.newContext();
+    const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const child = spawn(process.env.GROVE_BIN!, ["serve", "--json", "--listen", "127.0.0.1:0", "--data-dir", data], {
         env: { ...process.env, GROVE_WEB_DIR: join(state().work, "web"), GROVE_LOG: "off",
             ...(cliDir ? { PATH: `${cliDir}:${process.env.PATH}`, CLI_FIXTURE_DIR: cliDir } : {}) },
@@ -111,12 +112,23 @@ test("새 데몬의 5단계, 재접속, 추가 브라우저의 로컬 전용 설
         await local.getByRole("button", { name: "다음", exact: true }).click();
         await local.getByRole("button", { name: "설정 완료", exact: true }).click();
         await expect(second.getByTestId("conn")).toHaveText("연결됨");
+        // 터치 키보드에는 Enter 설정이 쓰이지 않으므로 휴대폰은 테마만 정한다.
+        const third = await phone.newPage();
+        await signIn(third, url, owner);
+        const touch = third.getByTestId("setup-wizard");
+        await expect(touch).toContainText("로컬 설정 · 1/1");
+        await touch.getByRole("button", { name: "설정 완료", exact: true }).click();
+        await expect(third.getByTestId("conn")).toHaveText("연결됨");
+        await third.reload();
+        await expect(third.getByTestId("conn")).toHaveText("연결됨");
+        await expect(touch).toHaveCount(0);
         const response = await fetch(`${url}api/v1/settings/effective`, { headers: { authorization: `Bearer ${owner}` } });
         const { items } = await response.json() as { items: { key: string; effective: unknown }[] };
         expect(items.find(({ key }) => key === "output.style")?.effective).toBe("simple");
         expect(items.some(({ key }) => key === "computer.enabled")).toBe(false);
     } finally {
         await other.close();
+        await phone.close();
         child.kill();
         await exited;
         read.close();

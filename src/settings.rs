@@ -19,6 +19,14 @@ use serde_json::{Value, json};
 
 pub const FULL_ACCESS: &str = "tools.full_access";
 const MODEL_FAVORITES: &str = "model.favorites";
+/// 전용 화면에서만 고르는 공유 선택. 설정 목록에는 내보내지 않는다.
+const SHARED: &[&str] = &[
+    MODEL_FAVORITES, "composer.last_model", "display.recent_windows", "display.recent_window",
+    "display.all_models", "display.project_sort", "display.project_order",
+];
+/// `web/app/state/recentWindow.ts`의 선택지와 같다.
+const RECENT_WINDOWS: &[&str] = &["15m", "30m", "1h", "2h", "4h", "8h", "12h", "24h", "today"];
+const PROJECT_ORDER_LIMIT: usize = 5_000;
 const MODEL_FAVORITES_LIMIT: usize = 24;
 pub const DEFAULT_MODEL_CONCURRENCY: u64 = 10;
 pub(crate) const CLAUDE_ACTIVITY_LIMIT: &str = "runs.claude_activity_limit";
@@ -577,6 +585,26 @@ pub fn registry() -> Vec<SettingDef> {
             min: None, max: None, default: json!(default), scopes: &["server"], applies: "immediate", advanced: false,
         });
     }
+    defs.push(SettingDef {
+        key: "composer.running_send", menu: "conversation", label: "실행 중 보내기 방식",
+        description: "이 서버에 연결한 모든 기기에 같이 적용해요. 대기열은 현재 응답이 정상 종료되면 실행해요. 합치기는 현재 요청을 유지한 채 다음 응답에 반영해요. 중단 후 전송은 실행을 취소하지만 이미 바뀐 파일은 되돌리지 않아요.",
+        keywords: "followup queue steer interrupt 채팅 추가 메시지 대기열 합치기 반영 중단", kind: "enum", options: &["queue", "steer", "interrupt"],
+        min: None, max: None, default: json!("steer"), scopes: &["server"], applies: "immediate", advanced: false,
+    });
+    // 전용 화면에서 고르고 같은 서버에 연결한 기기가 공유하는 선택. 설정 목록에는 내보내지 않는다(SHARED).
+    for (key, label, kind, options, default) in [
+        ("composer.last_model", "새 대화의 마지막 모델", "last_model", &[][..], Value::Null),
+        ("display.recent_windows", "최근 항목 시간 범위", "recent_windows", RECENT_WINDOWS, json!(["30m", "4h", "12h"])),
+        ("display.recent_window", "고른 최근 시간 범위", "enum", RECENT_WINDOWS, json!("4h")),
+        ("display.all_models", "전체 모델 보기", "bool", &[][..], json!(false)),
+        ("display.project_sort", "프로젝트 정렬", "enum", &["name", "recent", "manual"][..], json!("name")),
+        ("display.project_order", "프로젝트 순서", "project_order", &[][..], json!([])),
+    ] {
+        defs.push(SettingDef {
+            key, menu: "conversation", label, description: "이 서버에 연결한 기기가 공유하는 선택입니다.", keywords: "", kind, options,
+            min: None, max: None, default, scopes: &["server"], applies: "immediate", advanced: false,
+        });
+    }
     for &(id, key, label) in crate::definitions::ROLE_PROFILES {
         defs.push(SettingDef {
             key, menu: if crate::definitions::execution("agent", id) == "helper" { "workflow" } else { "agents" }, label,
@@ -611,7 +639,12 @@ pub fn def(key: &str) -> Option<SettingDef> {
 pub fn validate(d: &SettingDef, v: &Value) -> ApiResult<()> {
     if d.key == MODEL_FAVORITES { return model_favorites(v).map(|_| ()); }
     let ok = match d.kind {
-        "model" => crate::models::ModelSelection::parse(v).is_ok(),
+        // 마지막 선택은 나중에 지워진 연결도 그대로 남긴다. 쓸 수 있는지는 입력창과 전송이 확인한다.
+        "model" | "last_model" => crate::models::ModelSelection::parse(v).is_ok(),
+        "recent_windows" => v.as_array().is_some_and(|rows| (1..=3).contains(&rows.len())
+            && rows.iter().enumerate().all(|(i, row)| row.as_str().is_some_and(|s| d.options.contains(&s)) && !rows[..i].contains(row))),
+        "project_order" => v.as_array().is_some_and(|rows| rows.len() <= PROJECT_ORDER_LIMIT
+            && rows.iter().all(|row| row.as_str().is_some_and(|s| (1..=64).contains(&s.len())))),
         "bool" => v.is_boolean(),
         "int" => v.as_i64().is_some_and(|n| d.min.is_none_or(|m| n >= m) && d.max.is_none_or(|m| n <= m)),
         "string" => v.is_null() || v.as_str().is_some_and(|s| s.chars().count() <= d.max.unwrap_or(200) as usize),
@@ -780,7 +813,7 @@ pub fn full_access(c: &Connection, project: &str, session: &str) -> ApiResult<bo
 }
 
 pub async fn get_registry(State(app): State<App>, _p: Principal) -> Json<Vec<Value>> {
-    Json(REGISTRY.iter().filter(|d| d.key != MODEL_FAVORITES && !FIXED.contains(&d.key) && (d.key != crate::voice::ENABLED || crate::voice::supported(&app.cfg))).map(|d| json!(d)).collect())
+    Json(REGISTRY.iter().filter(|d| !SHARED.contains(&d.key) && !FIXED.contains(&d.key) && (d.key != crate::voice::ENABLED || crate::voice::supported(&app.cfg))).map(|d| json!(d)).collect())
 }
 
 #[derive(Deserialize)]

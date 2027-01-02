@@ -5,7 +5,7 @@ import { Stack } from "../ui/Stack";
 import { Heading, Text } from "../ui/Text";
 import { settingsStyles } from "../design/settings.stylex";
 
-const SINGLE_VALUE = new Set(["setting-navigation-layout", "setting-terminal-paste", "setting-top-notice", "setting-transcript"]);
+const SINGLE_VALUE = new Set(["setting-navigation-layout", "setting-terminal-paste", "setting-top-notice"]);
 
 /** 제목은 탐색 동작이 아니다. 적용 대상·미저장·오류는 본문과 함께 계속 표시한다. */
 export function SettingsGroup({ title, scope, icon = "settings", id, testId, children }: {
@@ -32,7 +32,7 @@ export function SettingsGroup({ title, scope, icon = "settings", id, testId, chi
         sync();
         return () => observer.disconnect();
     }, []);
-    const compact = id === "setting-theme" || id === "setting-font" || id === "setting-enter" || id === "setting-running-send";
+    const compact = id === "setting-theme" || id === "setting-font" || id === "setting-enter";
     // 값 하나만 고르는 항목은 먹에서 이름과 값을 한 줄에 둔다.
     const single = compact || SINGLE_VALUE.has(id ?? "");
     return <Card id={id} data-testid={testId} data-ui="settings-group" data-single={single || undefined} role="region" aria-label={title}

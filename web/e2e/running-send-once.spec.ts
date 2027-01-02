@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { mkdtempSync } from "node:fs";
 import { join } from "node:path";
-import { apiCall, ensureProfile, login, runningSendMode, script, sessionView, state } from "./helpers";
+import { apiCall, ensureProfile, login, runningSendMode, script, sessionView, sharedChoice, state } from "./helpers";
 
 async function hold(page: Page, button: Locator, cancel?: "touch" | "move") {
     const client = await page.context().newCDPSession(page);
@@ -143,7 +143,7 @@ for (const width of [390, 1280]) {
                     expect(sent).toHaveLength(count + 1);
                     expect(sent[count]).toMatchObject({ kind: item.once, text });
                     await expect(menu).toBeHidden();
-                    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("grove.device.prefs")!).runningSendMode)).toBe(item.setting);
+                    expect(await sharedChoice("composer.running_send")).toBe(item.setting);
                     await expect(view.getByRole("button", { name: item.label, exact: true })).toBeVisible();
                     if (item.once === "steer") {
                         await input.fill(`default-${title}`);

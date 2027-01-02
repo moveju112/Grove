@@ -19,6 +19,9 @@ for (const width of [390, 1280]) {
                 const row = projects.getByTestId("project-row").filter({ hasText: a.name });
                 const next = projects.getByTestId("project-row").filter({ hasText: b.name });
                 const trigger = row.getByRole("button", { name: "프로젝트 메뉴", exact: true });
+                // 프로젝트가 많으면 누를 때 목록이 스크롤되므로 먼저 보이게 한 뒤 위치를 잰다.
+                await next.scrollIntoViewIfNeeded();
+                await trigger.scrollIntoViewIfNeeded();
                 const before = (await row.boundingBox())!;
                 const nextBefore = (await next.boundingBox())!;
                 await trigger.click();

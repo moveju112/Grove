@@ -1,11 +1,12 @@
 import { api, authGeneration, isLoggedIn } from "../api/client";
 import type { Message, MessagePage, Project, Session, ToolCallRow, Turn } from "../api/generated";
 import { CONVERSATION_CALLS, conversationPagePath } from "./conversationPages";
-import { hasLocalSetup, layoutKey, loadPrefs } from "./device";
+import { hasLocalSetup, layoutKey } from "./device";
+import { sharedPrefs } from "./sharedPrefs";
 import { focusedLeaf, type Tab } from "./layout";
 import { readStoredLayout, type RemoteLayout } from "./layoutPersistence";
 import { projectLayoutKey } from "./projectLayout";
-import { readProjectSort, type ProjectSort } from "./projectOrder";
+import type { ProjectSort } from "./projectOrder";
 import { RECENT_PAGE_SIZE, readRecentRange, recentRangeKey } from "./recentQuery";
 import { effectiveRecentWindow } from "./recentWindow";
 import { seedQuery, subscribeQuery } from "./store";
@@ -84,7 +85,7 @@ let warm: { generation: number; resume: Promise<RemoteLayout> } | null = null;
 // 로그인 직후 읽기만 시작한다. 초기 설정 확인 전에 배치를 적용하거나 편집하지 않는다.
 export function primeWorkspaceStartup() {
     if (!isLoggedIn()) return;
-    const { recentWindow, recentWindows } = loadPrefs();
+    const { recentWindow, recentWindows } = sharedPrefs();
     const range = effectiveRecentWindow(recentWindow, recentWindows);
     // 첫 목록을 먼저 받아 두되, 닫힌 모바일 서랍을 계속 구독하지는 않는다.
     subscribeQuery(recentRangeKey(range, RECENT_PAGE_SIZE), () => readRecentRange(range, RECENT_PAGE_SIZE), () => undefined)();
@@ -111,7 +112,7 @@ export function primeWorkspaceStartup() {
             }
             subscriptions.push(subscribeQuery(`project:${project}`, () => api.get<Project>(`/projects/${project}`, { signal: controller.signal }), () => undefined));
         }
-        const sort = readProjectSort(serverStorage());
+        const sort = sharedPrefs().projectSort;
         subscriptions.push(subscribeQuery(`projects:${sort}`, () => getWorkspaceProjects(sort, controller.signal), () => undefined));
     } catch { /* 로컬 선택이 없거나 저장소 접근이 막히면 복원 경로에서 확인한다. */ }
     return () => {

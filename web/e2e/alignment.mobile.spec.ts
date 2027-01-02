@@ -56,7 +56,7 @@ test("설정의 값은 도움말이 있어도 오른쪽 끝이 같고 구분 탭
     await openSettings(page, "local");
     const right = async (id: string) => (await edges(page.getByTestId(`setting-${id}`).getByRole("combobox").locator("svg").last())).right;
     const theme = await right("theme");
-    for (const id of ["navigation-layout", "enter", "running-send", "terminal-paste"]) same(theme, await right(id), id);
+    for (const id of ["navigation-layout", "enter", "terminal-paste"]) same(theme, await right(id), id);
     const tab = page.getByRole("tab", { name: "로컬 설정", exact: true });
     const box = (await tab.boundingBox())!, label = (await tab.locator("[data-label]").boundingBox())!;
     same(box.x + box.width / 2, label.x + label.width / 2, "로컬 설정");

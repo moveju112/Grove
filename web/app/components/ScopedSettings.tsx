@@ -48,6 +48,7 @@ const ENUM_LABEL: Record<string, Record<string, string>> = {
     "output.style": { default: "디폴트", detailed: "디테일", simple: "심플", minimal: "미니멀", "extreme-minimal": "익스트림 미니멀" },
     "display.progress": { expanded: "항상 펼치기", collapse: "완료 후 접기", detailed: "생각·코드 수정까지 보기", hidden: "안 보기" },
     "display.work_flow": { files: "파일 카드", summary: "한 줄 요약", steps: "흐름 막대" },
+    "composer.running_send": { queue: "대기열", steer: "합치기", interrupt: "중단 후 전송" },
     "tools.mode": { ask: "ask · 승인 요청", bypass: "bypass · 승인 생략" },
 };
 const PROFILE_KEYS = new Set(["model.default_profile", "context.summary_profile", "session.title_profile", "memory.profile"]);
@@ -144,7 +145,7 @@ export type SettingsTarget = { projectId?: string; projectName?: string; session
 
 /// 범위별 설정 편집기.
 const SETTING_GROUPS: Record<string, string> = {
-    model: "기본 모델", output: "대화·응답", user: "대화·응답",
+    model: "기본 모델", output: "대화·응답", user: "대화·응답", composer: "대화·응답", display: "대화·응답",
     session: "대화·응답", sessions: "대화·응답", context: "컨텍스트", voice: "대화·응답",
     agents: "에이전트 실행", memory: "메모리 정리", tools: "도구·권한", runs: "실행 한도",
     storage: "보관·정리", approval: "승인",

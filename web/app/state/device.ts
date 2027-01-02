@@ -1,7 +1,5 @@
 import { attentionSoundOptions, DEFAULT_ATTENTION_SOUND, type AttentionSound } from "./attentionSounds";
 import { useRef, useSyncExternalStore } from "react";
-import { DEFAULT_RECENT_WINDOW, DEFAULT_RECENT_WINDOWS, isRecentWindow, normalizeRecentWindows, type RecentWindow } from "./recentWindow";
-import type { FollowKind } from "./sendOptions";
 import { DEFAULT_SHORTCUTS, normalizeShortcuts, type KeyboardShortcuts } from "./shortcuts";
 // 기기 식별(레이아웃·초안 사본용)과 기기 로컬 설정. 서버 비밀은 저장하지 않는다.
 
@@ -85,7 +83,6 @@ export type Prefs = {
     enterToSend: boolean;
     confirmTerminalPaste: boolean;
     keyboardShortcuts: KeyboardShortcuts;
-    runningSendMode: FollowKind;
     activityDisplay: (typeof activityDisplayOptions)[number]["value"];
     sessionVineLength: "short" | "medium" | "long";
     sessionVineSpeed: "slow" | "normal" | "fast";
@@ -98,10 +95,6 @@ export type Prefs = {
     notifySound: AttentionSound | "off";
     notifyPush: boolean;
     noticeSeconds: NoticeSeconds;
-    recentWindows: RecentWindow[];
-    recentWindow: RecentWindow;
-    /// 모델 목록에 계열별 최신 버전 외의 이전 모델도 보인다.
-    showAllModels: boolean;
 };
 
 // 예전 클라이언트는 작업 공간을 연 뒤에만 배치용 기기 ID를 만들었다.
@@ -124,13 +117,9 @@ export const defaultPrefs: Prefs = {
     theme: "system", fontSize: 14, navigationLayout: "landscape", enterToSend: false, confirmTerminalPaste: true,
     notifyDone: true, notifyApproval: true, notifyServer: true, notifySound: DEFAULT_ATTENTION_SOUND, notifyPush: true,
     noticeSeconds: 20,
-    recentWindows: [...DEFAULT_RECENT_WINDOWS], recentWindow: DEFAULT_RECENT_WINDOW,
-    showAllModels: false,
-    runningSendMode: "steer",
     keyboardShortcuts: DEFAULT_SHORTCUTS,
     activityDisplay: "animatedAll", sessionVineLength: "medium", sessionVineSpeed: "normal", sessionVineSize: "normal", sessionVineStyle: "orbit", sessionVineGroups: 2,
 };
-const RUNNING_SEND_MODES: readonly FollowKind[] = ["queue", "steer", "interrupt"];
 const VINE_LENGTHS: readonly Prefs["sessionVineLength"][] = ["short", "medium", "long"];
 const VINE_SPEEDS: readonly Prefs["sessionVineSpeed"][] = ["slow", "normal", "fast"];
 const PREFS_EVENT = "grove-prefs";
@@ -147,7 +136,6 @@ export function loadPrefs(): Prefs {
         const prefs = { ...defaultPrefs, ...saved };
         if (!themeOptions.some(({ value }) => value === prefs.theme)) prefs.theme = defaultPrefs.theme;
         if (!navigationLayoutOptions.some(({ value }) => value === prefs.navigationLayout)) prefs.navigationLayout = defaultPrefs.navigationLayout;
-        if (!RUNNING_SEND_MODES.includes(prefs.runningSendMode)) prefs.runningSendMode = defaultPrefs.runningSendMode;
         prefs.keyboardShortcuts = normalizeShortcuts(prefs.keyboardShortcuts);
         if (typeof prefs.confirmTerminalPaste !== "boolean") prefs.confirmTerminalPaste = defaultPrefs.confirmTerminalPaste;
         if (typeof prefs.notifyPush !== "boolean") prefs.notifyPush = defaultPrefs.notifyPush;
@@ -158,7 +146,6 @@ export function loadPrefs(): Prefs {
         if (saved.noticeSeconds === undefined) prefs.noticeSeconds = Math.max(...OLD_NOTICE_PREFS.map((key) =>
             NOTICE_SECONDS.find((seconds) => seconds === stored[key]) ?? defaultPrefs.noticeSeconds)) as NoticeSeconds;
         if (!NOTICE_SECONDS.includes(prefs.noticeSeconds)) prefs.noticeSeconds = defaultPrefs.noticeSeconds;
-        if (typeof prefs.showAllModels !== "boolean") prefs.showAllModels = defaultPrefs.showAllModels;
         // 없앤 절약 모드("animated")를 쓰던 기기는 모든 분할 영역이 움직이는 애니메이션으로 옮긴다.
         if ((saved.activityDisplay as string | undefined) === "animated") prefs.activityDisplay = "animatedAll";
         else if (!activityDisplayOptions.some(({ value }) => saved.activityDisplay === value)) {
@@ -169,12 +156,15 @@ export function loadPrefs(): Prefs {
         if (!vineSizeOptions.some(({ value }) => value === prefs.sessionVineSize)) prefs.sessionVineSize = defaultPrefs.sessionVineSize;
         if (!vineStyleOptions.some(({ value }) => value === prefs.sessionVineStyle)) prefs.sessionVineStyle = defaultPrefs.sessionVineStyle;
         if (!VINE_GROUPS.includes(prefs.sessionVineGroups)) prefs.sessionVineGroups = defaultPrefs.sessionVineGroups;
-        prefs.recentWindows = normalizeRecentWindows(Array.isArray(prefs.recentWindows) ? prefs.recentWindows : []);
-        if (!isRecentWindow(prefs.recentWindow)) prefs.recentWindow = defaultPrefs.recentWindow;
         return prefs;
     } catch {
         return defaultPrefs;
     }
+}
+
+/// 데몬이 공유하기 전에 기기마다 저장하던 값까지 그대로 읽는다. 데몬에 옮길 때만 쓴다(sharedPrefs).
+export function storedDevicePrefs(): Record<string, unknown> {
+    return JSON.parse(localStorage.getItem(PREF_KEY) ?? "{}") as Record<string, unknown>;
 }
 
 /// 데몬이 공유하기 전에 기기마다 저장하던 `진행사항 보기`. 데몬에 옮길 때만 읽는다.
@@ -195,9 +185,8 @@ const prefListeners = new Set<() => void>();
 let snapshot = defaultPrefs;
 function refreshPrefs() {
     const next = { ...loadPrefs() };
-    // 정규화가 매번 만드는 두 객체도 내용이 같으면 구독 중인 참조를 보존한다.
+    // 정규화가 매번 만드는 객체도 내용이 같으면 구독 중인 참조를 보존한다.
     if (JSON.stringify(next.keyboardShortcuts) === JSON.stringify(snapshot.keyboardShortcuts)) next.keyboardShortcuts = snapshot.keyboardShortcuts;
-    if (next.recentWindows.join() === snapshot.recentWindows.join()) next.recentWindows = snapshot.recentWindows;
     snapshot = next;
     for (const listener of prefListeners) listener();
 }

@@ -8,7 +8,8 @@ import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { ApiError, api, isTransportError } from "../api/client";
 import type { RecentItem, RecentPage } from "../api/generated";
-import { isActivityAnimated, loadPrefs, savePrefs, usePrefs } from "../state/device";
+import { isActivityAnimated, usePrefs } from "../state/device";
+import { setSharedPref, useSharedPrefs } from "../state/sharedPrefs";
 import type { RecentHides } from "../state/useRecentHides";
 import { prepareRecentPatch } from "../state/recentPatch";
 import { RECENT_PAGE_SIZE, readRecentRange, recentRangeKey } from "../state/recentQuery";
@@ -133,7 +134,8 @@ export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS,
     const [limits, setLimits] = useState<Partial<Record<RecentWindow, number>>>({});
     const { openItem, accessError, clearAccessError } = useRecentOpen(hides, open);
     const serverBlocked = useServerBlockReason();
-    const prefs = usePrefs("recentWindows", "recentWindow", "activityDisplay");
+    const prefs = useSharedPrefs("recentWindows", "recentWindow");
+    const { activityDisplay } = usePrefs("activityDisplay");
     const range = effectiveRecentWindow(prefs.recentWindow, prefs.recentWindows);
     const limit = limits[range] ?? RECENT_PAGE_SIZE;
     const key = recentRangeKey(range, limit);
@@ -149,7 +151,7 @@ export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS,
     const pageVisible = usePageVisible();
     const visible = shown && paneVisible && pageVisible;
     // 실행 줄은 목록이 보이고 진행 표시 애니메이션을 고른 경우에만 움직인다. 그 밖에는 같은 줄을 정지 상태로 둔다.
-    const runningMotion = visible && isActivityAnimated(prefs.activityDisplay);
+    const runningMotion = visible && isActivityAnimated(activityDisplay);
     useRecentWatch(key, items, visible);
 
     const windows = prefs.recentWindows;
@@ -174,7 +176,7 @@ export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS,
                             aria-label={`최근 ${recentWindowLabel(option)} 범위`} onClick={() => {
                                 if (option === range) return;
                                 extension.current = null;
-                                savePrefs({ ...loadPrefs(), recentWindow: option });
+                                setSharedPref("recentWindow", option);
                             }}>
                             {recentWindowLabel(option)}
                         </Button>
@@ -292,7 +294,8 @@ export function railSessions(items: readonly RecentItem[], limit = RECENT_VISIBL
 /// 접은 사이드바의 최근 대화. 상태가 있는 대화에만 고리를 두르고, 실행 중인 대화의 고리만 돈다.
 /// 정지 표시·숨김·모션 줄이기·보이지 않는 화면에서는 같은 고리를 끝까지 채운 채 세운다.
 export function RecentRail({ hides, open, warmProject }: { hides: RecentHides; open: Opener; warmProject?: (id: string) => void }) {
-    const prefs = usePrefs("recentWindows", "recentWindow", "activityDisplay");
+    const prefs = useSharedPrefs("recentWindows", "recentWindow");
+    const { activityDisplay } = usePrefs("activityDisplay");
     const range = effectiveRecentWindow(prefs.recentWindow, prefs.recentWindows);
     const key = recentRangeKey(range, RECENT_PAGE_SIZE);
     const recent = useQuery<RecentPage>(key, () => readRecentRange(range, RECENT_PAGE_SIZE), { keepPreviousData: true, scope: "recent:range" });
@@ -301,7 +304,7 @@ export function RecentRail({ hides, open, warmProject }: { hides: RecentHides; o
     const paneVisible = usePaneVisible();
     const pageVisible = usePageVisible();
     const visible = paneVisible && pageVisible;
-    const spinning = visible && isActivityAnimated(prefs.activityDisplay);
+    const spinning = visible && isActivityAnimated(activityDisplay);
     useRecentWatch(key, items, visible);
     const { openItem, accessError, clearAccessError } = useRecentOpen(hides, open);
     const serverBlocked = useServerBlockReason();
