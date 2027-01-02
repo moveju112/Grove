@@ -150,6 +150,8 @@ export function useTouchOrder<T>(options: Options<T>) {
             }
         };
         const context = (event: Event) => { if (gesture) event.preventDefault(); };
+        // 끌 행은 선택할 수 없어서, 길게 누르면 브라우저가 가장 가까운 아래 글(최근 제목)을 대신 선택하고 손가락을 그 선택에 쓴다.
+        const select = (event: Event) => { if (gesture && gesture.finger !== MOUSE) event.preventDefault(); };
         const nativeDrag = (event: DragEvent) => {
             if (gesture && gesture.row.contains(event.target as Node)) {
                 event.preventDefault();
@@ -175,6 +177,7 @@ export function useTouchOrder<T>(options: Options<T>) {
         document.addEventListener("dragstart", nativeDrag, true);
         document.addEventListener("click", click, true);
         document.addEventListener("contextmenu", context, true);
+        document.addEventListener("selectstart", select, true);
         document.addEventListener("keydown", key, true);
         document.addEventListener("visibilitychange", cancel);
         window.addEventListener("blur", cancel);
@@ -190,6 +193,7 @@ export function useTouchOrder<T>(options: Options<T>) {
             document.removeEventListener("dragstart", nativeDrag, true);
             document.removeEventListener("click", click, true);
             document.removeEventListener("contextmenu", context, true);
+            document.removeEventListener("selectstart", select, true);
             document.removeEventListener("keydown", key, true);
             document.removeEventListener("visibilitychange", cancel);
             window.removeEventListener("blur", cancel);

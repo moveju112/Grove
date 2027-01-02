@@ -123,6 +123,33 @@ for (const width of [390, 844]) {
     });
 }
 
+test("먹: 행을 오래 눌러도 아래 글이 선택되지 않고 그대로 끌어 순서를 바꾼다", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "ink" })));
+    const [a, b] = await create(2) as [Project, Project];
+    await login(page);
+    await showSidebar(page);
+    await row(page, b).evaluate((node) => node.scrollIntoView({ block: "center" }));
+    await page.evaluate(() => window.addEventListener("contextmenu", () => { document.body.dataset.longPressed = "true"; }, true));
+    const cdp = await page.context().newCDPSession(page);
+    // dispatchTouchEvent는 브라우저의 길게 누르기(글 선택·메뉴)를 만들지 않아 마우스를 터치로 바꿔 보낸다. 바뀐 입력은 응답이 오지 않아 기다리지 않는다.
+    await cdp.send("Emulation.setEmitTouchEventsForMouse", { enabled: true, configuration: "mobile" });
+    const touch = (type: "mousePressed" | "mouseMoved" | "mouseReleased", x: number, y: number) => void cdp.send("Input.dispatchMouseEvent",
+        { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 }).catch(() => undefined);
+    try {
+        const start = (await row(page, a).boundingBox())!;
+        touch("mousePressed", start.x + 90, start.y + start.height / 2);
+        await expect(page.locator("body")).toHaveAttribute("data-long-pressed", "true");
+        await expect(row(page, a)).toHaveAttribute("data-order-dragging", "true");
+        expect(await page.evaluate(() => String(getSelection()))).toBe("");
+        const end = (await row(page, b).boundingBox())!;
+        touch("mouseMoved", end.x + 90, end.y + end.height - 4);
+        await expect(row(page, b)).toHaveAttribute("data-order-drop", "after");
+        touch("mouseReleased", end.x + 90, end.y + end.height - 4);
+        await expect.poll(() => order(page, [a, b])).toEqual([b.id, a.id]);
+        expect(await page.evaluate(() => String(getSelection()))).toBe("");
+    } finally { await cdp.detach(); }
+});
+
 test("길게 누르기 전에는 세로 스크롤하고, 들어 올린 뒤에는 목록 가장자리에서 자동 스크롤한다", async ({ page }) => {
     const projects = await create(22);
     await login(page);
