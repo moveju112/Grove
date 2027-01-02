@@ -518,6 +518,25 @@ def dir_hash(d):
     return h.hexdigest()
 
 
+# Cargo가 쓰는 내용과 같아야 호스트 정리 도구가 Cargo 캐시로 인식한다.
+CACHE_TAG = """Signature: 8a477f597d28d172789f06886806bc55
+# This file is a cache directory tag created by cargo.
+# For information about cache directory tags see https://bford.info/cachedir/
+"""
+
+
+def cargo_cache_dir(path):
+    """Cargo 캐시 디렉터리를 미리 만든다.
+
+    Cargo는 직접 만든 디렉터리에만 표식을 남긴다. 없으면 정리 대상에서 빠져 캐시가 무한히 커지고 개발 캐시만 지워진다.
+    """
+    os.makedirs(path, exist_ok=True)
+    tag = os.path.join(path, "CACHEDIR.TAG")
+    if not os.path.exists(tag):
+        with open(tag, "w") as stream:
+            stream.write(CACHE_TAG)
+
+
 def remap_flags():
     # 개인 경로가 바이너리 문자열(panic 위치 등)에 남지 않게 한다(BUILD-033).
     pairs = [(ROOT, "/grove"), (os.path.join(DEV, "cargo"), "/cargo"), (os.path.join(DEV, "rustup"), "/rustup"), (os.path.expanduser("~"), "/home")]
@@ -736,6 +755,10 @@ def cmd_package(a):
     # 호스트가 아닌 target은 호스트 빌드와 동시에 시작하고, 패키징 차례에 결과를 기다린다.
     # 실패하면 예외가 이 함수를 빠져나가도 인터프리터가 남은 빌드의 종료를 기다린다.
     others = [p["target"] for p in plan if p["action"] == "build" and p["target"] != host_name]
+    # 빈 캐시에서 동시에 시작하면 한 Cargo가 만든 임시 폴더를 다른 Cargo가 최상위 폴더를 옮기며 없앤다.
+    metadata = json.loads(out(["cargo", "metadata", "--no-deps", "--format-version", "1"]))
+    for path in {metadata["target_directory"], metadata.get("build_directory", metadata["target_directory"])}:
+        cargo_cache_dir(path)
     pool = ThreadPoolExecutor(max_workers=max(1, len(others)))
     started = {n: pool.submit(build_server, n, jobs, True) for n in others} if concurrent_release_builds(len(others) + 1) else {}
     host_bin = build_server(host_name, jobs)
