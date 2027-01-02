@@ -184,7 +184,8 @@ export function storedProgressVisibility(): unknown {
 }
 
 export function savePrefs(p: Prefs) {
-    localStorage.setItem(PREF_KEY, JSON.stringify(p));
+    // 대화를 열기 전에 다른 설정을 저장해도 데몬으로 옮길 값을 잃지 않는다.
+    localStorage.setItem(PREF_KEY, JSON.stringify({ ...p, progressVisibility: storedProgressVisibility() }));
     applyPrefs(p);
     window.dispatchEvent(new Event(PREFS_EVENT));
 }

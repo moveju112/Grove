@@ -4,7 +4,7 @@ const put = vi.fn(async (..._args: unknown[]) => ({}));
 vi.mock("../api/client", () => ({ api: { get: vi.fn(), put }, newKey: () => "key" }));
 vi.mock("./store", () => ({ useQuery: vi.fn() }));
 
-const item = (key: string, effective: unknown, revision?: number) => ({ key, effective, layers: revision === undefined ? {} : { server: { revision } } });
+const item = (key: string, effective: unknown, revision = 0) => ({ key, effective, layers: { server: { revision } } });
 
 async function load(stored?: unknown) {
     vi.resetModules();
@@ -32,7 +32,7 @@ describe("데몬이 공유하는 대화 표시", () => {
 
         put.mockClear();
         for (const [stored, items] of [
-            ["expanded", [item("display.progress", "detailed", 1)]], ["collapse", [item("display.progress", "collapse")]],
+            ["expanded", [item("display.progress", "detailed", 1)]], ["expanded", [item("display.progress", "collapse", 2)]], ["collapse", [item("display.progress", "collapse")]],
             [undefined, [item("display.progress", "collapse")]], ["detailed", []],
         ] as const) await (await load(stored)).adoptDeviceProgress([...items]);
         expect(put).not.toHaveBeenCalled();

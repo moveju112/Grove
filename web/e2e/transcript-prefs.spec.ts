@@ -1,10 +1,33 @@
 import { expect, test } from "@playwright/test";
 import { frames } from "./fixture";
-import { apiCall, composerCommand, composerOption, ensureProfile, ensureProjects, login, openDetails, script, selectChoice, sessionView } from "./helpers";
+import { apiCall, composerCommand, composerOption, ensureProfile, ensureProjects, login, openDetails, script, selectChoice, sessionView, setServerSetting } from "./helpers";
+
+test("기기에 저장했던 진행사항 보기는 정한 값이 없는 데몬으로 옮겨 다른 기기와 함께 쓴다", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ progressVisibility: "detailed" })));
+    // 같은 서버의 다른 시험이 먼저 정했어도 실제 응답에서 revision만 처음 상태로 되돌려 본다.
+    await page.route("**/api/v1/settings/effective*", async (route) => {
+        const response = await route.fetch();
+        const body = await response.json() as { items: { key: string; effective: unknown; layers: { server: { value: unknown; revision: number } } }[] };
+        const item = body.items.find(({ key }) => key === "display.progress")!;
+        Object.assign(item, { effective: "collapse" });
+        Object.assign(item.layers.server, { value: null, revision: 0 });
+        await route.fulfill({ response, json: body });
+    });
+    const moved = page.waitForRequest((request) => request.method() === "PUT" && request.url().endsWith("/settings/server/-/display.progress"));
+    const { a } = await ensureProjects();
+    const title = `표시 이전 ${Date.now()}`;
+    const session = await apiCall<{ id: string }>("POST", `/projects/${a.id}/sessions`, { title });
+    await apiCall("POST", "/recent/touch", { kind: "session", project_id: a.id, resource_id: session.id });
+    await login(page);
+    await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(title) }).first().click();
+    await expect(sessionView(page, session.id)).toBeVisible();
+    expect((await moved).postDataJSON()).toEqual({ expected_revision: 0, value: "detailed" });
+});
 
 test("진행 설명 설정을 유지하고 Grove 도구 기록과 추론 요약은 숨긴다", async ({ page }) => {
     const { a } = await ensureProjects();
     await ensureProfile();
+    await setServerSetting("display.progress", "collapse");
     const title = `표시 설정 대화 ${Date.now()}`;
     const s = await apiCall<{ id: string }>("POST", `/projects/${a.id}/sessions`, { title });
     await apiCall("POST", "/recent/touch", { kind: "session", project_id: a.id, resource_id: s.id });

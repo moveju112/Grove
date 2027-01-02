@@ -17,7 +17,7 @@ const COPY_KEY = "grove.chat-display";
 
 const oneOf = <T extends string>(values: readonly T[], value: unknown): T | undefined => values.find((item) => item === value);
 
-// 기기마다 저장하던 값. 다른 기기 설정을 저장하면 지워지므로 화면을 연 시점에 잡아 두고, 데몬에 옮기기 전까지만 쓴다.
+// 기기마다 저장하던 값. 데몬에 옮기기 전까지만 쓴다.
 let legacy = oneOf(PROGRESS, storedProgressVisibility());
 
 export function chatDisplay(items: readonly Item[] | undefined, previous?: Partial<ChatDisplay>): ChatDisplay {
@@ -34,7 +34,8 @@ export async function adoptDeviceProgress(items: readonly Item[]): Promise<void>
     const value = legacy;
     if (!item || !value) return;
     legacy = undefined;
-    if (!item.layers.server && value !== item.effective) {
+    // 정한 적이 없으면 revision이 0이다. 기본값으로 되돌린 설정은 revision이 남아 다시 덮지 않는다.
+    if (item.layers.server?.revision === 0 && value !== item.effective) {
         try { await api.put(`/settings/server/-/${PROGRESS_KEY}`, { expected_revision: 0, value }, { key: newKey() }); }
         catch { /* 다른 기기가 먼저 정했거나 바꿀 권한이 없으면 데몬의 값을 따른다. */ }
     }
