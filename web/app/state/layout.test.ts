@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-    allTabs, closeLeaf, closeTab, emptyLayout, fileTarget, focusedLeaf, isValid, leaves, markMissing, MAX_LEAVES, mobileView, moveTab, openAtEdge, openResource, openTab,
+    allTabs, closeLeaf, closeMissingFile, closeTab, emptyLayout, fileTarget, focusedLeaf, isValid, leaves, markMissing, MAX_LEAVES, mobileView, moveTab, openAtEdge, openResource, openTab,
     leftDrafts, parseOpenTarget, placeTab, replaceTab, setDirection, setRatio, splitLeaf, tabTitle,
     type Layout, type Node,
 } from "./layout";
@@ -390,5 +390,26 @@ describe("layout", () => {
         for (let i = 0; i < 40; i++) l = splitLeaf(l, leaves(l.root)[0]!.id, i % 2 ? "row" : "column", { ...sA, resource_id: "x" + i });
         expect(leaves(l.root).length).toBeLessThanOrEqual(16);
         expect(isValid(l)).toBe(true);
+    });
+});
+
+describe("사라진 파일의 탭", () => {
+    const file = (path: string) => ({ kind: "file" as const, project_id: "A", resource_id: path, filePath: path, title: path });
+    const open = (...tabs: Parameters<typeof openTab>[2][]) => tabs.reduce((l, tab) => openTab(l, l.focused_leaf, tab), emptyLayout());
+    it("대화가 없으면 닫고 새 대화를 보인다", () => {
+        const l = open(file("gone.txt"));
+        const next = closeMissingFile(l, allTabs(l)[0]!.id);
+        expect(allTabs(next)).toMatchObject([{ kind: "project", project_id: "A" }]);
+        expect(mobileView(next).tab?.kind).toBe("project");
+        expect(isValid(next)).toBe(true);
+    });
+    it("남은 다른 탭이 있으면 그 탭을 보인다", () => {
+        const l = open(file("here.txt"), file("gone.txt"));
+        const next = closeMissingFile(l, allTabs(l)[1]!.id);
+        expect(allTabs(next).map((t) => t.resource_id)).toEqual(["here.txt"]);
+    });
+    it("대화가 있으면 배치를 바꾸지 않는다", () => {
+        const l = open(sA, file("gone.txt"));
+        expect(closeMissingFile(l, allTabs(l)[1]!.id)).toBe(l);
     });
 });

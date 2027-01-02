@@ -9,7 +9,7 @@ import { TextInput, TextArea, FileInput } from "../design/Fields";
 import { Select } from "../design/Select";
 import { ApiError, api, authGeneration, isLoggedIn, newKey } from "../api/client";
 import { invalidate, subscribeQuery, useQuery } from "../state/store";
-import { fileAttemptKey, loadFileAttempt, loadFileBuffer, loadFileView, saveFileBuffer, saveFileView, type FileAttempt } from "../state/fileState";
+import { fileAttemptKey, loadFileAttempt, loadFileBuffer, loadFileView, requestedFileTabs, saveFileBuffer, saveFileView, type FileAttempt } from "../state/fileState";
 import { refreshFiles, watchFile, type FileContent as Content } from "../state/fileWatch";
 import { usePaneVisible } from "../state/paneVisibility";
 import { sha256Hex } from "../state/sha256";
@@ -102,9 +102,13 @@ function fileError(error: unknown): string {
 }
 
 /// 프로젝트 파일 탐색·편집. 저장은 연 시점의 sha256으로 외부 변경을 검사한다.
-export function FilesView({ tabId, projectId, initial: start }: { tabId: string; projectId: string; initial?: { path: string; line?: number } | null }) {
+export function FilesView({ tabId, projectId, initial: start, onMissing }: { tabId: string; projectId: string; initial?: { path: string; line?: number } | null;
+    /** 다시 연 탭의 파일이 사라졌고 보관할 편집·요청이 없을 때 부른다. */
+    onMissing?: () => void }) {
     const serverBlocked = useServerBlockReason();
     const [openPath, setOpenPath] = useState<string | null>(() => start?.path ?? loadFileView(serverStorage(), projectId, tabId));
+    const [restoredPath] = useState(openPath);
+    useEffect(() => () => { requestedFileTabs.delete(tabId); }, [tabId]);
     const [dir, setDir] = useState(openPath?.includes("/") ? openPath.slice(0, openPath.lastIndexOf("/")).replace(/^new:/, "") : ".");
     const [copyError, setCopyError] = useState(false);
     const selectPath = (path: string) => {
@@ -288,13 +292,14 @@ export function FilesView({ tabId, projectId, initial: start }: { tabId: string;
                 {openPath && !openPath.startsWith("new:") && <ExternalEditor key={`${projectId}:${openPath}`} projectId={projectId} path={openPath} disabled={locked} blockedReason={serverBlocked} />}
                 {openPath ? <FileEditor key={openPath} copyId={tabId} projectId={projectId} path={openPath}
                     onSaved={() => { listing.reload(); if (openPath.startsWith("new:")) selectPath(openPath.slice(4)); }}
-                    disabled={mutation.locked || (!!uploads.attempt && !uploads.busy)} onLock={setEditorLocked} line={openPath === start?.path ? start?.line : undefined} /> : <GroveText as="p" display="block" type="inherit" color="secondary">파일을 고르세요.</GroveText>}
+                    disabled={mutation.locked || (!!uploads.attempt && !uploads.busy)} onLock={setEditorLocked}
+                    onMissing={openPath === restoredPath && !locked ? () => { if (!requestedFileTabs.has(tabId)) onMissing?.(); } : undefined} line={openPath === start?.path ? start?.line : undefined} /> : <GroveText as="p" display="block" type="inherit" color="secondary">파일을 고르세요.</GroveText>}
             </Stack>
         </Grid>
     );
 }
 
-function FileEditor({ copyId, projectId, path, onSaved, line, disabled, onLock }: { copyId: string; projectId: string; path: string; onSaved: () => void; line?: number; disabled: boolean; onLock: (locked: boolean) => void }) {
+function FileEditor({ copyId, projectId, path, onSaved, line, disabled, onLock, onMissing }: { onMissing?: () => void; copyId: string; projectId: string; path: string; onSaved: () => void; line?: number; disabled: boolean; onLock: (locked: boolean) => void }) {
     const visible = usePaneVisible();
     const isNew = path.startsWith("new:");
     const real = isNew ? path.slice(4) : path;
@@ -305,6 +310,7 @@ function FileEditor({ copyId, projectId, path, onSaved, line, disabled, onLock }
     const [c, setC] = useState<Content | null>(cached ?? null);
     // cache 본문을 표시하는 동안에는 서버 최신 본문으로 교체될 때까지 읽기 전용이다. 저장 기준(sha256)은 항상 서버 응답에서 정한다.
     const [pending, setPending] = useState(!!cached);
+    const [missing, setMissing] = useState(false);
     const [copyError, setCopyError] = useState(false);
     const area = useRef<HTMLTextAreaElement | null>(null);
     const refreshingPosition = useRef<{ start: number; end: number; direction: "forward" | "backward" | "none"; top: number; left: number } | null>(null);
@@ -370,6 +376,7 @@ function FileEditor({ copyId, projectId, path, onSaved, line, disabled, onLock }
             start: el.selectionStart, end: el.selectionEnd, direction: el.selectionDirection, top: el.scrollTop, left: el.scrollLeft,
         };
         setC(v);
+        setMissing(false);
         setPending(false);
         const hasDraft = draft?.text != null && draft.text !== v.text;
         setText(hasDraft ? draft.text! : v.text ?? "");
@@ -384,8 +391,13 @@ function FileEditor({ copyId, projectId, path, onSaved, line, disabled, onLock }
     const loadFailed = (e: unknown) => {
         // cache 본문을 보여 주던 중 실패하면 이전 본문을 남기지 않고 기존 오류 화면으로 돌아간다.
         if (pending) { fileContents.delete(cacheKey); setC(null); setPending(false); }
+        setMissing(e instanceof ApiError && e.code === "not_found");
         setMsg({ kind: "err", text: e instanceof ApiError ? e.message : "열기 실패" });
     };
+    // 배치가 바뀌어 닫을 수 있게 된 때에도 다시 확인한다.
+    useLayoutEffect(() => {
+        if (missing && saved?.buffer.text == null && !mutation.locked) onMissing?.();
+    }, [missing, saved, mutation.locked, onMissing]);
     useEffect(() => {
         if (!pending && c && !isNew) fileContents.set(cacheKey, c);
     }, [c, pending]); // eslint-disable-line react-hooks/exhaustive-deps
