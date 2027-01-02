@@ -27,8 +27,10 @@ import build  # noqa: E402
 ENV = build.env()
 os.umask(0o077)
 TMP = tempfile.mkdtemp(prefix="gupd-", dir="/tmp")
-# 빌드 산출물은 실행마다 새로 만들지 않고 저장소 target/(큰 디스크)에서 재사용한다(실행당 수 GB가 /tmp에 쌓이지 않게).
-TARGET = os.path.join(ROOT, "target", "update-test")
+# 빌드 산출물은 실행마다 새로 만들지 않고 이 checkout의 중간 캐시 아래에서 재사용한다(실행당 수 GB가 /tmp에 쌓이지 않게).
+# 임시 소스 경로가 달라 실행마다 grove 결과가 새로 쌓인다. 저장소 target/에 두면 호스트의 캐시 정리가 닿지 않는다.
+TARGET = os.path.join(json.loads(subprocess.check_output(
+    ["cargo", "metadata", "--offline", "--no-deps", "--format-version", "1"], cwd=ROOT, env=ENV))["build_directory"], "update-test")
 FAILS = []
 
 

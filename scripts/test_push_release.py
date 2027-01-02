@@ -223,6 +223,21 @@ class ReleasePush(unittest.TestCase):
                 if skip_local:
                     caller.assert_not_called()
 
+    def test_only_old_commit_packages_are_dropped_after_publishing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            parent = Path(temp)
+            packages = [parent / f"{i:040x}" for i in range(8)]
+            for age, package in enumerate(packages):
+                package.mkdir()
+                os.utime(package, (1000 - age, 1000 - age))
+            for name in ("source", "cargo-build"):
+                (parent / name).mkdir()
+                os.utime(parent / name, (1, 1))
+            (parent / "source.lock").touch()
+            (parent / ("f" * 40)).symlink_to(packages[0], target_is_directory=True)
+            # 다시 반영하는 이전 릴리즈가 가장 오래됐어도 남긴다.
+            self.assertEqual(push.old_packages(parent, packages[7]), packages[4:7])
+
     def test_cross_archive_must_be_aarch64_from_the_same_source_and_web(self):
         x64 = {"version": "0.1.1", "protocol": 1, "schema": 2, "source_hash": "s", "target": "linux-x64",
                "files": [{"path": "grove", "sha256": "a"}, {"path": "web/index.html", "sha256": "w"}]}

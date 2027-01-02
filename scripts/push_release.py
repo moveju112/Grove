@@ -23,6 +23,7 @@ import deploy_local as deploy
 ROOT = Path(build.ROOT)
 REPO = "moveju112/Grove"
 VERSIONS = ("Cargo.toml", "Cargo.lock", "web/package.json", "web/package-lock.json")
+KEEP_PACKAGES = 5
 
 
 def output(*args):
@@ -292,6 +293,12 @@ def sync_assets(tag, pkg, version, release):
         run("gh", "release", "edit", tag, "--repo", REPO, "--draft=false", "--latest")
 
 
+def old_packages(parent, current):
+    """게시가 끝나 다시 받을 수 있는 이전 커밋 패키지. 현재 패키지와 최근 것을 합해 KEEP_PACKAGES개를 남긴다."""
+    packages = [p for p in parent.iterdir() if re.fullmatch(r"[0-9a-f]{40}", p.name) and p.is_dir() and not p.is_symlink() and p != current]
+    return sorted(packages, key=lambda p: p.stat().st_mtime, reverse=True)[KEEP_PACKAGES - 1:]
+
+
 def publish(plan_only=False, skip_local=False):
     if output("git", "branch", "--show-current") != "main":
         raise ValueError("main 브랜치에서 실행하세요")
@@ -354,6 +361,8 @@ def publish(plan_only=False, skip_local=False):
     sync_assets(tag, pkg, version, release)
     if json.loads(gh("releases/latest"))["tag_name"] != tag:
         raise ValueError("최신 공개 릴리즈가 바뀌어 로컬 반영을 중단합니다")
+    for package in old_packages(parent, pkg):
+        shutil.rmtree(package)
     if skip_local:
         print(f"{tag} 게시 완료 · 로컬 서버·CLI·Pages 미반영(--skip-local)")
         return
