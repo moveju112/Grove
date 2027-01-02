@@ -86,6 +86,29 @@ for (const width of [390, 1400]) {
             } finally { hold.release(); await page.unrouteAll({ behavior: "wait" }); }
         });
 
+        test("파일 첨부 작업은 접수된 메시지에서만 열 수 있고 접수될 때 행 높이가 바뀌지 않는다", async ({ page }) => {
+            const { session, view } = await openSession(page);
+            const name = `sending-${width}.txt`;
+            const hold = await holdResponse(page, `**/api/v1/sessions/${session.id}/messages`);
+            try {
+                await view.getByTestId("attachment-picker").locator('input[type="file"]').setInputFiles({ name, mimeType: "text/plain", buffer: Buffer.from("첨부") });
+                await expect(view.getByTestId("attachment-selection").getByTestId("attachment-card")).toContainText(name);
+                await view.getByLabel("메시지 입력").fill("파일과 함께 보낼 글");
+                await view.getByRole("button", { name: "보내기", exact: true }).click();
+                const sending = view.getByTestId("msg-outgoing").getByLabel("메시지 첨부파일");
+                await expect(sending).toContainText(name);
+                // 임시 메시지는 접수되면 교체되므로 여기서 연 메뉴는 누르기 전에 사라진다.
+                await expect(sending.getByRole("button", { name: `${name} 첨부 작업`, exact: true })).toHaveCount(0);
+                const height = (await sending.boundingBox())!.height;
+                await expect.poll(() => hold.held.length).toBe(1);
+                hold.release();
+                const sent = view.getByTestId("msg-user").getByLabel("메시지 첨부파일");
+                await sent.getByRole("button", { name: `${name} 첨부 작업`, exact: true }).click();
+                await expect(page.getByRole("group", { name: `${name} 첨부 작업`, exact: true }).getByRole("button", { name: "원문 다운로드" })).toBeVisible();
+                expect((await sent.boundingBox())!.height).toBe(height);
+            } finally { hold.release(); await page.unrouteAll({ behavior: "wait" }); }
+        });
+
         test("서버가 거절하면 보낸 글을 입력창으로 되돌리고 이유를 알린다", async ({ page }) => {
             const { session, view } = await openSession(page);
             let release!: () => void;

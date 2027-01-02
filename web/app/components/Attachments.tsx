@@ -253,6 +253,7 @@ export function AttachmentList({ attachments, gallery = false }: { attachments: 
 }
 
 /// 보내는 중인 메시지의 첨부. 올리는 중인 파일도 고른 즉시 보인다.
+/// 접수되면 실제 메시지로 교체되어 열린 메뉴가 사라지므로, 파일 작업 메뉴는 실제 메시지에서만 보인다.
 export function OutgoingAttachments({ files }: { files: DraftFile[] }) {
     const images = files.filter((i) => IMAGE_MIMES.includes(draftMime(i)));
     const rest = files.filter((i) => !images.includes(i));
@@ -260,9 +261,9 @@ export function OutgoingAttachments({ files }: { files: DraftFile[] }) {
         {!!images.length && <GroveStack direction="horizontal" gap={2} xstyle={attachmentStyles.strip} role="list" aria-label="첨부 이미지" data-swipe-blocked>
             {images.map((i) => <ImageAttachment key={i.key} name={i.attachment?.name ?? i.file!.name} file={i.file} attachment={i.attachment} />)}
         </GroveStack>}
-        {!!rest.length && <List density="compact" edge="flush">{rest.map((i) => <ListItem key={i.key} label={i.attachment
-            ? <AttachmentCard attachment={i.attachment} />
-            : <AttachmentRow name={i.file?.name ?? i.missing?.name ?? ""} detail={`${((i.file?.size ?? 0) / 1024).toFixed(1)}KiB`} actions={null} />} />)}</List>}
+        {!!rest.length && <List density="compact" edge="flush">{rest.map((i) => <ListItem key={i.key} label={
+            <AttachmentRow name={i.attachment?.name ?? i.file?.name ?? i.missing?.name ?? ""}
+                detail={`${((i.attachment?.size ?? i.file?.size ?? 0) / 1024).toFixed(1)}KiB`} actions={null} />} />)}</List>}
     </GroveStack>;
 }
 
