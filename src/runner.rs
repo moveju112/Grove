@@ -1082,7 +1082,7 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
                 snapshot["response_parts"] = json!([snapshot["text"]]);
             }
             add_cli_activity(&mut snapshot, &o.activity, activity_root.as_deref());
-            add_cli_work(&mut snapshot, &o.cli_work);
+            if !main_chat { add_cli_work(&mut snapshot, &o.cli_work); }
             snapshot["live_progress"] = json!(live_progress(
                 &snapshot, partials.get(&sid).as_deref(), &o.activity, o.unreported_tool, &mut tool_starts, crate::util::fmt_time(clock.now()),
             ));
@@ -1369,7 +1369,8 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
                 if completion_pending { content["pending_work"] = pending_work.clone(); }
                 // CLI 내부 활동은 화면에 표시만 한다.
                 add_cli_activity(&mut content, &out.activity, activity_root.as_deref());
-                add_cli_work(&mut content, &out.cli_work);
+                // 메인 답에는 도구가 없고, CLI가 보고한 원문에는 맡기기 블록이 남아 있다.
+                if !crate::main_chat::is_main(&s.project_id) { add_cli_work(&mut content, &out.cli_work); }
                 if let Some(root) = activity_root.as_deref() {
                     let refs: Vec<_> = change_refs.into_iter().filter(|change| cli_project_path(root, root, &change.path).is_some()).collect();
                     if !refs.is_empty() { content["cli_file_changes"] = json!(refs); }

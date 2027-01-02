@@ -1572,6 +1572,15 @@ echo '{{"type":"result","result":"ok"}}'"#);
             let session_flag = if resume.is_some() { "--resume" } else { "--session-id" };
             assert!(a.windows(2).any(|w| w[0] == session_flag && w[1] == resume.unwrap_or("sid-1")));
         }
+        // 메인 대화는 Claude Code 기본 지침·도구·사용자 설정 없이 자기 지침만 보낸다.
+        let mut main = req(None);
+        main.cli.as_mut().unwrap().plain = true;
+        let (a, _) = args(&prof("claude_code"), &main, "x");
+        assert!(a.contains(&"--system-prompt".into()) && !a.contains(&"--append-system-prompt".into()), "{a:?}");
+        assert!(a.windows(2).any(|w| w[0] == "--tools" && w[1].is_empty()));
+        assert!(a.contains(&"--strict-mcp-config".into()) && a.contains(&"--no-session-persistence".into()));
+        let (a, _) = args(&prof("codex_cli"), &main, "x");
+        assert!(a.contains(&"exec".into()) && a.contains(&"--ephemeral".into()) && a.windows(2).any(|w| w == ["--sandbox", "read-only"]), "{a:?}");
         let mut summary = req(None);
         summary.cli = None;
         let (a, _) = args(&prof("claude_code"), &summary, "x");
