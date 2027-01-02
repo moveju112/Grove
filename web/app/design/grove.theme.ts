@@ -77,8 +77,12 @@ export default defineTheme({
     tokens,
     components: {
         drawer: {
-            base: { transitionDuration: "280ms", transitionTimingFunction: "var(--motion-ease)" },
+            base: { borderWidth: "0", transitionDuration: "280ms", transitionTimingFunction: "var(--motion-ease)" },
         },
+        // 초점 테두리는 안쪽 입력 요소가 그린다. 바깥 상자에 겹쳐 그리지 않는다.
+        "text-input": { base: { ":focus-within": { boxShadow: "none" } } },
+        "text-area": { base: { ":focus-within": { boxShadow: "none" } } },
+        selector: { base: { ":focus-within": { boxShadow: "none" } } },
         card: {
             "variant:orange": { backgroundColor: "var(--warn-weak)", color: "var(--text)" },
             "variant:yellow": { backgroundColor: "var(--warn-weak)", color: "var(--text)" },
@@ -91,20 +95,24 @@ export default defineTheme({
                 ...quietButton, minHeight: "28px", height: "auto",
             },
             "variant:navigation": {
-                ...quietButton, width: "100%", height: "32px", minHeight: "32px",
+                ...quietButton, height: "32px", minHeight: "32px",
                 padding: "0 var(--spacing-2)", fontSize: "12px", lineHeight: "18px",
                 justifyContent: "flex-start", borderRadius: "var(--radius-element)",
                 ':is([aria-current="page"])': { backgroundColor: "var(--sel)", color: "var(--text)" },
             },
+            // 기본 높이의 조용한 버튼은 좌우 여백이 한 단계 넓다.
+            "variant:navigation+size:md": { paddingInline: "var(--spacing-3)" },
+            "variant:choice+size:md": { paddingInline: "var(--spacing-3)" },
+            "variant:menu+size:md": { paddingInline: "var(--spacing-3)" },
             "variant:navigation+size:lg": { minHeight: "40px", height: "40px", fontSize: "var(--font-size)" },
-            "variant:choice+size:lg": { minWidth: "44px", minHeight: "44px", height: "44px" },
+            "variant:choice+size:lg": { minHeight: "44px", height: "44px" },
             "variant:icon": {
-                ...quietButton, width: "32px", height: "32px", minWidth: "32px", minHeight: "32px",
+                ...quietButton, height: "32px", minHeight: "32px",
                 padding: "0", color: "var(--muted)",
                 ':is([aria-pressed="true"])': { backgroundColor: "var(--sel)", color: "var(--accent)" },
             },
             "variant:send": {
-                width: "36px", height: "36px", minWidth: "36px", minHeight: "36px",
+                width: "36px", height: "36px", minHeight: "36px",
                 padding: "0", borderRadius: "50%", backgroundColor: "var(--text)", color: "var(--panel)",
             },
             "variant:choice": {
@@ -119,7 +127,7 @@ export default defineTheme({
                 ':is([aria-current="page"])': { backgroundColor: "var(--sel)", color: "var(--text)" },
             },
             "variant:menu": {
-                ...quietButton, minWidth: "32px", minHeight: "32px", height: "32px",
+                ...quietButton, minHeight: "32px", height: "32px",
                 padding: "0 var(--spacing-2)", color: "var(--muted)",
             },
             "variant:disclosure": {
