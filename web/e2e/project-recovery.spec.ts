@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { apiCall, login, openDetails, state, useWorkspaces } from "./helpers";
+import { apiCall, login, openDetails, state, useWorkspaces, toolDock } from "./helpers";
 
 type P = { id: string; name: string; root_path: string; revision: number; archived_at: string | null };
 
@@ -27,7 +27,7 @@ test("프로젝트를 보관했다가 복원하고, 제거한 worktree를 브랜
 
         // 제거한 worktree: 검사 결과를 본 뒤 복원
         await row.getByRole("button", { name: new RegExp(p.name) }).first().click();
-        const panel = page.getByTestId("project-view").filter({ visible: true }).getByTestId("worktrees-panel");
+        const panel = toolDock(page.getByTestId("project-view").filter({ visible: true })).getByTestId("worktrees-panel");
         await openDetails(panel, "워크스페이스");
         const removed = panel.getByTestId("worktree-removed").filter({ hasText: "again" });
         await removed.getByRole("button", { name: "복원 검사" }).click();

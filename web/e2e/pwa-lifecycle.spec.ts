@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { apiCall, composerOption, ensureProjects, login, openDetails, openTool, sessionView, state } from "./helpers";
+import { apiCall, composerOption, ensureProjects, login, openSessionMenu, sessionView, state } from "./helpers";
 
 async function openDraft(page: Page, name: string) {
     const { a } = await ensureProjects();
@@ -30,15 +30,16 @@ test("오프라인에서 화면 입력은 유지하고 버튼·단축키 전송�
         await view.getByLabel("메시지 입력").fill("오프라인에서 계속 쓴 초안");
         await expect(view.getByRole("button", { name: "보내기", exact: true })).toBeDisabled();
         await expect(view.getByRole("button", { name: "초안", exact: true })).toHaveCount(0);
-        await openTool(view, "대화");
-        await expect(view.getByRole("button", { name: "제목 생성", exact: true })).toBeDisabled();
-        await expect(view.getByRole("button", { name: "제목 생성", exact: true })).toHaveAttribute("title", /오프라인/);
-        await expect(view.getByRole("button", { name: "분기", exact: true })).toBeDisabled();
-        await expect(view.getByRole("combobox", { name: "워크플로우", exact: true })).toBeDisabled();
+        const menu = await openSessionMenu(view);
+        await expect(menu.getByRole("button", { name: "제목 새로 짓기", exact: true })).toBeDisabled();
+        await expect(menu.getByRole("button", { name: "제목 새로 짓기", exact: true })).toHaveAttribute("title", /오프라인/);
+        await expect(menu.getByRole("button", { name: "분기", exact: true })).toBeDisabled();
+        await menu.getByRole("button", { name: "작업 위치·워크플로우", exact: true }).click();
+        const place = page.getByRole("dialog", { name: "작업 위치·워크플로우", exact: true });
+        await expect(place.getByRole("combobox", { name: "워크플로우", exact: true })).toBeDisabled();
         await page.keyboard.press("Escape");
-        await openDetails(view.getByTestId("tasks-panel"), "작업");
-        await view.getByLabel("백그라운드 명령").fill("fixture command must not execute");
-        await expect(view.getByTestId("tasks-panel").getByRole("button", { name: "실행", exact: true })).toBeDisabled();
+        await expect(place).toBeHidden();
+        await page.keyboard.press("Escape");
         await view.getByLabel("메시지 입력").press("Control+Enter");
         expect(mutations).toEqual([]);
     } finally {

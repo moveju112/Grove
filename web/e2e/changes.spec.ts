@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { readFileSync, existsSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { execFileSync } from "node:child_process";
-import { apiCall, ensureProjects, login, openTool, resetToolPermission, state } from "./helpers";
+import { apiCall, ensureProjects, login, openTool, resetToolPermission, state, toolDock } from "./helpers";
 
 type Call = { id: string; status: string };
 
@@ -40,14 +40,15 @@ test("파일 변경 이력에서 patch를 보고 되돌리기·다시 적용하�
     await login(page);
     if (width === 390) await page.getByRole("button", { name: "사이드바", exact: true }).click();
     await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(title) }).first().click();
-    const panel = page.getByTestId("session-view").getByTestId("changes-panel");
+    const panel = toolDock(page.getByTestId("session-view")).getByTestId("changes-panel");
     await openTool(page.getByTestId("session-view"), "변경");
     const rows = panel.getByTestId("change-row");
     await expect(rows).toHaveCount(2);
-    await rows.first().getByRole("button", { name: "patch" }).click();
+    await rows.first().getByRole("button", { expanded: false }).click();
     await expect(panel.getByTestId("change-diff")).toContainText("+v1");
     await expect(panel.getByTestId("change-diff").locator('[data-diff="added"]')).toHaveText("+v1");
-    await rows.nth(1).getByRole("button", { name: "patch" }).click();
+    await rows.first().getByRole("button", { expanded: true }).click();
+    await rows.nth(1).getByRole("button", { expanded: false }).click();
     const diff = panel.getByTestId("change-diff");
     await expect(diff.locator('[data-diff="removed"]')).toHaveText("-v1");
     await expect(diff.locator('[data-diff="added"]')).toHaveText("+v2");
@@ -57,21 +58,22 @@ test("파일 변경 이력에서 patch를 보고 되돌리기·다시 적용하�
     }
 
     // 요청 묶음 전체 되돌리기 → 파일 없음, 다시 적용 → v2
-    await panel.getByRole("button", { name: "이 요청의 변경 되돌리기" }).click();
+    await panel.getByRole("button", { name: "이 요청 되돌리기" }).click();
     await expect(panel.locator('[data-testid="change-row"][data-state="undone"]')).toHaveCount(2);
     expect(existsSync(join(root, file))).toBe(false);
-    await panel.getByRole("button", { name: "다시 적용" }).first().click();
+    await panel.getByRole("button", { name: "이 요청 다시 적용" }).click();
     await expect(panel.locator('[data-testid="change-row"][data-state="applied"]')).toHaveCount(2);
     expect(readFileSync(join(root, file), "utf8")).toBe("v2\n");
 
     // 바깥에서 바꾸면 되돌리기는 충돌, 파일 유지
     writeFileSync(join(root, file), "outside\n");
-    await rows.nth(1).getByRole("button", { name: "되돌리기" }).click();
+    await rows.nth(1).getByRole("button", { name: "이 파일만 되돌리기" }).click();
     await expect(panel.getByRole("alert")).toContainText(file);
     expect(readFileSync(join(root, file), "utf8")).toBe("outside\n");
 
     // 전체 검토: 처음(없음)과 지금 비교
-    await panel.getByRole("button", { name: /대화 전체 검토/ }).click();
+    await panel.getByRole("button", { name: "전체 비교", exact: true }).click();
+    await panel.getByTestId("review-row").getByRole("button", { expanded: false }).click();
     await expect(panel.getByTestId("review")).toContainText("+outside");
     await expect(panel.getByTestId("review").locator('[data-diff="added"]')).toHaveText("+outside");
 });
@@ -91,7 +93,7 @@ for (const phase of ["before", "after", "commit"] as const) {
         await runTool(session.id, "edit", { path: file.slice(root.length + 1), old_string: "before", new_string: "after" });
         await login(page);
         await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(title) }).first().click();
-        const panel = page.getByTestId("session-view").getByTestId("changes-panel");
+        const panel = toolDock(page.getByTestId("session-view")).getByTestId("changes-panel");
         await openTool(page.getByTestId("session-view"), "변경");
         const row = panel.getByTestId("change-row");
         await expect(row).toHaveCount(1);
@@ -126,19 +128,20 @@ c.close()
                 await route.fulfill({ response });
             }
         });
-        await row.getByRole("button", { name: "되돌리기", exact: true }).click();
+        await row.getByRole("button", { expanded: false }).click();
+        await row.getByRole("button", { name: "이 파일만 되돌리기", exact: true }).click();
         const retry = panel.getByRole("button", { name: "같은 요청 결과 확인" });
         await expect(retry).toBeVisible();
         expect(readFileSync(file, "utf8")).toBe(phase === "before" ? "after\n" : "before\n");
-        await expect(panel.getByRole("button", { name: "이 요청의 변경 되돌리기" })).toBeDisabled();
+        await expect(panel.getByRole("button", { name: /^이 요청 / })).toBeDisabled();
         await retry.click();
         if (phase === "commit") {
             await expect(panel.getByRole("alert")).toContainText("파일 변경 결과를 확정하지 못했습니다");
             await expect(retry).toBeVisible();
-            await expect(panel.getByRole("button", { name: "이 요청의 변경 되돌리기" })).toBeDisabled();
+            await expect(panel.getByRole("button", { name: /^이 요청 / })).toBeDisabled();
             // 사용자가 원문을 확인·복구한 후에만 새 요청으로 진행한다.
             writeFileSync(file, "after\n");
-            await panel.getByRole("button", { name: "원문 확인 후 닫기" }).click();
+            await panel.getByRole("button", { name: "파일 확인 후 닫기" }).click();
         } else {
             await expect(retry).toBeHidden();
             await expect(row).toHaveAttribute("data-state", "undone");
@@ -147,7 +150,7 @@ c.close()
         expect(sent).toHaveLength(2);
         expect(sent[0]!.key).toBeTruthy();
         expect(sent[0]).toEqual(sent[1]);
-        const redo = row.getByRole("button", { name: phase === "commit" ? "되돌리기" : "다시 적용", exact: true });
+        const redo = row.getByRole("button", { name: phase === "commit" ? "이 파일만 되돌리기" : "이 파일만 다시 적용", exact: true });
         await redo.evaluate((button) => {
             button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
             button.dispatchEvent(new MouseEvent("click", { bubbles: true }));

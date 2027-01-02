@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { apiCall, ensureProjects, login, openTool, sessionView } from "./helpers";
+import { apiCall, ensureProjects, login, openSessionMenu, sessionView } from "./helpers";
 
 test("다른 기기의 설정 변경이 도착해도 편집 시작 revision을 보존하고 명시적으로 충돌을 해결한다", async ({ page, browser, baseURL }) => {
     const { a } = await ensureProjects();
@@ -12,8 +12,7 @@ test("다른 기기의 설정 변경이 도착해도 편집 시작 revision을 �
         const open = async (p: Page) => {
             await login(p);
             await p.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: title, exact: true }).click();
-            await openTool(sessionView(p, session.id), "대화");
-            await sessionView(p, session.id).getByRole("button", { name: "대화 설정" }).click();
+            await (await openSessionMenu(sessionView(p, session.id))).getByRole("button", { name: "대화 설정" }).click();
             await p.getByLabel("설정 검색").last().fill("요청당 시간 예산");
             return p.getByTestId("setting-runs.budget.max_minutes").last();
         };

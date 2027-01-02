@@ -242,12 +242,14 @@ async fn permanent_session_delete_requires_archive_title_and_no_dependents() {
     f.push(fixture::text("답"));
     let (_, t) = s.post(&format!("/api/v1/sessions/{sid}/turns"), json!({ "text": "질문", "profile_id": prof })).await;
     s.wait_status(t["turn"]["id"].as_str().unwrap(), "completed").await;
-    s.post(&format!("/api/v1/sessions/{sid}/goals"), json!({ "title": "g" })).await;
     s.post("/api/v1/recent/touch", json!({ "kind": "session", "project_id": pid, "resource_id": sid })).await;
     // API가 없어진 뒤에도 이전 버전에서 남긴 내용은 영구 삭제 범위에 포함한다.
     let legacy_key = format!("session:{sid}");
+    let (legacy_sid, legacy_pid) = (sid.clone(), pid.clone());
     s.server.as_ref().unwrap().app.db.call(move |c| {
         c.execute("INSERT INTO drafts(resource_key,text,revision,device_name,updated_at) VALUES(?1,'legacy',1,'old','t')", [legacy_key])?;
+        c.execute("INSERT INTO goals(id,session_id,title,status,position,created_at,updated_at) VALUES('g',?1,'legacy','pending',1,'t','t')", [&legacy_sid])?;
+        c.execute("INSERT INTO remote_watches(id,project_id,session_id,title,url,status_pointer,success_values,failure_values,interval_secs,deadline_at,status,created_at,updated_at) VALUES('w',?1,?2,'legacy','https://example.com','/s','[]','[]',60,'t','watching','t','t')", [&legacy_pid, &legacy_sid])?;
         Ok(())
     }).await.unwrap();
     // 분기 대화
@@ -287,7 +289,7 @@ async fn permanent_session_delete_requires_archive_title_and_no_dependents() {
     let (_, hits) = s.get("/api/v1/sessions/search?q=%EC%A7%88%EB%AC%B8&body=true&status=archived").await;
     assert_eq!(hits["total"], 0);
     let db = rusqlite::Connection::open(s.data_dir().join("grove.db")).unwrap();
-    for (table, col) in [("messages", "session_id"), ("turns", "session_id"), ("tool_calls", "session_id"), ("goals", "session_id"), ("events", "session_id"), ("recent_items", "resource_id")] {
+    for (table, col) in [("messages", "session_id"), ("turns", "session_id"), ("tool_calls", "session_id"), ("goals", "session_id"), ("remote_watches", "session_id"), ("events", "session_id"), ("recent_items", "resource_id")] {
         let n: i64 = db.query_row(&format!("SELECT COUNT(*) FROM {table} WHERE {col} = ?1"), [&sid], |r| r.get(0)).unwrap();
         assert_eq!(n, 0, "{table}에 남음");
     }

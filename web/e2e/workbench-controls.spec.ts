@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { apiCall, closeMobileSidebar, composerOption, ensureProfile, ensureProjects, expectToolTabsFit, freshProject, login, openTool, startProjectConversation, toolTrigger } from "./helpers";
+import { apiCall, closeMobileSidebar, composerOption, ensureProfile, ensureProjects, expectToolTabsFit, freshProject, login, openTool, startProjectConversation, toolDock, toolTrigger } from "./helpers";
 
 for (const width of [390, 1528]) {
     test.describe(`${width}px 작업 화면`, () => {
@@ -23,7 +23,7 @@ for (const width of [390, 1528]) {
             await input.fill("아직 보내지 않은 초안");
             await expect(project.getByText("드래그가 안 되면", { exact: false })).toHaveCount(0);
             await expect(project.getByText("일반 첨부에는 파일 시스템 접근 API가 필요하지 않습니다.", { exact: false })).toHaveCount(0);
-            await expect(project.getByTestId("project-scripts")).toBeHidden();
+            await expect(toolDock(project).getByTestId("project-scripts")).toBeHidden();
             // 본문의 중복 생성·더보기 버튼은 없고, 도구는 pane당 버튼 하나로 연다.
             const trigger = toolTrigger(project);
             await expect(project.getByRole("button", { name: "새 대화", exact: true })).toHaveCount(0);
@@ -33,41 +33,42 @@ for (const width of [390, 1528]) {
                 await expect(pane.getByTestId("pane-tab-actions").getByRole("button", { name: "도구 패널", exact: true })).toBeVisible();
                 await expect(project.getByRole("button", { name: "도구 패널", exact: true })).toHaveCount(0);
             }
-            await expect(project.getByRole("tablist", { name: "프로젝트 도구" })).toBeHidden();
+            const dock = toolDock(project);
+            await expect(dock.getByRole("tablist", { name: "프로젝트 도구" })).toBeHidden();
             await expect(trigger).toHaveAttribute("aria-expanded", "false");
             await trigger.click();
             await expect(trigger).toHaveAttribute("aria-expanded", "true");
-            await project.getByRole("tab", { name: "파일", exact: true }).click();
-            const files = project.getByTestId("files-view");
+            await dock.getByRole("tab", { name: "파일", exact: true }).click();
+            const files = dock.getByTestId("files-view");
             await files.getByRole("button", { name: filename, exact: true }).click();
             await files.getByLabel("파일 내용", { exact: true }).fill("아직 저장하지 않은 파일");
-            await project.getByRole("tab", { name: "스크립트", exact: true }).click();
+            await dock.getByRole("tab", { name: "스크립트", exact: true }).click();
             await expect(files.getByTestId("file-watch-status")).toContainText("변경 확인 일시정지");
-            const scripts = project.getByTestId("project-scripts");
+            const scripts = dock.getByTestId("project-scripts");
             await scripts.getByRole("button", { name: "script 추가", exact: true }).click();
             await scripts.getByLabel("script 이름", { exact: true }).fill("미저장 스크립트");
             for (const name of ["프로젝트", "휴지통", "예약"]) {
-                await expect(project.getByRole("tab", { name, exact: true })).toHaveCount(0);
+                await expect(dock.getByRole("tab", { name, exact: true })).toHaveCount(0);
             }
             for (const name of ["변경", "터미널", "파일", "워크스페이스", "스크립트"]) {
-                const tab = project.getByRole("tab", { name, exact: true });
+                const tab = dock.getByRole("tab", { name, exact: true });
                 await tab.click();
                 await expect(tab).toHaveAttribute("aria-selected", "true");
-                await expect(project.getByRole("tabpanel")).toHaveCount(1);
+                await expect(dock.getByRole("tabpanel")).toHaveCount(1);
             }
             await expect(scripts.getByLabel("script 이름", { exact: true })).toHaveValue("미저장 스크립트");
             await expect(files.getByLabel("파일 내용", { exact: true })).toHaveValue("아직 저장하지 않은 파일");
-            await project.getByRole("button", { name: "도구 패널 닫기", exact: true }).click();
+            await dock.getByRole("button", { name: "도구 패널 닫기", exact: true }).click();
             await expect(trigger).toBeFocused();
             await expect(input).toHaveValue("아직 보내지 않은 초안");
             // 다시 열면 마지막 도구로 돌아간다.
             await trigger.click();
-            await expect(project.getByRole("tab", { name: "스크립트", exact: true })).toHaveAttribute("aria-selected", "true");
-            await project.getByRole("tab", { name: "변경", exact: true }).click();
-            await project.getByRole("tab", { name: "변경", exact: true }).focus();
+            await expect(dock.getByRole("tab", { name: "스크립트", exact: true })).toHaveAttribute("aria-selected", "true");
+            await dock.getByRole("tab", { name: "변경", exact: true }).click();
+            await dock.getByRole("tab", { name: "변경", exact: true }).focus();
             await page.keyboard.press("ArrowRight");
-            await expect(project.getByRole("tab", { name: "터미널", exact: true })).toHaveAttribute("aria-selected", "true");
-            await project.getByRole("button", { name: "도구 패널 닫기", exact: true }).click();
+            await expect(dock.getByRole("tab", { name: "터미널", exact: true })).toHaveAttribute("aria-selected", "true");
+            await dock.getByRole("button", { name: "도구 패널 닫기", exact: true }).click();
             await page.screenshot({ path: info.outputPath("project.png") });
             await openTool(project, "변경");
             await expectToolTabsFit(project, width < 760);
@@ -107,10 +108,10 @@ for (const width of [390, 1528]) {
             await (await chooser).setFiles({ name: "example.txt", mimeType: "text/plain", buffer: Buffer.from("첨부 확인") });
             await expect(view.getByLabel("선택한 첨부파일")).toContainText("example.txt");
             await openTool(view, "작업");
-            await expect(view.getByLabel("백그라운드 명령")).toBeVisible();
+            await expect(toolDock(view).getByTestId("tasks-panel")).toBeVisible();
             await page.screenshot({ path: info.outputPath("session-tools.png") });
-            await view.getByRole("button", { name: "도구 패널 닫기", exact: true }).click();
-            await expect(view.getByTestId("tool-dock")).toHaveJSProperty("open", false);
+            await toolDock(view).getByRole("button", { name: "도구 패널 닫기", exact: true }).click();
+            await expect(toolDock(view)).toBeHidden();
             await expect(toolTrigger(view)).toBeFocused();
         });
     });

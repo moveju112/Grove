@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { apiCall, ensureProjects, expectChoice, login, openTool, settingsGroupHeader } from "./helpers";
+import { apiCall, ensureProjects, expectChoice, login, openSessionMenu, settingsGroupHeader } from "./helpers";
 
 const advancedKey = "context.input_reserve_tokens";
 const effectivePath = "/api/v1/settings/effective";
@@ -155,8 +155,7 @@ for (const key of [advancedKey, "runs.budget.max_minutes"]) {
         await right.getByLabel("메시지 입력").fill("오른쪽 작업 초안");
         const workTabs = page.getByRole("tablist", { name: "열린 대화와 화면", exact: true }).getByRole("tab");
         const tabCount = await workTabs.count();
-        await openTool(left, "대화");
-        await left.getByRole("button", { name: "대화 설정", exact: true }).click();
+        await (await openSessionMenu(left)).getByRole("button", { name: "대화 설정", exact: true }).click();
         const leftRow = page.getByTestId("settings").getByTestId(`setting-${key}`);
         await expect(leftRow).toBeInViewport();
         const draft = String(Number(await leftRow.locator("input").filter({ visible: true }).inputValue()) + 7);
@@ -165,11 +164,9 @@ for (const key of [advancedKey, "runs.budget.max_minutes"]) {
         await expect(page.getByTestId("settings-origin")).toContainText(leftTitle);
         await page.getByRole("button", { name: "설정 닫기", exact: true }).click();
         await expect(left.getByLabel("메시지 입력")).toHaveValue("왼쪽 작업 초안");
-        await left.getByRole("button", { name: "도구 패널 닫기", exact: true }).click();
         const gate = await holdEffective(page, rightSession.id);
         try {
-            await openTool(right, "대화");
-            await right.getByRole("button", { name: "대화 설정", exact: true }).click();
+            await (await openSessionMenu(right)).getByRole("button", { name: "대화 설정", exact: true }).click();
             await gate.seen;
             const settings = page.getByTestId("settings");
             await expect(settings.getByText("링크한 설정을 불러오는 중…", { exact: true })).toBeVisible();

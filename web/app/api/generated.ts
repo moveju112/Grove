@@ -147,18 +147,6 @@ export type SearchPage = { items: Array<SearchHit>,
  */
 total: number, };
 
-export type MessageHit = { seq: number, role: string, created_at: string,
-/**
- * 검색어가 있으면 일치한 곳 앞뒤, 없으면 메시지 첫머리
- */
-snippet: string, };
-
-export type MessageHitPage = { items: Array<MessageHit>,
-/**
- * 조건에 맞는 전체 메시지 수(offset·limit 적용 전)
- */
-total: number, };
-
 export type MainJob = { id: string, project_id: string, project_name: string,
 /**
  * 아직 시작하지 않은 새 대화면 null.
@@ -358,7 +346,19 @@ stored: boolean, undone_at: string | null, created_at: string, seq: number, };
 
 export type FileChangeRef = { id: string, path: string, op: string, };
 
-export type FileChangeGroup = { turn_id: string | null, applied: number, undone: number, has_cli_snapshot?: boolean, };
+export type FileChangeGroup = { turn_id: string | null, applied: number, undone: number, has_cli_snapshot?: boolean,
+/**
+ * 이 턴에서 바뀐 서로 다른 파일 수. 이 값과 아래 두 값은 이전 서버의 응답에 없다.
+ */
+files?: number,
+/**
+ * 요청 글의 앞부분. 모델에만 보낸 이어서 진행 지시와 직접 도구 요청에는 없다.
+ */
+prompt?: string,
+/**
+ * 요청을 받은 시각. 직접 도구 요청은 첫 변경 시각이다.
+ */
+requested_at?: string, };
 
 export type FileChangePage = { items: Array<FileChange>, groups: Array<FileChangeGroup>, total: number, applied: number, through_seq: number, next_before_seq: number | null, };
 
@@ -381,22 +381,4 @@ export type Worktree = { id: string, project_id: string, name: string, path: str
  * active | removed | missing(경로가 사라짐) | unknown(생성 결과 미확정)
  */
 status: string, created_at: string, removed_at: string | null, };
-
-export type RemoteWatch = { id: string, project_id: string, session_id: string,
-/**
- * 원격 job을 시작한 로컬 명령(선택). 그 명령의 성공은 원격 job 성공과 별개다.
- */
-task_id: string | null, title: string, url: string, status_pointer: string, success_values: Array<string>, failure_values: Array<string>, interval_secs: number, deadline_at: string,
-/**
- * watching·succeeded(원격 성공 값)·failed(원격 실패 값)·timed_out(감시 시간 초과)·cancelled(감시만 중단)·stopped(redirect 등 설정 오류로 중단)
- */
-status: string,
-/**
- * 마지막으로 읽은 원격 상태 값(원문 문자열).
- */
-remote_value: string | null, checks: number, last_checked_at: string | null, next_check_at: string | null, last_error: { code: string; message: string } | null,
-/**
- * 종료 알림 ID. 알림의 앱 전달·열람 상태는 알림 쪽에 따로 있다.
- */
-notification_id: string | null, created_at: string, updated_at: string, finished_at: string | null, revision: number, };
 

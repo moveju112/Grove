@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { finishSetup, apiCall, expectChoice, login, openDetails, openTool, registerBrowser, selectChoice, sessionView, showProjectView, state, useWorkspaces } from "./helpers";
+import { apiCall, expectChoice, finishSetup, login, openDetails, openSessionMenu, openTool, registerBrowser, selectChoice, sessionView, showProjectView, state, toolDock, useWorkspaces } from "./helpers";
 
 /// 다른 시험과 저장소를 공유하지 않도록 새 프로젝트 폴더에 저장소를 만든다.
 async function freshRepo(tag: string) {
@@ -67,16 +67,17 @@ test("worktree를 변경 처리 선택 후 만들고, 대화를 그 위치에서
     await apiCall("POST", "/recent/touch", { kind: "session", project_id: p.id, resource_id: sess.id });
     await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: /wt 대화/ }).first().click();
     const view = sessionView(page, sess.id);
-    await openTool(view, "대화");
-    const where = view.getByLabel("워크스페이스");
+    const place = page.getByRole("dialog", { name: "작업 위치·워크플로우", exact: true });
+    const openPlace = async () => (await openSessionMenu(view)).getByRole("button", { name: "작업 위치·워크플로우", exact: true }).click();
+    const where = place.getByLabel("워크스페이스");
+    await openPlace();
     await expectChoice(where, "");
     await selectChoice(where, wt.id);
     await expectChoice(where, wt.id);
     await page.keyboard.press("Escape");
-    const tasks = view.getByTestId("tasks-panel");
-    await openDetails(tasks, "작업");
-    await tasks.getByLabel("백그라운드 명령").fill("touch made-here.txt");
-    await tasks.getByRole("button", { name: "실행", exact: true }).click();
+    const tasks = toolDock(view).getByTestId("tasks-panel");
+    await openTool(view, "작업");
+    await apiCall("POST", `/sessions/${sess.id}/tasks`, { command: "touch made-here.txt" });
     await expect(tasks.getByTestId("task-row").first()).toHaveAttribute("data-status", "completed");
     expect(existsSync(join(wt.path, "made-here.txt"))).toBe(true);
     expect(existsSync(join(root, "made-here.txt"))).toBe(false);
@@ -89,7 +90,7 @@ test("worktree를 변경 처리 선택 후 만들고, 대화를 그 위치에서
     await expect(row).toContainText("대화 1개");
     await expect(row.getByRole("button", { name: "제거" })).toBeDisabled();
     await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: /wt 대화/ }).first().click();
-    await openTool(view, "대화");
+    await openPlace();
     await selectChoice(where, "");
     await expectChoice(where, "");
     await page.keyboard.press("Escape");

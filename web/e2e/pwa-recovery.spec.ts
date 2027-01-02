@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { apiCall, closeMobileSidebar, composerOption, ensureProjects, login, openAddProject, openDetails, openTool, sessionView, startProjectConversation, state, useWorkspaces } from "./helpers";
+import { apiCall, closeMobileSidebar, composerOption, ensureProjects, login, openAddProject, openDetails, openTool, sessionView, startProjectConversation, state, useWorkspaces, toolDock } from "./helpers";
 
 for (const width of [1400, 390]) {
     test.describe(`PWA 생성 진입 ${width}px`, () => {
@@ -42,8 +42,8 @@ for (const width of [1400, 390]) {
                 await project.getByLabel("메시지 입력").fill(text + " · 오프라인 수정");
                 await expect(project.getByRole("button", { name: "보내기", exact: true })).toBeDisabled();
                 await openTool(project, "터미널");
-                await expect(project.getByRole("button", { name: "새 터미널", exact: true })).toBeDisabled();
-                await expect(project.getByRole("button", { name: "새 터미널", exact: true })).toHaveAttribute("title", /오프라인/);
+                await expect(toolDock(project).getByRole("button", { name: "새 터미널", exact: true })).toBeDisabled();
+                await expect(toolDock(project).getByRole("button", { name: "새 터미널", exact: true })).toHaveAttribute("title", /오프라인/);
                 await page.getByRole("button", { name: "도구 패널 닫기", exact: true }).click();
                 const add = await openAddProject(page);
                 await expect(add.getByTestId("project-add-blocked")).toContainText("오프라인");

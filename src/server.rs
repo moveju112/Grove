@@ -148,7 +148,6 @@ pub(crate) async fn start_with_diagnostics(cfg: Config, clock: SharedClock) -> R
     background.push(crate::schedules::spawn(app.clone()));
     background.push(crate::memory::spawn(app.clone()));
     background.push(crate::continuations::spawn(app.clone()));
-    background.push(crate::remote_watches::spawn(app.clone()));
     background.push(crate::agent_auth_watch::spawn(app.clone()));
     background.push(crate::web_push::spawn(app.clone()));
     background.push(crate::terminals::spawn_saver(app.clone()));

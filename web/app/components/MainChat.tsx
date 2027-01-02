@@ -19,6 +19,7 @@ import { CHAT_COLUMN_WIDTH, chatLayout } from "./chat-layout.stylex";
 import { Icon } from "./icons";
 import { JobIcon } from "./JobIcon";
 import { mainStyles } from "./main-chat.stylex";
+import { sidePanelStyles } from "./ui/side-panel.stylex";
 import { useMainPeek } from "./MainPeek";
 import { FileLinkContext, FileRefContext, Markdown } from "./Markdown";
 import { useServerBlockReason } from "./pwa/lifecycle";
@@ -140,7 +141,7 @@ export function HandedOver({ children, at }: { children: ReactNode; at: string }
     return <ChatMessage sender="assistant" data-testid="msg-assistant" name={<VisuallyHidden>{MAIN_TITLE} · <When at={at} absolute part="minute" /></VisuallyHidden>}>
         <Stack direction="horizontal" gap={2} xstyle={mainStyles.handed} data-testid="main-handed">
             <Stack as="span" gap={0} xstyle={mainStyles.handedIcon}><Icon name="canopy" size={18} /></Stack>
-            <Stack gap={0} xstyle={mainStyles.chat}>{children}</Stack>
+            <Stack gap={0} xstyle={sidePanelStyles.main}>{children}</Stack>
         </Stack>
     </ChatMessage>;
 }

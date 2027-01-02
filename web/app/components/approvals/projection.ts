@@ -12,7 +12,7 @@ const effects: Readonly<Record<string, ApprovalEffect>> = {
     read: "read", list: "read", glob: "read", find: "read", grep: "read",
     write: "write", edit: "write", apply_patch: "write",
     shell: "execute", web_fetch: "execute", agent: "delegate",
-    goal: "conversation", recall: "conversation", ask_user: "conversation",
+    recall: "conversation", ask_user: "conversation",
 };
 
 export function currentApprovalContract(name: string): { effect: ApprovalEffect | null; choices: readonly ApprovalDecision[] } {

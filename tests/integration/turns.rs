@@ -1359,8 +1359,8 @@ async fn ended_turn_can_be_retried_once_or_acknowledged() {
     let sent = f.requests().last().unwrap()["messages"].to_string();
     assert_eq!(sent.matches("다시 해 볼 요청").count(), 1, "{sent}");
     assert!(sent.contains("이어서 진행해줘"), "{sent}");
-    let (_, found) = s.get(&format!("/api/v1/sessions/{sid}/find")).await;
-    assert_eq!(found["total"], 1, "내부 지시는 내가 보낸 메시지로 찾지 않는다: {found}");
+    let (_, found) = s.get("/api/v1/sessions/search?q=%EC%9D%B4%EC%96%B4%EC%84%9C%20%EC%A7%84%ED%96%89%ED%95%B4%EC%A4%98&body=true").await;
+    assert_eq!(found["total"], 0, "내부 지시는 보낸 메시지로 찾지 않는다: {found}");
     let (_, old) = s.get(&format!("/api/v1/turns/{tid}")).await;
     assert!(old["acknowledged_at"].is_string(), "다시 실행하면 원래 요청은 확인됨");
     let (_, turns) = s.get(&format!("/api/v1/sessions/{sid}/turns")).await;

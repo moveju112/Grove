@@ -553,7 +553,7 @@ pub(crate) fn live_app(root: &std::path::Path) -> (crate::App, String) {
         data_dir: root.join("data"), listen: "127.0.0.1:0".parse().unwrap(),
         allowed_origins: vec![], allowed_hosts: vec![], tls_terminated: false, web_dir: None, web_base: "/".into(),
         approval_ttl_secs: 1800, scheduler_tick_ms: 100,
-        remote_watch_insecure_loopback: false, gh_command: "gh".into(), release_mirror: None, voice_dir: None, internal_exe: None,
+        gh_command: "gh".into(), release_mirror: None, voice_dir: None, internal_exe: None,
     };
     std::fs::create_dir_all(&cfg.data_dir).unwrap();
     let app = crate::App::new(cfg, std::sync::Arc::new(crate::util::SystemClock)).unwrap();

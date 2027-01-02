@@ -38,13 +38,4 @@ export const mainStyles = stylex.create({
     entryJob: { height: { default: 28, [coarse]: 40 }, minHeight: { default: 28, [coarse]: 40 }, paddingInline: 14, fontSize: 12, color: "var(--text-2)", borderRadius: 8 },
 
     heading: { minWidth: 0, minHeight: 32, paddingInline: 12 },
-
-    host: { position: "relative", flexGrow: 1, minWidth: 0, minHeight: 0 },
-    chat: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, minHeight: 0 },
-    panel: {
-        boxSizing: "border-box", minWidth: 0, minHeight: 0, backgroundColor: "var(--panel)", outline: "none", flexGrow: 0, flexShrink: 0, flexBasis: "clamp(400px, 42%, 600px)",
-    },
-    // 나란히 놓기에 좁으면 대화 자리를 덮는다. 닫으면 읽던 자리와 쓰던 글이 그대로 있다.
-    cover: { position: "absolute", inset: 0, zIndex: 4 },
-    panelHead: { flexShrink: 0, minHeight: 46, paddingInlineStart: 16, paddingInlineEnd: 8 },
 });

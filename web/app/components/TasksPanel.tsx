@@ -1,19 +1,20 @@
-import { HintText } from "../design/HintText";
 import * as stylex from "@stylexjs/stylex";
-import { PanelCounts, PanelHeading } from "./PanelOverview";
-import { progressStyles as styles } from "./panel-progress.stylex";
-import { When } from "./When";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ApiError, api, authGeneration } from "../api/client";
+import { Button } from "../design/Button";
 import { CodeBlock } from "../design/CodeBlock";
-import { Stack as GroveStack } from "../ui/Stack";
-import { Text as GroveText } from "../ui/Text";
-import { Button as GroveButton } from "../design/Button";
-import { useEffect, useRef, useState } from "react";
-import { ApiError, api, authGeneration, newKey } from "../api/client";
-import { Panel } from "./ui/Controls";
-import { useQuery } from "../state/store";
+import { HintText } from "../design/HintText";
 import { createContentCache, textBytes } from "../state/contentCache";
-import { PendingServerActionButton, ServerActionButton } from "./pwa/ServerActionButton";
-import { TextInput } from "../design/Fields";
+import { usePageVisible, usePaneVisible } from "../state/paneVisibility";
+import { useQuery } from "../state/store";
+import { Stack } from "../ui/Stack";
+import { Heading, Text } from "../ui/Text";
+import { runLabel, useAgentRuns, type AgentRun } from "./agentRuns";
+import { PendingServerActionButton } from "./pwa/ServerActionButton";
+import { toolPanelStyles as styles } from "./tool-panel.stylex";
+import { formatDuration } from "./turn-timing/model";
+import { When } from "./When";
+import type { Opener } from "./Workspace";
 
 export type TaskRow = {
     id: string;
@@ -37,104 +38,105 @@ const LABEL: Record<TaskRow["status"], string> = {
     cancelled: "취소됨",
     unknown: "결과 불명",
 };
+const TONE: Partial<Record<TaskRow["status"] | AgentRun["status"], stylex.StyleXStyles>> = {
+    running: styles.running, completed: styles.success, failed: styles.failure, timeout: styles.failure, unknown: styles.waiting, interrupted: styles.waiting,
+};
+const PAGE = 20;
 
-/// 세션의 백그라운드 작업: 시작·취소·출력 보기. 결과는 대화에도 note로 남는다.
-export function TasksPanel({ sessionId, disabled }: { sessionId: string; disabled: boolean }) {
+type Job = { key: string; at: string; running: boolean; needsUser: boolean } & ({ task: TaskRow; run?: undefined } | { run: AgentRun; task?: undefined });
+
+/// 명령과 맡긴 대화를 한 줄로 세운다. 답변이 필요한 일, 진행 중인 일, 끝난 일 순서이며 각각 최근 것이 먼저다.
+export function listJobs(tasks: readonly TaskRow[], runs: readonly AgentRun[]): { now: Job[]; done: Job[] } {
+    const jobs: Job[] = [
+        ...tasks.map((task) => ({ key: task.id, task, at: task.ended_at ?? task.started_at, running: task.status === "running", needsUser: false })),
+        ...runs.map((run) => ({ key: run.id, run, at: run.created_at, running: run.status === "running", needsUser: runLabel(run).needsUser })),
+    ].sort((a, b) => Number(b.needsUser) - Number(a.needsUser) || b.at.localeCompare(a.at));
+    return { now: jobs.filter((job) => job.running), done: jobs.filter((job) => !job.running) };
+}
+
+/// 이 대화에서 돌고 있거나 끝난 일: 백그라운드 명령과 하위 에이전트. 결과는 대화에도 note로 남는다.
+export function TasksPanel({ sessionId, projectId, open }: { sessionId: string; projectId: string; open: Opener }) {
     const tasks = useQuery<{ tasks: TaskRow[] }>(`tasks:${sessionId}`, () => api.get(`/sessions/${sessionId}/tasks`));
-    const [cmd, setCmd] = useState("");
+    const agents = useAgentRuns(sessionId);
     const [err, setErr] = useState<string | null>(null);
-    const [view, setView] = useState<string | null>(null);
-    const [attempt, setAttempt] = useState<{ command: string; key: string } | null>(null);
-    const [busy, setBusy] = useState(false);
-    const starting = useRef(false);
-    const list = tasks.data?.tasks ?? [];
-    const count = (status: TaskRow["status"]) => list.filter((t) => t.status === status).length;
-    const start = async () => {
-        if (starting.current || disabled || !cmd.trim()) return;
-        starting.current = true;
-        setBusy(true);
-        setErr(null);
-        const a = attempt ?? { command: cmd, key: newKey() };
-        setAttempt(a);
-        try {
-            await api.post(`/sessions/${sessionId}/tasks`, { command: a.command }, { key: a.key });
-            setAttempt(null);
-            setCmd("");
-        } catch (e) {
-            setErr(e instanceof ApiError ? e.message : "응답을 받지 못했습니다. 같은 요청의 결과를 다시 확인하세요.");
-            // 응답 유실·서버 오류·영속 결과 불명은 새 키로 실행하지 않는다.
-            if (e instanceof ApiError && e.status < 500 && e.code !== "result_unknown" && !e.retryable) setAttempt(null);
-        } finally {
-            starting.current = false;
-            setBusy(false);
-            tasks.reload();
-        }
-    };
-    const act = async (f: () => Promise<unknown>) => {
+    const [count, setCount] = useState(PAGE);
+    const { now, done } = listJobs(tasks.data?.tasks ?? [], agents.data?.runs ?? []);
+    const parent = agents.data?.parent;
+    const act = async (path: string, reload: () => void) => {
         setErr(null);
         try {
-            await f();
+            await api.post(path);
         } catch (e) {
-            setErr(e instanceof ApiError ? e.message : "작업 요청 실패");
+            setErr(e instanceof ApiError ? e.message : "응답을 받지 못했습니다. 상태를 다시 확인하세요.");
         }
-        tasks.reload();
+        reload();
     };
-    return (
-        <Panel data-testid="tasks-panel" title={<PanelHeading title="백그라운드 작업" count={list.length} />}>
-            {list.length > 0 && <PanelCounts testId="task-counts" metrics={[
-                { label: LABEL.running, count: count("running"), tone: "running" },
-                { label: LABEL.completed, count: count("completed"), tone: "success" },
-                { label: LABEL.failed, count: count("failed"), tone: "failure" },
-                { label: "시간 초과", count: count("timeout"), tone: "failure" },
-                { label: LABEL.unknown, count: count("unknown"), tone: "warning" },
-                { label: LABEL.cancelled, count: count("cancelled") },
-            ]} />}
-            <GroveStack as="form"
-                gap={1.5} direction="horizontal" align="center"
-                onSubmit={(e) => {
-                    e.preventDefault();
-                    void start();
-                }}
-            >
-                <TextInput label="백그라운드 명령" isLabelHidden placeholder="명령을 입력하세요" value={cmd} isDisabled={disabled || busy || attempt !== null} onChange={setCmd} />
-                <ServerActionButton type="submit" disabled={disabled || busy || attempt !== null || !cmd.trim()}>실행</ServerActionButton>
-            </GroveStack>
-            {err && <GroveText as="p" display="block" type="inherit" color="error" role="alert">{err}</GroveText>}
-            {attempt && !busy && <GroveStack direction="horizontal" align="center" gap={1.5} wrap="wrap">
-                <ServerActionButton variant="secondary" density="compact" disabled={disabled} onClick={() => void start()}>같은 요청 결과 확인</ServerActionButton>
-                <GroveButton variant="secondary" density="compact" onClick={() => { setAttempt(null); setCmd(""); setErr(null); }}>다른 명령 입력</GroveButton>
-                <GroveText type="supporting" color="secondary">기존 작업 상태는 아래 목록에서 확인하세요.</GroveText>
-            </GroveStack>}
-            {!tasks.data && <GroveText type="supporting" role="status" color={tasks.error ? "error" : "secondary"}>
-                {tasks.error ? "작업 목록을 불러오지 못했습니다." : "작업 불러오는 중…"}
-            </GroveText>}
-            {list.length > 20 && <GroveText type="supporting" color="secondary">최근 20개 작업</GroveText>}
-            {list.slice(0, 20).map((t) => (
-                <GroveStack key={t.id} gap={3} xstyle={styles.card} data-testid="task-row" data-status={t.status}>
-                    <GroveStack direction="horizontal" justify="between" align="center" gap={1} wrap="wrap">
-                        <strong {...stylex.props(t.status === "running" && styles.running, t.status === "completed" && styles.success,
-                            (t.status === "failed" || t.status === "timeout") && styles.failure, t.status === "unknown" && styles.warning)}>
-                            {LABEL[t.status]}{t.exit_code !== null && t.status !== "completed" ? ` (코드 ${t.exit_code})` : ""}
-                        </strong>
-                        <GroveText type="supporting" color="secondary">시작 <When at={t.started_at} absolute /></GroveText>
-                    </GroveStack>
-                    <GroveStack gap={1}>
-                        {t.script && <strong>script · {t.script.name} · r{t.script.revision}</strong>}
-                        <code {...stylex.props(styles.command)}>{t.command}</code>
-                        <GroveText type="supporting" color="secondary" data-testid="task-cwd">실행 위치: <code>{t.cwd}</code></GroveText>
-                        {t.status === "unknown" && <HintText type="supporting" color="warning" hint={t.reason}>프로세스가 남아 있을 수 있습니다</HintText>}
-                    </GroveStack>
-                    <GroveStack direction="horizontal" gap={2}>
-                        <GroveButton variant="secondary" xstyle={[styles.metric, styles.action]} aria-expanded={view === t.id}
-                            onClick={() => setView(view === t.id ? null : t.id)}>출력</GroveButton>
-                        {t.status === "running" && <PendingServerActionButton variant="secondary" xstyle={[styles.metric, styles.action]}
-                            pendingLabel="취소 요청 중…" action={() => act(() => api.post(`/tasks/${t.id}/cancel`))}>취소</PendingServerActionButton>}
-                    </GroveStack>
-                    {view === t.id && <TaskOutput id={t.id} />}
-                </GroveStack>
-            ))}
-        </Panel>
-    );
+    const openSession = (id: string, title: string) => open({ kind: "session", project_id: projectId, resource_id: id, title });
+    const row = (job: Job) => job.task
+        ? <TaskJob key={job.key} task={job.task} onCancel={() => act(`/tasks/${job.task.id}/cancel`, tasks.reload)} />
+        : <AgentJob key={job.key} run={job.run} onOpen={() => openSession(job.run.child_session_id, job.run.agent_id)}
+            onCancel={() => act(`/agent-runs/${job.run.id}/cancel`, agents.reload)} />;
+    const failed = tasks.error || agents.error;
+    const loading = !failed && (!tasks.data || !agents.data);
+    return <Stack gap={0} data-testid="tasks-panel">
+        {parent && <Stack direction="horizontal" align="center" gap={2} xstyle={styles.group}>
+            <Text type="inherit" color="inherit" maxLines={1} xstyle={[styles.text, styles.name]}>부모 대화가 맡긴 일이에요</Text>
+            <Button type="button" variant="secondary" density="compact" xstyle={styles.action} onClick={() => openSession(parent.parent_session_id, "부모 대화")}>부모 대화 열기</Button>
+        </Stack>}
+        {err && <Text as="p" display="block" color="error" role="alert">{err}</Text>}
+        {failed ? <Text type="supporting" color="error" role="alert">작업 목록을 불러오지 못했습니다.</Text>
+            : loading ? <Text type="supporting" color="secondary" role="status">불러오는 중…</Text>
+            : !now.length && !done.length && <Text type="supporting" color="secondary" role="status">뒤에서 돌고 있는 일이 없어요.</Text>}
+        {now.length > 0 && <Heading level={2} color="inherit" xstyle={styles.section}>지금</Heading>}
+        {now.map(row)}
+        {done.length > 0 && <Heading level={2} color="inherit" xstyle={styles.section}>끝난 일</Heading>}
+        {done.slice(0, count).map(row)}
+        {done.length > count && <Button type="button" appearance="choice" xstyle={styles.detailAction} onClick={() => setCount(count + PAGE)}>{done.length - count}개 더 보기</Button>}
+    </Stack>;
+}
+
+function TaskJob({ task: t, onCancel }: { task: TaskRow; onCancel: () => Promise<void> }) {
+    // 돌고 있는 일의 출력은 열지 않아도 보인다.
+    const [chosen, setChosen] = useState<boolean | null>(null);
+    const running = t.status === "running";
+    const shown = chosen ?? running;
+    const command = t.command.split("\n").find((line) => line.trim())?.trim() ?? t.command;
+    return <Stack gap={1} xstyle={styles.group} data-testid="task-row" data-status={t.status}>
+        <Stack direction="horizontal" align="center" gap={2}>
+            <Button type="button" appearance="navigation" xstyle={styles.head} aria-expanded={shown} onClick={() => setChosen(!shown)}>
+                <Stack as="span" gap={0} xstyle={styles.text}>
+                    <Text type="inherit" color="inherit" maxLines={1} xstyle={styles.name}>{t.script?.name ?? command}</Text>
+                    <Text type="inherit" color="inherit" maxLines={1} xstyle={styles.meta}>
+                        <Text type="inherit" color="inherit" xstyle={TONE[t.status]}>{LABEL[t.status]}{t.status === "failed" && t.exit_code !== null ? ` (코드 ${t.exit_code})` : ""}</Text>
+                        {t.ended_at && ` · ${formatDuration(Date.parse(t.ended_at) - Date.parse(t.started_at))}`} · <When at={t.ended_at ?? t.started_at} part="minute" titlePart="datetime" />{running && " 시작"}
+                    </Text>
+                </Stack>
+            </Button>
+            {running && <PendingServerActionButton type="button" variant="secondary" density="compact" xstyle={styles.action} pendingLabel="취소 중…" action={onCancel}>취소</PendingServerActionButton>}
+        </Stack>
+        {t.status === "unknown" && <HintText type="supporting" color="warning" hint={t.reason}>프로세스가 남아 있을 수 있습니다</HintText>}
+        {shown && <>
+            {(t.script || t.command.trim() !== command) && <code {...stylex.props(styles.command)}>{t.command}</code>}
+            <TaskOutput id={t.id} live={running} />
+            {t.cwd !== "." && <Text type="supporting" color="secondary" maxLines={1} data-testid="task-cwd">실행 위치: {t.cwd}</Text>}
+        </>}
+    </Stack>;
+}
+
+function AgentJob({ run, onOpen, onCancel }: { run: AgentRun; onOpen: () => void; onCancel: () => Promise<void> }) {
+    const { text, needsUser } = runLabel(run);
+    return <Stack direction="horizontal" align="center" gap={2} xstyle={styles.group} data-testid="agent-run" data-status={run.status} data-turn-status={run.turn_status ?? ""}>
+        <Button type="button" appearance="navigation" xstyle={styles.head} aria-label={`${run.agent_id} 대화 열기`} onClick={onOpen}>
+            <Stack as="span" gap={0} xstyle={styles.text}>
+                <Text type="inherit" color="inherit" maxLines={1} xstyle={styles.name}>{run.agent_id}</Text>
+                <Text type="inherit" color="inherit" maxLines={1} xstyle={styles.meta}>
+                    <Text type="inherit" color="inherit" xstyle={needsUser ? styles.waiting : TONE[run.status]}>{text}</Text> · 하위 에이전트 · <When at={run.created_at} part="minute" titlePart="datetime" />
+                </Text>
+            </Stack>
+        </Button>
+        {run.status === "running" && <PendingServerActionButton type="button" variant="secondary" density="compact" xstyle={styles.action} pendingLabel="취소 중…" action={onCancel}>취소</PendingServerActionButton>}
+        {needsUser && <Button type="button" density="compact" xstyle={styles.action} onClick={onOpen}>답변하기</Button>}
+    </Stack>;
 }
 
 type Chunk = { data: string; next_offset: number; eof: boolean; stored_bytes: number; dropped_bytes: number };
@@ -143,15 +145,24 @@ type OutputView = { text: string; next: number; info: Chunk };
 /// 최근 본 작업 출력. 로그는 offset 뒤에만 덧붙으므로, 다시 열면 보관한 출력을 바로 보여 주고 끝 offset부터 이어 읽는다.
 const taskOutputs = createContentCache<OutputView>({ maxBytes: 4 * 1024 * 1024, maxEntries: 30, size: (v) => textBytes(v.text) });
 
-function TaskOutput({ id }: { id: string }) {
-    const [stream, setStream] = useState<"stdout" | "stderr">("stdout");
+type Stream = "stdout" | "stderr";
+const LIVE_INTERVAL = 3000;
+
+function TaskOutput({ id, live }: { id: string; live: boolean }) {
+    const [stream, setStream] = useState<Stream>("stdout");
+    // 직접 고르기 전에는 내용이 있는 쪽을 보인다. 빌드 도구는 진행 상황을 stderr에만 쓰기도 한다.
+    const picked = useRef(false);
+    const box = useRef<HTMLDivElement>(null);
+    const follow = useRef(true);
+    const paneVisible = usePaneVisible(), pageVisible = usePageVisible();
+    const watching = live && paneVisible && pageVisible;
     const [view, setView] = useState<OutputView | null>(() => taskOutputs.get(`${id}\n${"stdout"}`) ?? null);
     const [error, setError] = useState<string | null>(null);
     const request = useRef(0);
     const shown = useRef(view);
     shown.current = view;
     // reload: 처음부터 다시 읽기, more: 다음 조각 이어 읽기, resume: 보관한 출력을 먼저 보여 주고 서버에서 이어서 확인.
-    const load = async (s: "stdout" | "stderr", mode: "reload" | "more" | "resume") => {
+    const load = async (s: Stream, mode: "reload" | "more" | "resume") => {
         const current = ++request.current;
         const owner = authGeneration();
         const key = `${id}\n${s}`;
@@ -180,24 +191,43 @@ function TaskOutput({ id }: { id: string }) {
         }
     };
     useEffect(() => {
-        void load("stdout", "resume");
+        void (async () => {
+            await load("stdout", "resume");
+            if (!picked.current && shown.current && !shown.current.text) { setStream("stderr"); await load("stderr", "resume"); }
+        })();
         return () => { request.current++; };
+        // 끝난 순간에도 마지막 출력을 이어 읽는다.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [id]);
+    }, [id, live]);
+    useEffect(() => {
+        if (!watching) return;
+        const timer = setInterval(() => {
+            if (picked.current || shown.current?.text) return void load(stream, "more");
+            const other = stream === "stdout" ? "stderr" : "stdout";
+            setStream(other);
+            void load(other, "resume");
+        }, LIVE_INTERVAL);
+        return () => clearInterval(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [watching, stream]);
     const text = view?.text ?? "";
     const info = view?.info ?? null;
-    return (
-        <GroveStack gap={0}>
-            <GroveStack direction="horizontal" align="center" gap={1.5} wrap="wrap">
-                {(["stdout", "stderr"] as const).map((s) => (
-                    <GroveButton key={s} appearance="choice" aria-pressed={stream === s} onClick={() => { setStream(s); void load(s, "resume"); }}>{s}</GroveButton>
-                ))}
-                <GroveButton variant="secondary" density="compact" onClick={() => void load(stream, "reload")}>새로고침</GroveButton>
-            </GroveStack>
-            {error && <GroveText as="p" display="block" type="inherit" color="error" role="alert">{error}</GroveText>}
-            <CodeBlock data-testid="task-output" code={text || (error ? "" : "(출력 없음)")} />
-            {info && !info.eof && <GroveButton variant="secondary" density="compact" onClick={() => void load(stream, "more")}>더 보기</GroveButton>}
-            {info && info.dropped_bytes > 0 && <GroveText as="p" display="block" type="supporting" color="secondary">출력이 커서 앞부분 {info.stored_bytes}바이트만 보관했습니다({info.dropped_bytes}바이트 생략).</GroveText>}
-        </GroveStack>
-    );
+    // 끝을 보고 있을 때만 새 출력을 따라간다.
+    useLayoutEffect(() => { if (live && follow.current && box.current) box.current.scrollTop = box.current.scrollHeight; }, [live, text]);
+    return <Stack gap={1}>
+        <Stack direction="horizontal" align="center" gap={1}>
+            {(["stdout", "stderr"] as const).map((s) => <Button type="button" key={s} appearance="choice" aria-pressed={stream === s}
+                onClick={() => { picked.current = true; setStream(s); void load(s, "resume"); }}>{s}</Button>)}
+        </Stack>
+        {error && <Stack direction="horizontal" align="center" gap={2}>
+            <Text type="inherit" color="error" role="alert">{error}</Text>
+            <Button type="button" variant="secondary" density="compact" onClick={() => void load(stream, "reload")}>다시 불러오기</Button>
+        </Stack>}
+        {!(error && !text) && <Stack gap={0} ref={box} xstyle={styles.output} onScroll={(event) => {
+            const node = event.currentTarget;
+            follow.current = node.scrollHeight - node.scrollTop - node.clientHeight < 24;
+        }}><CodeBlock data-testid="task-output" code={text || (view ? "(출력 없음)" : "불러오는 중…")} /></Stack>}
+        {!live && info && !info.eof && <Button type="button" variant="secondary" density="compact" onClick={() => void load(stream, "more")}>더 보기</Button>}
+        {info && info.dropped_bytes > 0 && <Text as="p" display="block" type="supporting" color="secondary">출력이 커서 앞부분 {info.stored_bytes}바이트만 보관했습니다({info.dropped_bytes}바이트 생략).</Text>}
+    </Stack>;
 }

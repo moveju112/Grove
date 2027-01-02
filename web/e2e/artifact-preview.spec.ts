@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { writeFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { frames } from "./fixture";
-import { apiCall, composerOption, ensureProfile, ensureProjects, login, openDetails, openProjectFiles, requireToolApproval, script, selectChoice } from "./helpers";
+import { apiCall, composerOption, ensureProfile, ensureProjects, login, openDetails, openProjectFiles, requireToolApproval, script, toolDock } from "./helpers";
 
 const html = `<!doctype html><html><head>
 <meta http-equiv="refresh" content="0;url=/artifact-probe?refresh">
@@ -74,9 +74,10 @@ test("모델 HTML 산출물을 승인 후 현재 프로젝트에서 미리 보�
     await expect(view.getByTestId("approval")).toContainText(name);
     await view.getByTestId("approval").getByRole("button", { name: "이번만 승인", exact: true }).click();
     await expect(view.getByTestId("msg-assistant").filter({ hasText: "artifact fixture complete" })).toHaveCount(1);
-    const changes = view.getByTestId("changes-panel");
+    const changes = toolDock(view).getByTestId("changes-panel");
     await openDetails(changes, "변경");
-    await changes.getByRole("button", { name: "산출물 열기", exact: true }).click();
+    await changes.getByTestId("change-row").getByRole("button", { expanded: false }).click();
+    await changes.getByRole("button", { name: "파일 열기", exact: true }).click();
     await expect(page.getByLabel("파일 내용")).toHaveValue(html);
     const { pane, frame } = await preview(page);
     await expect(frame.getByRole("heading", { name: "Artifact fixture", exact: true })).toBeVisible();

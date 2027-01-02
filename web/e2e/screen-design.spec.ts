@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { apiCall, composerOption, ensureProjects, login, openSettings, selectChoice, toolTrigger } from "./helpers";
+import { apiCall, composerOption, ensureProjects, login, openSettings, selectChoice, toolDock, toolTrigger } from "./helpers";
 
 for (const width of [390, 1400]) {
     for (const theme of ["light", "dark"] as const) {
@@ -39,7 +39,7 @@ for (const width of [390, 1400]) {
                 await view.getByRole("button", { name: "보내기", exact: true }).click();
                 await expect(view.getByTestId("msg-user")).toContainText("기존 대화 입력과 저장");
                 // 도구 탭은 열기 전까지 화면 높이를 차지하지 않는다.
-                await expect(view.getByTestId("tool-dock")).toBeHidden();
+                await expect(toolDock(view)).toBeHidden();
                 await expect(toolTrigger(view)).toBeVisible();
                 await page.screenshot({ path: info.outputPath("conversation.png"), fullPage: true });
                 await openSettings(page, "local");

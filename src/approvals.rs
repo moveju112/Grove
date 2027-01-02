@@ -516,18 +516,6 @@ pub fn spawn_execute(app: &App, call_id: String) -> JoinHandle<()> {
                     tx.commit()?; Ok(v)
                 }).await.map_err(|e|tools::ToolError::new(e.code,e.message))
             }
-            Ok(_) if call.name == "goal" => {
-                let (sid, args, now) = (call.session_id.clone(), call.target.clone(), app.now());
-                app.db
-                    .call(move |c| {
-                        let tx = c.transaction()?;
-                        let v = crate::goals::execute_tool(&tx, &now, &sid, &args)?;
-                        tx.commit()?;
-                        Ok(v)
-                    })
-                    .await
-                    .map_err(|e| tools::ToolError::new(if e.code == "not_found" { "not_found" } else { "invalid_arguments" }, e.message))
-            }
             Ok(_) if call.name == "recall" => {
                 let (sid,args) = (call.session_id.clone(),call.target.clone());
                 app.db.call(move |c| crate::recall::execute_tool(c,&sid,&args)).await
@@ -1062,7 +1050,7 @@ mod tests {
     #[test]
     fn parallel_execution_requires_known_read_only_effects() {
         for name in ["read","list","find","grep"] { assert!(parallel_safe(name),"{name}"); }
-        for name in ["write","edit","apply_patch","shell","agent","goal","ask_user","unknown"] {
+        for name in ["write","edit","apply_patch","shell","agent","ask_user","unknown"] {
             assert!(!parallel_safe(name),"{name}");
         }
     }

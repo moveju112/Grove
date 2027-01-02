@@ -430,9 +430,6 @@ export function applyEvent(e: EventRecord) {
         case "terminal.removed":
             if (pid) invalidate(`terminals:${pid}`);
             break;
-        case "goals.changed":
-            if (sid) invalidate(`goals:${sid}`);
-            break;
         case "followups.changed":
             if (sid) invalidate(`followups:${sid}`);
             break;
@@ -456,9 +453,6 @@ export function applyEvent(e: EventRecord) {
             if (sid) invalidate(`tasks:${sid}`);
             // 초기 설정 상태는 작업 상태에서 읽는다(PROJECT-010).
             if (pid) invalidate(`setup:${pid}`);
-            break;
-        case "remote_watch.changed":
-            if (sid) invalidate(`remote-watches:${sid}`);
             break;
         case "project_script.changed":
             if (pid) invalidate(`scripts:${pid}`);

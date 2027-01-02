@@ -20,6 +20,7 @@ import { LoadingBar } from "./LoadingScreen";
 import { Icon } from "./icons";
 import { DRAG_PROJECT, parseProjectDrag } from "../state/projectOrder";
 import { SessionActivityIndicator } from "./session-activity/SessionActivityIndicator";
+import { SidePanelHost } from "./ui/SidePanel";
 import { PaneToolsTarget } from "./ui/Controls";
 import { Kbd } from "../ui/Kbd";
 import { isActivityAnimated, usePrefs, type Prefs } from "../state/device";
@@ -277,6 +278,7 @@ function PaneView(p: ViewProps & { leaf: L.Leaf }) {
     return (
         <PaneVisibility.Provider value={visible}>
         <PaneToolsTarget.Provider value={p.narrow ? narrowTools : p.toolLeaf === leaf.id && (toolsTarget ?? false)}>
+        <SidePanelHost>
         <Stack as="section" gap={0} xstyle={splitStyles.pane} data-focused={focused} data-testid="pane" data-leaf={leaf.id}
             // pointer뿐 아니라 키보드(Tab) 포커스 진입도 현재 pane으로 삼아, 사이드바에서 여는 항목이 입력 중인 pane에 열리게 한다(PANE-006).
             onPointerDownCapture={() => {
@@ -409,6 +411,7 @@ function PaneView(p: ViewProps & { leaf: L.Leaf }) {
                 <SessionActivityIndicator key={active.id} sessionId={active.resource_id} visible={visible} viewportRef={viewport} />}
             </Stack>
         </Stack>
+        </SidePanelHost>
         </PaneToolsTarget.Provider>
         </PaneVisibility.Provider>
     );

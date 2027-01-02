@@ -1,4 +1,5 @@
-import { createContext, useContext, useId, useRef, useState, useSyncExternalStore, type HTMLAttributes, type ReactNode } from "react";
+import * as stylex from "@stylexjs/stylex";
+import { createContext, useCallback, useContext, useId, useRef, useState, useSyncExternalStore, type HTMLAttributes, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { CreationDialog } from "../create/CreationDialog";
 import { Icon } from "../icons";
@@ -12,6 +13,7 @@ import { Drawer } from "../../ui/Modal";
 import { TabList, Tab } from "../../ui/Tabs";
 import { Badge } from "../../ui/Badge";
 import { Card, type CardVariant } from "../../ui/Card";
+import { SidePanel } from "./SidePanel";
 import { controlStyles } from "./controls.stylex";
 import { chatLayout } from "../chat-layout.stylex";
 import { CONTEXT_TRIGGER } from "../../state/contextMenu";
@@ -97,7 +99,9 @@ export function ToolsTrigger() {
 }
 
 // 각 패널을 숨긴 채 유지해 탭 전환으로 미저장 입력·결과 불명 요청을 잃지 않는다.
-export function Workbench({ children, tools, label }: { children: ReactNode; tools: DockTool[]; label: string }) {
+export function Workbench({ children, tools, label, menu }: { children: ReactNode; tools: DockTool[]; label: string;
+    /** 탭 옆의 더보기 메뉴. 누르면 패널을 닫는 동작은 close를 부른다. */
+    menu?: (close: () => void) => ReactNode }) {
     const visible = usePaneVisible();
     const compact = useSyncExternalStore(subscribeNarrow, isNarrow, () => false);
     const [active, setActive] = useState<string | null>(null);
@@ -109,42 +113,50 @@ export function Workbench({ children, tools, label }: { children: ReactNode; too
         setVisited((previous) => new Set(previous).add(tool));
     };
     const id = useId();
-    const opened = active !== null && visible;
     const activity = tools.reduce((sum, tool) => sum + (tool.activity ?? 0), 0);
     const close = () => setActive(null);
     const toggle = () => {
         if (active) close();
         else if (tools[0]) select(last.current ?? tools[0].id);
     };
-    return <WorkbenchContext.Provider value={{ open: !!active, toggle, activity }}>
+    // 판(옆 패널·전체 화면 서랍)이 바뀌어도 내용을 내리지 않도록, 내용은 고정된 요소에 그리고 그 요소만 옮긴다.
+    const [holder] = useState(() => {
+        const node = document.createElement("div");
+        node.className = stylex.props(controlStyles.toolHolder).className ?? "";
+        return node;
+    });
+    const place = useCallback((node: HTMLElement | null) => { node?.append(holder); }, [holder]);
+    // 휴대폰에서 탭이 많으면 숨는 탭이 없도록 줄을 나눈다.
+    const rows = compact && tools.length > 4;
+    const body = <Stack gap={0} ref={place} xstyle={controlStyles.toolBody} />;
+    return <WorkbenchContext.Provider value={tools.length ? { open: !!active, toggle, activity } : null}>
     <Stack xstyle={chatLayout.workbench} data-ui="workbench">
         <Stack gap={3} xstyle={chatLayout.main} data-ui="workbench-main">{children}</Stack>
-        {/* 서버 기능 목록을 받기 전의 메인 대화처럼 도구가 아직 하나도 없을 수 있다. */}
-        {!!tools.length && <Drawer aria-label={label} isOpen={opened} onClose={close}
-            hasScrim={compact} width={compact ? "100%" : 480} padding={3}
-            isFullWidthOnMobile data-testid="tool-dock">
-            <Stack gap={3}>
-            <Stack direction="horizontal" align="center" gap={1}>
-                {/* 탭은 글자만 둔다. 넓은 화면은 한 줄, 좁은 화면은 가로로 넘기지 않고 4칸씩 줄바꿈한다(칸 배치는 global.css). */}
-                <TabList value={active ?? tools[0]!.id} onChange={select} aria-label={label} size={compact ? "lg" : "md"}
-                    isScrollable={!compact} data-tool-tabs={compact ? "rows" : "row"}
-                    xstyle={compact ? controlStyles.toolTabRows : undefined}>
+        {!tools.length ? null : compact
+            ? <Drawer aria-label={label} isOpen={!!active && visible} onClose={close} width="100%" padding={0} isFullWidthOnMobile data-testid="tool-dock">{body}</Drawer>
+            : <SidePanel label={label} isOpen={!!active} isVisible={visible} onClose={close} data-testid="tool-dock">{body}</SidePanel>}
+        {!!tools.length && createPortal(<>
+            <Stack direction="horizontal" align="center" gap={0} xstyle={[controlStyles.toolHead, compact && controlStyles.toolHeadTouch]}>
+                <TabList value={active ?? last.current ?? tools[0]!.id} onChange={select} aria-label={label} size={compact ? "lg" : "md"}
+                    isScrollable={!rows} data-tool-tabs={rows ? "rows" : "row"} xstyle={controlStyles.toolTabs}>
                     {tools.map((tool) => <Tab key={tool.id} value={tool.id} id={`${id}-${tool.id}-tab`}
                         onFocus={() => select(tool.id)}
-                        panelId={`${id}-${tool.id}`} label={tool.label} xstyle={compact ? controlStyles.toolTabCell : undefined}
-                        endContent={!!tool.activity && <Badge label={String(tool.activity)} aria-label={`진행 중 ${tool.activity}개`} />} />)}
+                        panelId={`${id}-${tool.id}`} label={tool.label} xstyle={compact ? controlStyles.toolTabTouch : undefined}
+                        endContent={!!tool.activity && <Text type="supporting" weight="bold" xstyle={controlStyles.toolCount} aria-label={`진행 중 ${tool.activity}개`}>{tool.activity}</Text>} />)}
                 </TabList>
-                {active && <Button type="button" variant="secondary" appearance="icon" aria-label="도구 패널 닫기" onClick={close}
-                    xstyle={compact ? controlStyles.toolCloseRows : controlStyles.toolClose}><Icon name="close" size={16} /></Button>}
+                {active && menu?.(close)}
+                {active && <Button type="button" variant="secondary" appearance="icon" density={compact ? "touch" : undefined} width={compact ? 44 : undefined}
+                    aria-label="도구 패널 닫기" title="닫기 (Esc)" onClick={close}><Icon name="close" size={16} /></Button>}
             </Stack>
-            {tools.map((tool) => <Stack gap={0} key={tool.id} id={`${id}-${tool.id}`} role="tabpanel" aria-labelledby={`${id}-${tool.id}-tab`}
-                hidden={active !== tool.id} maxWidth="100%">
-                <PaneVisibility.Provider value={visible && active === tool.id}>
-                    {(tool.lazy === false || visited.has(tool.id)) && (typeof tool.content === "function" ? tool.content(close) : tool.content)}
-                </PaneVisibility.Provider>
-            </Stack>)}
+            <Stack gap={0} isScrollable xstyle={controlStyles.toolScroll}>
+                {tools.map((tool) => <Stack gap={0} key={tool.id} id={`${id}-${tool.id}`} role="tabpanel" aria-labelledby={`${id}-${tool.id}-tab`}
+                    hidden={(active ?? last.current) !== tool.id} maxWidth="100%">
+                    <PaneVisibility.Provider value={visible && active === tool.id}>
+                        {(tool.lazy === false || visited.has(tool.id)) && (typeof tool.content === "function" ? tool.content(close) : tool.content)}
+                    </PaneVisibility.Provider>
+                </Stack>)}
             </Stack>
-        </Drawer>}
+        </>, holder)}
     </Stack>
     </WorkbenchContext.Provider>;
 }

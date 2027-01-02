@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { frames } from "./fixture";
-import { apiCall, composerOption, ensureProfile, login, openTool, script, splitNewConversation, startProjectConversation, state, toolTrigger } from "./helpers";
+import { apiCall, composerOption, ensureProfile, login, openTool, script, splitNewConversation, startProjectConversation, state, toolDock, toolTrigger } from "./helpers";
 import type { Layout } from "../app/state/layout";
 import { workspaceTabs, workspaceTabsKey } from "../app/state/workspaceTabs";
 
@@ -79,13 +79,13 @@ test("프로젝트에 도구 버튼 하나만 표시하고 선택한 영역의 �
     await openTool(right, "파일");
     await expect(toolTrigger(right)).toHaveAttribute("aria-expanded", "true");
     await expect(toolTrigger(left)).toHaveCount(0);
-    await right.getByRole("button", { name: "도구 패널 닫기", exact: true }).click();
+    await toolDock(right).getByRole("button", { name: "도구 패널 닫기", exact: true }).click();
     await expect(toolTrigger(right)).toBeFocused();
     await openTool(left, "변경");
     await expect(toolTrigger(left)).toHaveAttribute("aria-expanded", "true");
     await expect(toolTrigger(right)).toHaveCount(0);
-    await left.getByRole("button", { name: "도구 패널 닫기", exact: true }).click();
-    await expect(left.getByTestId("tool-dock")).toHaveJSProperty("open", false);
+    await toolDock(left).getByRole("button", { name: "도구 패널 닫기", exact: true }).click();
+    await expect(toolDock(left)).toBeHidden();
     await expect(left.getByLabel("메시지 입력")).toHaveValue("왼쪽 입력");
     await expect(right.getByLabel("메시지 입력")).toHaveValue("오른쪽 입력");
     await page.setViewportSize({ width: 932, height: 700 });

@@ -27,7 +27,7 @@ pub enum Effect {
     Execute,
     /// 자식 에이전트 위임(비용 발생). 승인 여부는 동작과 위임 정책으로 정한다(AGENT-014).
     Delegate,
-    /// 대화 데이터를 조회하거나 이 대화의 상태(Goal 등)만 바꾼다. 파일·프로세스 부작용은 없다.
+    /// 대화 데이터를 조회하거나 이 대화의 상태만 바꾼다. 파일·프로세스 부작용은 없다.
     Conversation,
 }
 
@@ -206,22 +206,6 @@ pub fn specs() -> Vec<ToolSpec> {
             }, "required": ["action"], "additionalProperties": false }),
         },
         ToolSpec {
-            name: "goal",
-            description: "이 대화의 Goal(할 일) 목록을 관리한다. action: list, add(title 또는 titles), update(id와 title/status: pending·in_progress·done·cancelled), reorder(ids 전체). \
-                실제로 끝낸 항목만 done으로 바꾼다.",
-            effect: Effect::Conversation,
-            cancellable: false,
-            max_output_bytes: 32 * 1024,
-            schema: json!({ "type": "object", "properties": {
-                "action": { "enum": ["list", "add", "update", "reorder"] },
-                "title": { "type": "string", "minLength": 1 },
-                "titles": { "type": "array", "maxItems": 50, "items": { "type": "string", "minLength": 1 } },
-                "id": { "type": "string", "minLength": 1 },
-                "status": { "enum": ["pending", "in_progress", "done", "cancelled"] },
-                "ids": { "type": "array", "maxItems": 100, "items": { "type": "string" } }
-            }, "required": ["action"], "additionalProperties": false }),
-        },
-        ToolSpec {
             name: "recall",
             description: "과거 대화 메시지와 Maintainer의 메모리를 키워드·기간으로 읽기 전용 검색한다. 사용자가 회상을 요청했거나 열린 판단에 근거가 필요할 때만 쓴다. \
                 기본은 현재 대화와 실제 상속한 원본의 분기 시점까지다. 사용자가 sessions.allow_unrelated를 허용한 경우만 다른 대화를 조회한다. \
@@ -387,7 +371,7 @@ pub fn plan(name: &str, args: &Value, root: &Path) -> ToolResult<(ToolSpec, Plan
         "agent" => plan_agent(args)?,
         "load_tool" => crate::deferred_tools::plan(args)?,
         "continue_later" => crate::continuations::plan(args)?,
-        "goal" | "recall" | "tool_output_read" => Planned { target: args.clone(), precondition: None },
+        "recall" | "tool_output_read" => Planned { target: args.clone(), precondition: None },
         "ask_user" => plan_ask(args)?,
         "web_fetch" => web_fetch::plan(args)?,
         _ => unreachable!(),

@@ -39,8 +39,6 @@ fn generate() -> String {
         decl::<grove::sessions::MessagePage>(),
         decl::<grove::sessions::SearchHit>(),
         decl::<grove::sessions::SearchPage>(),
-        decl::<grove::sessions::MessageHit>(),
-        decl::<grove::sessions::MessageHitPage>(),
         decl::<grove::main_chat::MainJob>(),
         decl::<grove::main_chat::MainChat>(),
         decl::<grove::workspace::RecentItem>(),
@@ -94,7 +92,6 @@ fn generate() -> String {
         decl::<grove::git::GitEntry>(),
         decl::<grove::git::GitStatusPage>(),
         decl::<grove::worktrees::Worktree>(),
-        decl::<grove::remote_watches::RemoteWatch>(),
     ];
     for d in decls {
         out.push_str(&d);

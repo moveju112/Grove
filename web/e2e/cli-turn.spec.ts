@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { FileChange } from "../app/api/generated";
-import { apiCall, ensureProjects, login, openTool, sessionView, state } from "./helpers";
+import { apiCall, ensureProjects, login, openTool, sessionView, state, toolDock } from "./helpers";
 
 test("CLI 활동 목록 없이 Codex 질문에 답하고 파일을 복구한 뒤 같은 프로세스에서 이어간다", async ({ page }) => {
     test.skip(process.env.GROVE_E2E_FAKE_CLI !== "1", "격리된 CLI fixture 필요");
@@ -43,9 +43,9 @@ test("CLI 활동 목록 없이 Codex 질문에 답하고 파일을 복구한 뒤
         ["snapshot-edit.txt", "modified"], ["snapshot-new.txt", "created"],
     ]);
     await openTool(view, "변경");
-    const panel = view.getByTestId("changes-panel");
+    const panel = toolDock(view).getByTestId("changes-panel");
     await expect(panel.getByTestId("change-row")).toHaveCount(2);
-    const undo = panel.getByRole("button", { name: "이 요청의 변경 되돌리기", exact: true });
+    const undo = panel.getByRole("button", { name: "이 요청 되돌리기", exact: true });
     const confirmation = () => {
         const result = page.waitForEvent("dialog").then(async (dialog) => {
             const message = dialog.message();
@@ -61,7 +61,7 @@ test("CLI 활동 목록 없이 Codex 질문에 답하고 파일을 복구한 뒤
     expect(await readFile(original, "utf8")).toBe("사용자 기존 수정\n");
     await expect(stat(created)).rejects.toMatchObject({ code: "ENOENT" });
     const redoConfirmation = confirmation();
-    await panel.getByRole("button", { name: "다시 적용", exact: true }).first().click();
+    await panel.getByRole("button", { name: "이 요청 다시 적용", exact: true }).click();
     expect(await redoConfirmation).toContain("다른 프로그램의 수정도 포함될 수 있습니다.");
     await expect(panel.locator('[data-testid="change-row"][data-state="applied"]')).toHaveCount(2);
     expect(await readFile(original, "utf8")).toBe("CLI 수정\n");

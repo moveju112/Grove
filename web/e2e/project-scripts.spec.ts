@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { apiCall, ensureProjects, login, openDetails, showProjectView } from "./helpers";
+import { apiCall, ensureProjects, login, openDetails, showProjectView, toolDock } from "./helpers";
 import type { ProjectScript } from "../app/state/projectScripts";
 
 async function setup(page: Page) {
@@ -46,18 +46,18 @@ test("script 저장·확인 취소는 실행하지 않고 확인 후 원래 프�
     expect(existsSync(join(f.root, f.counter))).toBe(false);
     await row.getByRole("button", { name: "실행 확인", exact: true }).click();
     await review.getByRole("button", { name: "이 명령 실행", exact: true }).click();
-    const tasks = page.getByTestId("session-view").getByTestId("tasks-panel");
+    const tasks = toolDock(page.getByTestId("session-view")).getByTestId("tasks-panel");
     await openDetails(tasks, "작업", page.getByTestId("session-view"));
     const task = tasks.getByTestId("task-row");
     await expect(task).toHaveAttribute("data-status", "completed");
-    await expect(task).toContainText(`script · ${f.name} · r1`);
-    await task.getByRole("button", { name: "출력", exact: true }).click();
+    await expect(task).toContainText(f.name);
+    await task.getByRole("button", { expanded: false }).click();
     await expect(task.getByTestId("task-output")).toContainText(f.root);
     expect(readFileSync(join(f.root, f.counter), "utf8")).toBe("x");
     expect(existsSync(join(f.other, f.counter))).toBe(false);
     await page.reload();
     await openDetails(tasks, "작업", page.getByTestId("session-view"));
-    await expect(tasks.getByTestId("task-row")).toContainText(`script · ${f.name} · r1`);
+    await expect(tasks.getByTestId("task-row")).toContainText(f.name);
 });
 
 // PROJECT-010: 초기 설정 script 지정은 실행하지 않고, 확인 뒤 실행·실패·재시도를 위치별 상태로 보인다.
@@ -123,7 +123,7 @@ for (const phase of ["session", "task"] as const) test(`${phase} 응답 유실 �
     await expect(f.panel.getByTestId("script-run-pending")).toHaveCount(1);
     expect(attempts).toHaveLength(1);
     await f.panel.getByRole("button", { name: "원래 실행 요청 결과 확인", exact: true }).click();
-    const tasks = page.getByTestId("session-view").getByTestId("tasks-panel");
+    const tasks = toolDock(page.getByTestId("session-view")).getByTestId("tasks-panel");
     await openDetails(tasks, "작업", page.getByTestId("session-view"));
     await expect(tasks.getByTestId("task-row")).toHaveCount(1);
     await expect(tasks.getByTestId("task-row")).toHaveAttribute("data-status", "completed");
@@ -151,7 +151,7 @@ test("확인 중 정의가 바뀌면 보던 명령을 유지하고 실행을 거
     await row.getByRole("button", { name: "실행 확인", exact: true }).click();
     await expect(review).toContainText(changed);
     await review.getByRole("button", { name: "이 명령 실행", exact: true }).click();
-    const tasks = page.getByTestId("session-view").getByTestId("tasks-panel");
+    const tasks = toolDock(page.getByTestId("session-view")).getByTestId("tasks-panel");
     await openDetails(tasks, "작업", page.getByTestId("session-view"));
     await expect(tasks.getByTestId("task-row")).toHaveAttribute("data-status", "completed");
     expect(readFileSync(join(f.root, f.counter), "utf8")).toBe("y");
