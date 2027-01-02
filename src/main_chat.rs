@@ -590,16 +590,30 @@ fn turn_model(c: &Connection, filter: &str, value: &str) -> ApiResult<Option<Mod
     ).optional()?)
 }
 
-/// 쓰던 대화의 모델, 그 프로젝트에서 마지막에 쓴 모델, 프로젝트 기본 모델 순서로 정한다.
+/// 사용자가 어느 대화에서든 직접 보낼 때 마지막에 쓴 모델. 메인에 한 말과 메인·예약·자동 이어가기가 시작한 턴은 치지 않는다.
+/// 지난 글은 압축돼 있을 수 있어 최신 턴부터 하나씩 풀어 본다.
+fn last_used_model(c: &Connection) -> ApiResult<Option<ModelSelection>> {
+    let mut turns = c.prepare("SELECT t.id,t.request_message_id FROM turns t JOIN sessions s ON s.id=t.session_id \
+        WHERE s.project_id!=?1 AND t.profile_id IS NOT NULL AND t.agent_id IS NULL ORDER BY t.created_at DESC, t.rowid DESC")?;
+    let mut rows = turns.query([PROJECT])?;
+    while let Some(row) = rows.next()? {
+        let spoken: bool = c.query_row("SELECT COALESCE(json_extract(content,'$.source.kind'),'followup') IN ('followup','retry','continue') \
+            FROM message_history WHERE id=?1", [row.get::<_, String>(1)?], |r| r.get(0))?;
+        if spoken { return turn_model(c, "t.id=?1", &row.get::<_, String>(0)?); }
+    }
+    Ok(None)
+}
+
+/// 쓰던 대화의 모델, 그 프로젝트에서 마지막에 쓴 모델, 프로젝트 기본 모델, 사용자가 다른 대화에서 마지막에 쓴 모델 순서로 정한다.
 /// 모두 없으면 메인이 쓰는 연결의 기본 모델로 일한다. 맡길 곳만 정하려고 고른 가벼운 모델을 실제 일에 넘기지 않는다.
 fn pick_model(c: &Connection, job: &MainJob, fallback: ModelSelection) -> ApiResult<ModelSelection> {
     let chosen = match &job.session_id { Some(id) => turn_model(c, "t.session_id=?1", id)?, None => None };
     let chosen = match chosen { Some(v) => Some(v), None => turn_model(c, "s.project_id=?1", &job.project_id)? };
     let configured = crate::settings::effective(c, "model.default_profile", Some(&job.project_id), None)?;
     let configured = configured.as_str().filter(|s| !s.is_empty()).map(|id| ModelSelection::from_profile(id.into()));
-    Ok(chosen.into_iter().chain(configured)
-        .find(|selection| crate::models::get_enabled_profile(c, &selection.profile_id).is_ok())
-        .unwrap_or_else(|| ModelSelection::from_profile(fallback.profile_id)))
+    let usable = |selection: &ModelSelection| crate::models::get_enabled_profile(c, &selection.profile_id).is_ok();
+    if let Some(selection) = chosen.into_iter().chain(configured).find(usable) { return Ok(selection); }
+    Ok(last_used_model(c)?.filter(usable).unwrap_or_else(|| ModelSelection::from_profile(fallback.profile_id)))
 }
 
 /// 오래 쉰 긴 대화에서 새 대화로 넘길 요지. 모델을 부르지 않고 마지막 요청과 답변만 옮긴다.
