@@ -199,10 +199,6 @@ for (const width of [390, 1280]) {
                 await expect(head).toBeFocused();
                 await view.getByLabel("메시지 입력").fill("");
                 await page.setViewportSize({ width, height: 900 });
-                // 새 대화는 시작할 프로젝트부터 고른다.
-                await page.locator('[data-ui="new-chat"]').click();
-                await shot("6-새대화");
-                await page.keyboard.press("Escape");
                 await head.click();
                 await peek.getByRole("button", { name: "이 대화로 이동", exact: true }).click();
             }
@@ -210,8 +206,26 @@ for (const width of [390, 1280]) {
             await expect(page.getByTestId("session-view").filter({ visible: true })).toContainText("5분으로 바꿨어.");
             await shot("7-대화");
             if (width >= 760) {
-                await page.getByTestId("main-chat-entry").click();
-                await page.locator('[data-ui="new-chat"]').click();
+                // 맡긴 대화는 열어 봐도 최근에 없고, 직접 말하면 그때부터 나온다.
+                const listed = page.getByTestId("recent-item").filter({ hasText: "알림 묶어 보내기" });
+                const read = page.waitForResponse((r) => r.url().includes("/recent?") && r.url().includes("direct=true"));
+                await page.getByRole("button", { name: /^최근 .* 범위$/ }).and(page.locator('[aria-pressed="false"]')).first().click();
+                await read;
+                await expect(listed).toHaveCount(0);
+                const direct = sessionView(page, worked);
+                await script({ marker: `직접-${mark}`, frames: frames.text(["직접 답했어."]) });
+                await direct.getByLabel("메시지 입력").fill(`직접-${mark} 하나만 더`);
+                await direct.getByRole("button", { name: "보내기", exact: true }).click();
+                await expect(direct).toContainText("직접 답했어.");
+                await expect(listed).toHaveCount(1);
+                await shot("8-최근");
+            }
+            if (width < 760) {
+                // 새 대화는 시작할 프로젝트부터 고른다.
+                await page.getByRole("button", { name: "사이드바", exact: true }).click();
+                await page.getByTestId("main-chat-entry").filter({ visible: true }).click();
+                await page.getByRole("banner").getByRole("button", { name: "새 대화", exact: true }).click();
+                await shot("9-새대화");
                 await page.getByRole("menuitem", { name: pay.name, exact: true }).click();
                 await expect(page.getByTestId("project-view").filter({ visible: true })).toBeVisible();
             }

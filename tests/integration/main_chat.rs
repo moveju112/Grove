@@ -194,6 +194,91 @@ async fn attachments_follow_the_work_and_unknown_targets_are_reported() {
     assert!(text.starts_with("맡길게.") && text.contains("맡길 곳을 정하지 못한"), "{text}");
 }
 
+/// 최근 목록(`direct=true`)은 사용자가 직접 말한 대화만 담고, Canopy가 보낸 일은 순서·범위·숨김을 바꾸지 않는다.
+#[tokio::test]
+async fn recent_lists_only_chats_the_user_spoke_in() {
+    let t = setup().await;
+    let a = id(&t.s.create_project("a").await);
+    let (own, newer) = (id(&t.s.create_session(&a).await), id(&t.s.create_session(&a).await));
+    let touch = |session: String, project: String, reopen: bool| {
+        let s = &t.s;
+        async move {
+            let (status, v) = s.post("/api/v1/recent/touch", json!({ "kind": "session", "project_id": project, "resource_id": session, "reopen": reopen })).await;
+            assert_eq!(status, StatusCode::OK, "{v}");
+            v
+        }
+    };
+    let list = |query: &'static str| {
+        let s = &t.s;
+        async move {
+            let (_, v) = s.get(&format!("/api/v1/recent?{query}")).await;
+            v["items"].as_array().unwrap().iter().map(|i| i["resource_id"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+        }
+    };
+    let say = |session: String, text: &'static str| {
+        let s = &t.s;
+        async move {
+            let (status, v) = s.post(&format!("/api/v1/sessions/{session}/messages"), json!({ "text": text })).await;
+            assert_eq!(status, StatusCode::CREATED, "{v}");
+        }
+    };
+    for session in [&own, &newer] {
+        say(session.clone(), "직접 쓴 말").await;
+        touch(session.clone(), a.clone(), true).await;
+    }
+    touch(t.main.clone(), "main".into(), true).await;
+    assert_eq!(list("filter=all").await, [newer.clone(), own.clone()], "Canopy는 어느 조회에도 없다");
+
+    // 새로 맡긴 대화는 들여다봐도 최근에 없고, 탭 상태가 쓰는 전체 조회에는 있다.
+    t.f.push_for(MAIN, jobs("", json!([{ "project": key(&a), "title": "맡긴 일", "task": "새-작업" }])));
+    t.f.push_for("새-작업", fixture::text("새 답"));
+    t.ask("맡아 줘").await;
+    let handed = t.answers(1).await[0]["session_id"].as_str().unwrap().to_owned();
+    touch(handed.clone(), a.clone(), false).await;
+    let (gated, release) = fixture::gated_text("다시 답");
+    t.f.push_for("새-작업", gated);
+    t.reply(&handed, "다시-작업").await;
+    running(&t, "다시-작업").await;
+    t.reply(&handed, "맡긴-합친-말").await;
+    t.f.push_for("새-작업", fixture::text("맡긴 합친 답"));
+    release.send_replace(true);
+    t.answers(2).await;
+    assert!(t.f.requests().iter().any(|r| r.to_string().contains("맡긴-합친-말")));
+    assert!(list("filter=all").await.contains(&handed));
+    assert_eq!(list("direct=true").await, [newer.clone(), own.clone()]);
+
+    // 직접 쓰던 대화에 Canopy가 일을 이어도 자리와 시각은 그대로고, 진행 중이어도 시간 범위 밖이면 나오지 않는다.
+    let (gated, release) = fixture::gated_text("이은 답");
+    t.f.push_for("이은-작업", gated);
+    t.reply(&own, "이은-작업").await;
+    assert_eq!(list("direct=true").await, [newer.clone(), own.clone()]);
+    assert!(list("direct=true&since=2999-01-01T00:00:00Z").await.is_empty());
+    // 진행 중인 일에 Canopy가 합친 말도 직접 말한 것이 아니다.
+    running(&t, "이은-작업").await;
+    t.reply(&own, "합친-말").await;
+    t.f.push_for("이은-작업", fixture::text("합친 답"));
+    release.send_replace(true);
+    t.answers(3).await;
+    assert_eq!(list("direct=true").await, [newer.clone(), own.clone()]);
+
+    // Canopy에서 답을 읽어 숨긴 채 만들어진 항목도, 그 대화에 직접 말하면 최근에 나온다.
+    t.f.push_for(MAIN, jobs("", json!([{ "project": key(&a), "title": "읽은 일", "task": "읽은-작업" }])));
+    t.f.push_for("읽은-작업", fixture::text("읽은 답"));
+    t.ask("하나 더").await;
+    let read = t.answers(4).await[3]["session_id"].as_str().unwrap().to_owned();
+    let seq = t.messages().await.last().unwrap()["seq"].clone();
+    assert_eq!(t.s.post("/api/v1/main/seen", json!({ "seq": seq })).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(list("direct=true").await, [newer.clone(), own.clone()]);
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    say(read.clone(), "직접 이어서").await;
+    say(handed.clone(), "여기도").await;
+    touch(read.clone(), a.clone(), false).await;
+    assert_eq!(list("direct=true").await, [handed.clone(), read.clone(), newer.clone(), own.clone()]);
+    // 맡긴 대화는 프로젝트의 지난 대화에서 계속 찾는다.
+    let (_, all) = t.s.get(&format!("/api/v1/projects/{a}/sessions")).await;
+    assert_eq!(all["items"].as_array().unwrap().len(), 4, "{all}");
+}
+
 #[tokio::test]
 async fn long_idle_chat_hands_over_its_gist_to_a_new_chat() {
     let t = setup().await;

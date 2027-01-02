@@ -1405,6 +1405,11 @@ pub const MIGRATIONS: &[&str] = &[
     ALTER TABLE main_jobs ADD COLUMN merged_into TEXT REFERENCES main_jobs(id) ON DELETE CASCADE;
     CREATE INDEX main_jobs_merged ON main_jobs(merged_into) WHERE merged_into IS NOT NULL;
     "#,
+    // 메인에서 답변을 읽어 숨긴 채 만든 최근 항목에 숨긴 시각을 채운다. 그 뒤 직접 말한 대화는 다시 보인다.
+    r#"
+    UPDATE recent_items SET hidden_at = (SELECT MIN(j.created_at) FROM main_jobs j WHERE j.session_id = recent_items.resource_id)
+        WHERE kind = 'session' AND hidden = 1 AND hidden_at IS NULL;
+    "#,
     // 같은 프로젝트의 별개 일을 동시에 하는 임시 작업 폴더. parallel=0인 일은 앞선 일이 모두 끝난 뒤 혼자 한다.
     r#"
     ALTER TABLE main_jobs ADD COLUMN parallel INTEGER NOT NULL DEFAULT 0 CHECK (parallel IN (0,1));
@@ -1514,6 +1519,24 @@ mod tests {
         assert_eq!(read("SELECT title FROM sessions WHERE id='s'"), "Canopy");
         assert_eq!(read("SELECT name FROM projects WHERE id='p'"), "메인");
         assert_eq!(read("SELECT title FROM sessions WHERE id='q'"), "메인");
+    }
+
+    #[test]
+    fn hidden_recent_from_main_gets_a_hide_time_but_older_hides_stay() {
+        let c = rusqlite::Connection::open_in_memory().unwrap();
+        let index = super::MIGRATIONS.iter().position(|sql| sql.contains("UPDATE recent_items SET hidden_at")).unwrap();
+        for sql in &super::MIGRATIONS[..index] { c.execute_batch(sql).unwrap(); }
+        c.execute_batch("
+            INSERT INTO projects (id,name,root_path,created_at,updated_at) VALUES ('main','Canopy','/m','t','t'), ('p','p','/p','t','t');
+            INSERT INTO sessions (id,project_id,title,created_at,updated_at) VALUES ('m','main','Canopy','t','t'), ('a','p','a','t','t'), ('b','p','b','t','t');
+            INSERT INTO main_jobs (id,main_session_id,project_id,session_id,title,text,model,owner_key,status,created_at,updated_at)
+                VALUES ('j','m','p','a','a','a','{}','o','completed','2027-01-01T00:00:00Z','t');
+            INSERT INTO recent_items (id,kind,project_id,resource_id,title,last_access_at,hidden) VALUES ('a','session','p','a','a','t',1), ('b','session','p','b','b','t',1);
+        ").unwrap();
+        c.execute_batch(super::MIGRATIONS[index]).unwrap();
+        let hidden_at = |id: &str| c.query_row("SELECT hidden_at FROM recent_items WHERE id=?1", [id], |row| row.get::<_, Option<String>>(0)).unwrap();
+        assert_eq!(hidden_at("a").as_deref(), Some("2027-01-01T00:00:00Z"));
+        assert_eq!(hidden_at("b"), None);
     }
 
     #[test]
