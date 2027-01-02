@@ -1,7 +1,7 @@
 import { type ReactNode, Suspense, useState } from "react";
 import { ChatMessage } from "../ui/Chat";
 import { api } from "../api/client";
-import type { HeldWork, MainJob, Project, ToolCallRow } from "../api/generated";
+import type { HeldWork, MainJob, ModelProfile, ModelSelection, Project, ToolCallRow } from "../api/generated";
 import { Button } from "../design/Button";
 import { isActivityAnimated, usePrefs } from "../state/device";
 import { MAIN_PROJECT, MAIN_TITLE, targetLabel, useMainChat, useMainJobs, waitingLabel, type MainAnswer, type MainTarget } from "../state/mainChat";
@@ -22,6 +22,8 @@ import { mainStyles } from "./main-chat.stylex";
 import { sidePanelStyles } from "./ui/side-panel.stylex";
 import { useMainPeek } from "./MainPeek";
 import { FileLinkContext, FileRefContext, Markdown } from "./Markdown";
+import { catalogModel, effortLabel } from "./model-catalog";
+import { useModelCatalog } from "./ModelSelect";
 import { useServerBlockReason } from "./pwa/lifecycle";
 import { ServerActionButton } from "./pwa/ServerActionButton";
 import { QuestionCard } from "./QuestionCard";
@@ -55,6 +57,17 @@ function JobHead({ target, sessionId, state, tone, open }: {
     </Button>;
 }
 
+/// 맡긴 일을 한 모델. 입력창의 Canopy 모델과 다를 수 있어 일마다 적는다.
+function JobModel({ model }: { model: ModelSelection }) {
+    const profiles = useQuery<ModelProfile[]>("profiles", () => api.get("/model-profiles"));
+    const profile = profiles.data?.find((item) => item.id === model.profile_id);
+    const catalog = useModelCatalog(profile);
+    const id = model.model ?? profile?.model;
+    const name = catalogModel(catalog.data?.models, profile, id === "default" ? null : id)?.name ?? (id === "default" ? profile?.name : id);
+    if (!name) return null;
+    return <Text type="supporting" color="secondary" maxLines={1} xstyle={mainStyles.model} data-testid="main-job-model">{name}{model.effort && model.effort !== "auto" && ` ${effortLabel(model.effort)}`}</Text>;
+}
+
 /// 맡긴 일의 답변 전체. 이어서 말하기는 메인 모델을 거치지 않고 이 대화로 바로 보낸다.
 export function MainAnswerMessage({ answer, at, open, onReply, act }: {
     answer: MainAnswer; at: string; open: Opener; onReply: (target: MainTarget) => void; act: (f: () => Promise<unknown>) => Promise<void>;
@@ -78,9 +91,10 @@ export function MainAnswerMessage({ answer, at, open, onReply, act }: {
         {answer.notice && <Text as="p" display="block" color="secondary">{answer.notice}</Text>}
         {!!answer.attachments?.length && <AttachmentList attachments={answer.attachments} gallery />}
         {held && <HeldChoice held={held} act={act} />}
-        {(target || answer.text) && <Stack direction="horizontal" align="center" gap={1} xstyle={mainStyles.actions}>
+        {(target || answer.text || answer.model) && <Stack direction="horizontal" align="center" gap={1} xstyle={mainStyles.actions}>
             {target && <ServerActionButton appearance="choice" xstyle={mainStyles.action} onClick={() => onReply(target)}><Icon name="reply" size={16} />이어서 말하기</ServerActionButton>}
             {answer.text && <MessageCopyButton text={answer.text} />}
+            {answer.model && <JobModel model={answer.model} />}
         </Stack>}
     </ChatMessage>;
 }
@@ -156,6 +170,7 @@ function LiveJob({ job, waiting, copyId, open, act }: {
                 }}
                 onRefresh={async (row) => { await api.get<ToolCallRow>(`/tool-calls/${row.id}`); calls.reload(); }} />)}
         </Stack>}
+        {job.model && <JobModel model={job.model} />}
     </ChatMessage>;
 }
 

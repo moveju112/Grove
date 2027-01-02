@@ -114,6 +114,25 @@ async fn project_photo_is_revisioned_and_only_the_current_png_is_served() {
     assert_eq!(server.get(&photo).await.0, StatusCode::NOT_FOUND);
 }
 
+/// 폴더에 앱 아이콘이 있으면 추가할 때 바로 쓰고, 사용자가 지우면 글자 아이콘으로 돌아간다.
+#[tokio::test]
+async fn adding_a_project_uses_the_app_icon_in_its_folder() {
+    let server = TestServer::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("web/public")).unwrap();
+    image::RgbaImage::from_pixel(192, 192, image::Rgba([0, 0, 0, 0])).save(dir.path().join("web/public/icon-192.png")).unwrap();
+    let (status, project) = server.post("/api/v1/projects", json!({ "root_path": dir.path() })).await;
+    assert_eq!(status, StatusCode::CREATED, "{project}");
+    let path = format!("/api/v1/projects/{}", project["id"].as_str().unwrap());
+    let photo = format!("{path}/icon/{}", project["icon_photo_sha256"].as_str().unwrap());
+    let image = server.raw(Method::GET, &photo, None, None, None).await;
+    assert_eq!(image.status(), StatusCode::OK);
+    assert!(image.bytes().await.unwrap().starts_with(b"\x89PNG\r\n\x1a\n"));
+    let (status, reset) = server.send(Method::PATCH, &path, json!({ "expected_revision": project["revision"], "icon_photo_base64": null })).await;
+    assert_eq!(status, StatusCode::OK, "{reset}");
+    assert!(reset.get("icon_photo_sha256").is_none());
+}
+
 /// PROJECT-008: 작업공간 고정과 색상 라벨의 생성·다중 할당·이름/색 수정·충돌 거절·삭제 영향.
 #[tokio::test]
 async fn pin_and_labels_create_assign_edit_and_delete() {

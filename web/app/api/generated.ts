@@ -163,7 +163,11 @@ asking?: boolean,
 /**
  * 일은 끝났고 원래 폴더에 합칠 차례면 true. 아니면 생략한다.
  */
-merging?: boolean, };
+merging?: boolean,
+/**
+ * 이 일을 하는 모델과 추론 강도. 아직 시작하지 않아 정해지지 않았으면 생략한다.
+ */
+model?: ModelSelection, };
 
 export type MainChat = { project_id: string, session_id: string,
 /**

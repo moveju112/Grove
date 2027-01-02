@@ -9,6 +9,7 @@ use crate::auth::Principal;
 use crate::error::{ApiError, ApiResult};
 use crate::events;
 use crate::idem;
+use crate::project_icon::Photo;
 use axum::Json;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use axum::extract::{Path, Query, State};
@@ -209,20 +210,34 @@ pub async fn create(
         return Err(ApiError::invalid("이름은 120자 이하여야 합니다"));
     }
     let h = idem::body_hash("project.create", &json!({ "root": root, "name": name }));
-    idem::run(&app, &p, &headers, &h, move |tx, now| Ok((StatusCode::CREATED, serde_json::to_value(insert(tx, now, &root, &name)?)?))).await
+    let icon = crate::project_icon::detect(&root).await;
+    idem::run(&app, &p, &headers, &h, move |tx, now| Ok((StatusCode::CREATED, serde_json::to_value(insert(tx, now, &root, &name, icon.as_ref())?)?))).await
 }
 
 /// 정규화한 root로 프로젝트를 등록한다(같은 경로는 `already_exists`). 등록·clone이 같은 규칙을 쓴다.
-pub(crate) fn insert(tx: &Connection, now: &str, root: &str, name: &str) -> ApiResult<Project> {
+/// `icon`은 폴더에서 찾은 아이콘이며, 사용자가 올린 사진과 같은 자리에 저장해 같은 메뉴로 바꾸거나 지운다.
+pub(crate) fn insert(tx: &Connection, now: &str, root: &str, name: &str, icon: Option<&Photo>) -> ApiResult<Project> {
     let existing: Option<String> = tx.query_row("SELECT id FROM projects WHERE root_path = ?1", params![root], |r| r.get(0)).optional()?;
     if let Some(id) = existing {
         return Err(ApiError::conflict("already_exists", "이미 등록된 경로입니다").with_details(json!({ "id": id })));
     }
     let id = crate::util::new_id();
     tx.execute("INSERT INTO projects (id, name, root_path, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4)", params![id, name, root, now])?;
+    if icon.is_some() { set_photo(tx, &id, icon)?; }
     let proj = get(tx, &id)?;
     events::append(tx, now, "project.created", Some(&id), None, &serde_json::to_value(&proj)?)?;
     Ok(proj)
+}
+
+fn set_photo(tx: &Connection, id: &str, photo: Option<&Photo>) -> ApiResult<()> {
+    if let Some((png, _)) = photo {
+        tx.execute("INSERT INTO project_icon_photos(project_id,png) VALUES(?1,?2)
+                    ON CONFLICT(project_id) DO UPDATE SET png=excluded.png", params![id, png])?;
+    } else {
+        tx.execute("DELETE FROM project_icon_photos WHERE project_id=?1", params![id])?;
+    }
+    tx.execute("UPDATE projects SET icon_photo_sha256=?2 WHERE id=?1", params![id, photo.map(|(_, sha)| sha)])?;
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -423,15 +438,7 @@ pub async fn update(
         if let Some(color) = body.icon_color {
             tx.execute("UPDATE projects SET icon_color=?2 WHERE id=?1", params![id, color])?;
         }
-        if let Some(change) = &photo {
-            if let Some((png, _)) = change {
-                tx.execute("INSERT INTO project_icon_photos(project_id,png) VALUES(?1,?2)
-                            ON CONFLICT(project_id) DO UPDATE SET png=excluded.png", params![id, png])?;
-            } else {
-                tx.execute("DELETE FROM project_icon_photos WHERE project_id=?1", params![id])?;
-            }
-            tx.execute("UPDATE projects SET icon_photo_sha256=?2 WHERE id=?1", params![id, change.as_ref().map(|(_, sha)| sha)])?;
-        }
+        if let Some(change) = &photo { set_photo(tx, &id, change.as_ref())?; }
         if let Some(folder) = &folder_id {
             if let Some(id) = folder { crate::project_folders::get(tx, id)?; }
             tx.execute("UPDATE projects SET folder_id=?2 WHERE id=?1", params![id, folder])?;

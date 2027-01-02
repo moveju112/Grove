@@ -50,7 +50,7 @@ export function ProjectIcon({ project, size = 16, draftPhoto }: {
     const initial = initialSegment?.segment(title).containing(0)?.segment ?? [...title][0] ?? "?";
     return <Stack as="span" gap={0} align="center" justify="center" width={size} height={size}
         aria-hidden="true" data-testid="project-icon"
-        xstyle={[styles.tile, size === 20 && styles.rail, size === 32 && styles.row, styles.fontSize(Math.round(size * (size === 32 ? 0.45 : 0.7))), styles.tint(tint.ink, tint.background)]}>
+        xstyle={[styles.tile, size === 20 && styles.rail, size === 32 && styles.row, styles.fontSize(Math.round(size * (size === 32 ? 0.45 : 0.7))), !src && styles.tint(tint.ink, tint.background)]}>
         {src ? <img alt="" draggable={false} src={src} {...stylex.props(styles.image)} /> : (icon || initial)}
     </Stack>;
 }

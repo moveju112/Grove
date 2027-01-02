@@ -1,12 +1,12 @@
 import { Stack as GroveStack } from "../ui/Stack";
 import { Popover, PopoverSurface, useDisclosure } from "../ui/Popover";
 import * as stylex from "@stylexjs/stylex";
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuDivider, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSubMenu } from "../ui/Menu";
 import { Text as GroveText } from "../ui/Text";
 import { Kbd } from "../ui/Kbd";
 import { Button } from "../design/Button";
-import { Icon } from "./icons";
+import { Icon, type IconName } from "./icons";
 import { composerStyles } from "./composer.stylex";
 import type { AvailableModel, ModelCatalog, ModelFavorite, ModelProfile } from "../api/generated";
 import { api } from "../api/client";
@@ -97,13 +97,14 @@ function ProfileModels({ profile, profileId, model, onChange, includeDefault = f
     </DropdownMenuSubMenu>;
 }
 
-function ModelSummary({ name, protocol, effort, fast, measuring = false }: {
-    name: string; protocol?: string; effort?: SendOptions["effort"]; fast: boolean; measuring?: boolean;
+export type ModelLabel = { icon: IconName; full: string; short: string };
+
+function ModelSummary({ name, label, protocol, fast, measuring = false }: {
+    name: string; label?: ReactNode; protocol?: string; fast: boolean; measuring?: boolean;
 }) {
     return <GroveStack as="span" direction="horizontal" align="center" wrap="wrap" gap={1} xstyle={composerStyles.modelName}>
-        {providerIcon(protocol)}
+        {label ?? providerIcon(protocol)}
         <GroveText as="span" type="inherit" data-testid={measuring ? undefined : "model-summary"}>{name}</GroveText>
-        {effort && <GroveText as="span" type="inherit" color="secondary">· {effortLabel(effort)}</GroveText>}
         {fast && <GroveStack as="span" direction="horizontal" align="center" gap={0} role="img" aria-label="Fast 켜짐">
             <Icon name="fast" size={14} color="blue" />
         </GroveStack>}
@@ -200,7 +201,7 @@ export function EffortScale({ effort, stops, onChange }: { effort: string; stops
     </div>;
 }
 
-export function ModelSelect({ profiles, profileId, model, effort, fast = false, ready, save, onChange, onFavorite, children, onExpandedChange, effortStops, effortShortcut = false, onEffort }: {
+export function ModelSelect({ label, profiles, profileId, model, effort, fast = false, ready, save, onChange, onFavorite, children, onExpandedChange, effortStops, effortShortcut = false, onEffort }: {
     profiles: ModelProfile[]; profileId: string | null; model?: string | null;
     effort?: SendOptions["effort"]; fast?: boolean;
     effortStops?: string[]; effortShortcut?: boolean; onEffort?: (value: string) => void;
@@ -208,6 +209,8 @@ export function ModelSelect({ profiles, profileId, model, effort, fast = false, 
     onChange: (profileId: string, model: string | null) => void;
     onFavorite: (favorite: ModelFavorite) => void;
     children?: ReactNode;
+    /// 모델 이름 앞의 이름표. 공급자 기호를 대신한다.
+    label?: ModelLabel;
     onExpandedChange: (expanded: boolean) => void;
 }) {
     const settingsId = useId();
@@ -216,6 +219,8 @@ export function ModelSelect({ profiles, profileId, model, effort, fast = false, 
     const [menuClearance, setMenuClearance] = useState(0);
     const trigger = useRef<HTMLButtonElement>(null);
     const measurement = useRef<HTMLSpanElement>(null);
+    const shortMeasurement = useRef<HTMLSpanElement>(null);
+    const [shortLabel, setShortLabel] = useState(false);
     const profile = profiles.find((p) => p.id === profileId);
     const catalog = useModelCatalog(profile);
     const automatic = isAutomatic(profile);
@@ -255,21 +260,36 @@ export function ModelSelect({ profiles, profileId, model, effort, fast = false, 
             const fixed = [...bar.querySelectorAll<HTMLElement>("[data-composer-fixed]")];
             const gap = parseFloat(getComputedStyle(bar).columnGap);
             const available = bar.clientWidth - fixed.reduce((sum, node) => sum + node.getBoundingClientRect().width, 0) - gap * fixed.length;
-            onExpandedChange(probe.getBoundingClientRect().width > available);
+            const effortWidth = effortTrigger()?.getBoundingClientRect().width ?? 0;
+            const full = probe.getBoundingClientRect().width + effortWidth;
+            const short = shortMeasurement.current ? shortMeasurement.current.getBoundingClientRect().width + effortWidth : full;
+            const expanded = short > available;
+            const width = expanded ? bar.clientWidth : available;
+            // 이름표를 먼저 줄이고, 그래도 넘치면 모델을 윗줄로 올려 전체 폭을 쓴다. 윗줄에도 넘치는 이름은 이름표 아래로 내려간다.
+            setShortLabel(full > width && short <= width);
+            onExpandedChange(expanded);
         };
+        const effortTrigger = () => bar.querySelector<HTMLElement>('[data-testid="model-effort"]');
         const observer = new ResizeObserver(measure);
         observer.observe(bar);
         observer.observe(probe);
+        const effortNode = effortTrigger();
+        if (effortNode) observer.observe(effortNode);
         if (composer) observer.observe(composer);
         measure();
         return () => observer.disconnect();
     }, [summary, shownProtocol, shownEffort, shownFast, onExpandedChange]);
+    const labelText = (text: string, measuring = false) => label && <GroveStack as="span" direction="horizontal" align="center" gap={1} xstyle={composerStyles.modelLabel} data-testid={measuring ? undefined : "model-label"}>
+        <Icon name={label.icon} size={16} />{text}
+    </GroveStack>;
+    const probe = (ref: RefObject<HTMLSpanElement | null>, text = "") => <GroveText as="span" type="inherit" ref={ref} aria-hidden="true" xstyle={composerStyles.modelMeasurement}>
+        <ModelSummary name={summary} label={labelText(text, true)} protocol={shownProtocol} fast={shownFast} measuring />
+    </GroveText>;
     return <GroveStack direction="horizontal" align="center" gap={0} width="fit-content" maxWidth="100%" xstyle={composerStyles.modelControl}>
-        <Button {...disclosure} ref={trigger} aria-haspopup="dialog" aria-expanded={isOpen} aria-controls={isOpen ? settingsId : undefined} type="button" appearance="disclosure" aria-label="모델 설정" title={description} xstyle={composerStyles.modelTrigger}>
-            <ModelSummary name={summary} protocol={shownProtocol} fast={shownFast} />
-            <GroveText as="span" type="inherit" ref={measurement} aria-hidden="true" xstyle={composerStyles.modelMeasurement}>
-                <ModelSummary name={summary} protocol={shownProtocol} effort={shownEffort} fast={shownFast} measuring />
-            </GroveText>
+        <Button {...disclosure} ref={trigger} aria-haspopup="dialog" aria-expanded={isOpen} aria-controls={isOpen ? settingsId : undefined} type="button" appearance="disclosure" aria-label={label ? `${label.full} 설정` : "모델 설정"} title={label ? `${label.full} · ${description}` : description} xstyle={composerStyles.modelTrigger}>
+            <ModelSummary name={summary} label={label && labelText(shortLabel ? label.short : label.full)} protocol={shownProtocol} fast={shownFast} />
+            {probe(measurement, label?.full)}
+            {label && probe(shortMeasurement, label.short)}
         </Button>
         {shownEffort && effortStops && onEffort && <EffortBar effort={shownEffort} stops={effortStops} shortcut={effortShortcut} onChange={onEffort} />}
         {prefetch.map((item) => <CatalogPrefetch key={item.id} profile={item} />)}

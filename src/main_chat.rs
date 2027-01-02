@@ -69,6 +69,10 @@ pub struct MainJob {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub merging: Option<bool>,
+    /// 이 일을 하는 모델과 추론 강도. 아직 시작하지 않아 정해지지 않았으면 생략한다.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub model: Option<ModelSelection>,
 }
 
 #[derive(Debug, Serialize, ts_rs::TS)]
@@ -86,13 +90,17 @@ pub struct MainChat {
 const COLS: &str = "j.id, j.project_id, COALESCE((SELECT name FROM projects WHERE id=j.project_id),''), j.session_id, \
     COALESCE((SELECT title FROM sessions WHERE id=j.session_id), j.title), j.text, j.status, j.turn_id, j.created_at, \
     EXISTS(SELECT 1 FROM tool_calls t WHERE t.turn_id=j.turn_id AND t.status IN ('pending_approval','awaiting_input')), \
-    EXISTS(SELECT 1 FROM work_copies w WHERE w.session_id=j.session_id AND w.status='merging' AND j.status='running')";
+    EXISTS(SELECT 1 FROM work_copies w WHERE w.session_id=j.session_id AND w.status='merging' AND j.status='running'), \
+    (SELECT json_object('profile_id',p.id,'model',CASE WHEN json_extract(t.definition_snapshot,'$.model_selection.profile_id')=p.id \
+        THEN json_extract(t.definition_snapshot,'$.model_selection.model') ELSE p.model END,'effort',json_extract(t.definition_snapshot,'$.effort')) \
+        FROM turns t JOIN model_profiles p ON p.id=t.profile_id WHERE t.id=j.turn_id)";
 
 fn from_row(r: &Row) -> rusqlite::Result<MainJob> {
     Ok(MainJob {
         id: r.get(0)?, project_id: r.get(1)?, project_name: r.get(2)?, session_id: r.get(3)?, title: r.get(4)?,
         text: r.get(5)?, status: r.get(6)?, turn_id: r.get(7)?, created_at: r.get(8)?,
         asking: r.get::<_, bool>(9)?.then_some(true), merging: r.get::<_, bool>(10)?.then_some(true),
+        model: r.get::<_, Option<String>>(11)?.and_then(|v| serde_json::from_str(&v).ok()),
     })
 }
 
@@ -600,6 +608,7 @@ fn finish(c: &Connection, now: &str, id: &str, status: &str, answer: Value, erro
         "session_id": job.session_id, "title": job.title, "status": status,
         "text": answer["response_parts"].as_array().and_then(|p| p.last()).and_then(Value::as_str).or(answer["text"].as_str()).unwrap_or(""),
     });
+    if let Some(model) = &job.model { note["model"] = json!(model); }
     if answer["attachments"].is_array() { note["attachments"] = answer["attachments"].clone(); }
     if let Some(message) = error.and_then(|e| e["message"].as_str()) { note["error"] = json!(message); }
     if let Some(notice) = error.and_then(|e| e["notice"].as_str()) { note["notice"] = json!(notice); }
@@ -717,7 +726,7 @@ fn ready(c: &mut Connection) -> ApiResult<Vec<(MainJob, bool)>> {
     let jobs: Vec<(MainJob, bool)> = c.prepare(&format!(
         "SELECT {COLS},j.parallel AND NOT EXISTS(SELECT 1 FROM sessions s WHERE s.id=j.session_id AND s.worktree_id IS NOT NULL) \
          FROM main_jobs j WHERE j.status IN ('queued','running') AND j.merged_into IS NULL ORDER BY j.rowid"))?
-        .query_map([], |r| Ok((from_row(r)?, r.get(11)?)))?.collect::<Result<_, _>>()?;
+        .query_map([], |r| Ok((from_row(r)?, r.get(12)?)))?.collect::<Result<_, _>>()?;
     let mut ready = vec![];
     for (index, (job, parallel)) in jobs.iter().enumerate().filter(|(_, (job, _))| job.status == "queued") {
         let same = |other: &&(MainJob, bool)| other.0.project_id == job.project_id;
