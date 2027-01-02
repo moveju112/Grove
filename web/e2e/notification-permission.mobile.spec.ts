@@ -6,7 +6,7 @@ test.describe("Android 앱 알림 권한 안내", () => {
 
     test("브라우저 허용 상태에서도 알림을 켜면 Grove 앱 권한 안내를 한 번 보여준다", async ({ page, context, baseURL }, info) => {
         await context.grantPermissions(["notifications"], { origin: baseURL! });
-        await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", notifyPush: false })));
+        await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ notifyPush: false })));
         await login(page);
         await openSettings(page, "local");
         await page.getByRole("button", { name: "알림", exact: true }).click();
@@ -35,7 +35,7 @@ test.describe("Android 앱 알림 권한 안내", () => {
         const config = await apiCall<{ public_key: string }>("GET", "/web-push");
         const endpoint = "https://fcm.googleapis.com/fcm/send/isolated-permission-guide";
         await page.addInitScript(({ endpoint, publicKey }) => {
-            localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", notifyPush: false }));
+            localStorage.setItem("grove.device.prefs", JSON.stringify({ notifyPush: false }));
             const subscription = { endpoint, options: {}, toJSON: () => ({
                 endpoint, keys: { p256dh: publicKey, auth: "AAAAAAAAAAAAAAAAAAAAAA" },
             }) };

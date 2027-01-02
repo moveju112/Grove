@@ -6,7 +6,7 @@ import { PaneVisibility, usePaneVisible } from "../../state/paneVisibility";
 import { Stack, type StackProps } from "@astryxdesign/core/Stack";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { Button, type ButtonProps } from "../../design/Button";
-import { isNarrow, subscribeNarrow, usePrefs } from "../../state/device";
+import { isNarrow, subscribeNarrow } from "../../state/device";
 import { Popover } from "@astryxdesign/core/Popover";
 import { Drawer } from "@astryxdesign/core/Drawer";
 import { TabList, Tab } from "@astryxdesign/core/TabList";
@@ -83,20 +83,18 @@ type WorkbenchState = { open: boolean; toggle: () => void; activity: number };
 const WorkbenchContext = createContext<WorkbenchState | null>(null);
 export const PaneToolsTarget = createContext<HTMLElement | null | false>(null);
 
-// 넓은 화면은 pane의 탭 줄, 좁은 화면은 본문 헤더에서 같은 패널을 연다.
-export function ToolsTrigger({ inlineHeader = false }: { inlineHeader?: boolean }) {
+// 넓은 화면은 pane의 탭 줄, 좁은 화면은 상단 바에서 같은 패널을 연다.
+export function ToolsTrigger() {
     const state = useContext(WorkbenchContext);
     const target = useContext(PaneToolsTarget);
-    const ink = usePrefs("design").design === "ink";
     if (!state || target === false) return null;
     const button = <Button type="button" variant="secondary" appearance="icon" xstyle={controlStyles.toolTrigger} aria-label="도구 패널" title="도구 패널"
         aria-expanded={state.open} onClick={state.toggle}>
-        {/* 먹의 모바일 상단 바에는 열린 세션 버튼이 나란히 있어 다른 그림으로 구분한다. */}
-        <Icon name={ink ? "sliders" : "panel"} />
+        {/* 모바일 상단 바에는 열린 세션 버튼이 나란히 있어 다른 그림으로 구분한다. */}
+        <Icon name="sliders" />
         {state.activity > 0 && <Badge label={String(state.activity)} xstyle={controlStyles.toolActivity} aria-label={`진행 중 ${state.activity}개`} />}
     </Button>;
-    if (target) return createPortal(button, target);
-    return inlineHeader ? <Stack as="header" direction="horizontal" align="center" justify="end">{button}</Stack> : button;
+    return target ? createPortal(button, target) : button;
 }
 
 // 각 패널을 숨긴 채 유지해 탭 전환으로 미저장 입력·결과 불명 요청을 잃지 않는다.

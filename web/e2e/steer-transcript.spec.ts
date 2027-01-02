@@ -10,7 +10,7 @@ for (const mode of ["expanded", "collapse"] as const) {
     test(`합치기 전후 진행 설명의 위치와 완료 시 표시: ${mode}`, async ({ page }, info) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
-        await page.addInitScript((progressVisibility) => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", progressVisibility, clock: "24h" })), mode);
+        await page.addInitScript((progressVisibility) => localStorage.setItem("grove.device.prefs", JSON.stringify({ progressVisibility, clock: "24h" })), mode);
         const { a } = await ensureProjects();
         const profile = await apiCall<{ id: string }>("POST", "/agent-backends/codex_cli/connect");
         const marker = randomUUID();

@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { frames } from "./fixture";
-import { splitRecentItem, apiCall, composerOption, ensureProfile, ensureProjects, expectChoice, freshProject, login, openUsage, openContext, openDetails, openProjectFiles, openTool, requireToolApproval, script, selectChoice, sessionView, settingsGroupHeader, startProjectConversation, state } from "./helpers";
+import { apiCall, composerOption, ensureProfile, ensureProjects, expectChoice, freshProject, login, openContext, openDetails, openProjectFiles, openTool, openUsage, projectScreenButton, requireToolApproval, script, selectChoice, sessionView, settingsGroupHeader, splitRecentItem, startProjectConversation, state } from "./helpers";
 
 test("CSP·보안 헤더와 PWA manifest를 제공한다", async ({ request }) => {
     const r = await request.get("/");
@@ -390,7 +390,7 @@ test("파일 화면에서 열고 고쳐 저장하며, 외부 변경은 충돌로
     }), "base64"));
     await login(page);
     await page.getByTestId("projects").getByRole("button", { name: a.name, exact: true }).click();
-    const projectScreen = page.getByTestId("navigation-context").getByRole("button", { name: /프로젝트 화면으로$/ });
+    const projectScreen = projectScreenButton(page);
     const projectView = page.getByTestId("project-view").filter({ visible: true });
     await expect(projectView.or(projectScreen).first()).toBeVisible();
     if (!await projectView.isVisible()) await projectScreen.click();
@@ -469,7 +469,7 @@ test("터미널을 열어 입력·출력하고 새로고침으로 복원한 뒤 
     const a = await apiCall<{ id: string; name: string }>("POST", "/projects", { root_path });
     await login(page);
     await page.getByTestId("projects").getByRole("button", { name: a.name, exact: true }).click();
-    const projectScreen = page.getByTestId("navigation-context").getByRole("button", { name: /프로젝트 화면으로$/ });
+    const projectScreen = projectScreenButton(page);
     const projectView = page.getByTestId("project-view").filter({ visible: true });
     await expect(projectView.or(projectScreen).first()).toBeVisible();
     if (!await projectView.isVisible()) await projectScreen.click();

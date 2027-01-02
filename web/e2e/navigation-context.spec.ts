@@ -4,6 +4,10 @@ import type { Layout } from "../app/state/layout";
 import { frames } from "./fixture";
 import { activateMobileTab, apiCall, closeMobileSidebar, ensureProfile, ensureProjects, login, requireToolApproval, script, setWorkspaceTabs } from "./helpers";
 
+/// 넓은 화면의 현재 위치는 상단 바가 있는 세로 모드(또는 프로젝트 분할)에서 보인다.
+const usePortrait = (page: Page) => page.addInitScript(() =>
+    localStorage.setItem("grove.device.prefs", JSON.stringify({ navigationLayout: "portrait" })));
+
 async function setup(page: Page, crossProject = false) {
     const { a, b } = await ensureProjects();
     const device = `nav-${randomUUID()}`;
@@ -39,6 +43,7 @@ async function setup(page: Page, crossProject = false) {
 
 test("현재 위치 설명은 호버로 표시하고 조작·배치를 늘리지 않은 채 Escape로 닫는다", async ({ page }) => {
     const { a, left } = await setup(page);
+    await usePortrait(page);
     await login(page);
     const nav = page.getByRole("navigation", { name: "현재 위치", exact: true });
     await expect(nav).toHaveAttribute("data-session-id", left.id);
@@ -56,6 +61,7 @@ test("현재 위치 설명은 호버로 표시하고 조작·배치를 늘리지
 
 test("실제 pane·탭의 부모 탐색은 다른 pane·초안·진행 중 작업을 유지하고 세션을 만들지 않는다", async ({ page }) => {
     const { a, left, right, title } = await setup(page);
+    await usePortrait(page);
     await requireToolApproval(a.id);
     const profile = await ensureProfile();
     await login(page);
@@ -106,9 +112,9 @@ test("실제 pane·탭의 부모 탐색은 다른 pane·초안·진행 중 작�
         await expect(page.getByRole("tablist", { name: "열린 대화와 화면" }).getByRole("tab")).toHaveCount(tabs);
         await page.getByRole("button", { name: "설정 닫기", exact: true }).click();
         // 설정 창과 프로젝트 탐색은 현재 작업을 바꾸지 않는다.
-        await page.getByRole("button", { name: "사이드바", exact: true }).click();
-        await page.getByRole("button", { name: "사이드바", exact: true }).click();
-        await expect(page.getByRole("button", { name: "사이드바", exact: true })).toHaveAttribute("aria-expanded", "true");
+        await page.getByRole("button", { name: "하단 패널", exact: true }).click();
+        await page.getByRole("button", { name: "하단 패널", exact: true }).click();
+        await expect(page.getByRole("button", { name: "하단 패널", exact: true })).toHaveAttribute("aria-expanded", "true");
         await expect(nav).toHaveAttribute("data-session-id", left.id);
         expect(mutations).toEqual([]);
     } finally {
@@ -118,6 +124,7 @@ test("실제 pane·탭의 부모 탐색은 다른 pane·초안·진행 중 작�
 
 test("다른 프로젝트로 이동한 뒤 도착한 세션 응답은 현재 위치를 되돌리지 않는다", async ({ page }) => {
     const { b, left, right } = await setup(page, true);
+    await usePortrait(page);
     let release!: () => void;
     let fetched!: () => void;
     const ready = new Promise<void>((resolve) => { fetched = resolve; });
@@ -158,11 +165,12 @@ test("긴 이름·좁은 화면에서도 한 줄 위치·부모 탐색·폭별 �
     await closeMobileSidebar(page);
     const nav = page.getByRole("navigation", { name: "현재 위치", exact: true });
     await expect(nav).toHaveAttribute("data-session-id", left.id);
-    await expect(nav.locator('[aria-current="page"]')).toHaveAttribute("aria-label", `세션: ${longTitle} (${left.id})`);
+    await expect(nav.locator('[aria-current="page"]')).toHaveText(longTitle);
     const narrowInput = page.locator('[data-layout-mode="narrow"] [data-leaf="left"]').getByLabel("메시지 입력").filter({ visible: true });
     await narrowInput.fill("좁은 화면 초안");
     await nav.getByRole("button", { name: `프로젝트: ${a.name} (${a.id}) 프로젝트 화면으로`, exact: true }).click();
-    await expect(nav.locator('[aria-current="page"]')).toHaveText(a.name);
+    await expect(nav.locator('[aria-current="page"]')).toHaveText("새 대화");
+    await expect(nav).toContainText(a.name);
     await activateMobileTab(page, longTitle);
     await expect(narrowInput).toHaveValue("좁은 화면 초안");
     const selectSession = async (id: string) => {
@@ -188,5 +196,5 @@ test("긴 이름·좁은 화면에서도 한 줄 위치·부모 탐색·폭별 �
     await expect(wideInput).toHaveValue("넓은 화면 초안");
     expect(await wideNode!.evaluate((node) => node.isConnected)).toBe(true);
     await expect(page.locator('[data-testid="pane"]:visible')).toHaveCount(2);
-    await expect(nav).toHaveAttribute("data-session-id", left.id);
+    await expect(nav).toHaveCount(0);
 });

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mkdtempSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { apiCall, ensureProfile, ensureProjects, login, script, sessionView, state } from "./helpers";
+import { apiCall, ensureProfile, ensureProjects, login, script, sessionView, state, toolTrigger } from "./helpers";
 import { frames } from "./fixture";
 
 async function swipe(page: Page, x: number, y: number, toX: number, toY = y, steps = 8) {
@@ -18,7 +18,7 @@ async function swipe(page: Page, x: number, y: number, toX: number, toY = y, ste
 for (const theme of ["light", "dark"] as const) {
     test(`${theme}: 양쪽 가장자리 스와이프로 메뉴·현재 프로젝트 세션을 열고 초안을 유지한다`, async ({ page }, info) => {
         await page.emulateMedia({ colorScheme: theme });
-        await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme })), theme);
+        await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ theme })), theme);
         // 다른 시험에서 프로젝트 모드를 바꿔도 단일 모드 탐색을 독립적으로 확인한다.
         const createProject = () => apiCall<{ id: string; name: string }>("POST", "/projects", {
             root_path: mkdtempSync(join(dirname(state().projA), "000-drawers-")),
@@ -40,8 +40,8 @@ for (const theme of ["light", "dark"] as const) {
         await expect(left).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
         await expect(left.getByRole("button", { name: "설정", exact: true })).toBeVisible();
         const header = left.getByTestId("mobile-drawer-header");
-        await expect(header.getByRole("button")).toHaveCount(4);
-        for (const [index, name] of ["프로젝트·폴더 추가", "사용량", "설정", "탐색 메뉴 닫기"].entries()) {
+        await expect(header.getByRole("button")).toHaveCount(3);
+        for (const [index, name] of ["사용량", "설정", "탐색 메뉴 닫기"].entries()) {
             await expect(header.getByRole("button").nth(index)).toHaveAccessibleName(name);
         }
         const controls = await header.getByRole("button").evaluateAll((buttons) => buttons.map((button) => {
@@ -54,12 +54,12 @@ for (const theme of ["light", "dark"] as const) {
             expect(box.y).toBe(controls[0]!.y);
             if (index > 0) expect(controls[index - 1]!.right).toBeLessThanOrEqual(box.x);
         }
-        await header.getByRole("button", { name: "프로젝트·폴더 추가", exact: true }).click();
+        await left.getByRole("button", { name: "프로젝트·폴더 추가", exact: true }).click();
         await expect(page.getByRole("menuitem", { name: "프로젝트 추가", exact: true })).toBeVisible();
         await expect(page.getByRole("menuitem", { name: "폴더 추가", exact: true })).toBeVisible();
         await page.keyboard.press("Escape");
         await expect(page.locator("[popover]:popover-open")).toHaveCount(0);
-        await expect(header.getByRole("button", { name: "프로젝트·폴더 추가", exact: true })).toBeFocused();
+        await expect(left.getByRole("button", { name: "프로젝트·폴더 추가", exact: true })).toBeFocused();
         const project = left.locator(`[data-testid="sidebar-project"][data-project-id="${a.id}"]`);
         await expect(project.getByTestId("sidebar-session")).toHaveCount(0);
         await expect(project.getByTestId("project-row")).toBeVisible();
@@ -324,7 +324,8 @@ test("모바일 표와 버튼에서 서랍을 열 수 있고 넓은 표는 본�
     await page.screenshot({ path: info.outputPath("markdown-table-390.png") });
 
     const cell = tables.first().getByRole("cell", { name: "기본 동작" });
-    await cell.scrollIntoViewIfNeeded();
+    // 가장자리의 1px 미만 잘림이 섞이지 않게 가운데에 둔다.
+    await cell.evaluate((node) => node.scrollIntoView({ block: "center" }));
     await expect(cell).toBeInViewport({ ratio: 1 });
     await expect.poll(() => cell.evaluate((node) => {
         const { x, y, width, height } = node.getBoundingClientRect();
@@ -351,7 +352,7 @@ test("모바일 표와 버튼에서 서랍을 열 수 있고 넓은 표는 본�
     await expect(pane).toHaveJSProperty("scrollLeft", 0);
     await expect(right).toHaveJSProperty("open", false);
 
-    const button = view.getByRole("button", { name: "도구 패널", exact: true });
+    const button = toolTrigger(view);
     await button.scrollIntoViewIfNeeded();
     const box = (await button.boundingBox())!;
     await swipe(page, box.x + box.width / 2, box.y + box.height / 2, 35);

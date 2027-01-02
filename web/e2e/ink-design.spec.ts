@@ -2,8 +2,7 @@ import { type Locator, type Page, expect, test } from "@playwright/test";
 import { frames } from "./fixture";
 import { apiCall, ensureProfile, ensureProjects, login, openSettings, script, sessionView } from "./helpers";
 
-// 기본값인 `먹` 디자인의 배치·색 계약. 공용 시험 설정은 `현재`로 고정돼 있어 여기서만 저장값을 비운다.
-test.use({ storageState: { cookies: [], origins: [] } });
+// 탐색 배치와 색 대비의 계약.
 
 async function conversation(title: string) {
     const { a } = await ensureProjects();
@@ -37,36 +36,21 @@ function contrast(target: Locator) {
     });
 }
 
-test("새 기기는 먹으로 시작하고 설정에서 현재로 바꾸면 이전 배치로 돌아가며 선택을 기억한다", async ({ page }) => {
-    const { session } = await conversation("먹 디자인 전환");
+test("예전에 현재 디자인을 고른 기기도 오류 없이 같은 화면으로 열리고 다른 설정은 남는다", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme: "dark" })));
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
     await login(page);
-    await expect(page.locator("html")).toHaveAttribute("data-design", "ink");
-    await recentRow(page, session.id).getByRole("button").first().click();
-    const view = sessionView(page, session.id);
-    await view.getByLabel("메시지 입력", { exact: true }).fill("디자인을 바꿔도 남는 초안");
+    await expect(page.locator('[data-ui="new-chat"]')).toBeVisible();
     await expect(page.getByRole("banner")).toHaveCount(0);
-
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await openSettings(page, "local");
-    const choose = async (to: string) => {
-        await page.getByTestId("setting-design").getByRole("combobox", { name: "디자인" }).click();
-        await page.getByRole("option", { name: to, exact: true }).click();
-    };
-    await choose("현재");
-    await expect(page.locator("html")).toHaveAttribute("data-design", "current");
-    await page.getByRole("button", { name: "설정 닫기", exact: true }).click();
-    await expect(page.getByRole("banner")).toBeVisible();
-    await expect(view.getByTestId("assistant-identity").first()).toBeVisible();
-    await expect(view.getByLabel("메시지 입력", { exact: true })).toHaveValue("디자인을 바꿔도 남는 초안");
-    await page.reload();
-    await expect(page.locator("html")).toHaveAttribute("data-design", "current");
-    await expect(page.getByRole("banner")).toBeVisible();
-
-    await openSettings(page, "local");
-    await choose("먹");
-    await expect(page.locator("html")).toHaveAttribute("data-design", "ink");
+    await expect(page.getByTestId("setting-theme")).toBeVisible();
+    await expect(page.getByTestId("setting-design")).toHaveCount(0);
+    expect(errors).toEqual([]);
 });
 
-test("탐색은 설정·새 대화·프로젝트·최근 순서이고 최근은 현재와 같은 한 줄 행이다", async ({ page }) => {
+test("탐색은 설정·새 대화·프로젝트·최근 순서이고 최근은 한 줄 행이다", async ({ page }) => {
     const { project, session } = await conversation("먹 탐색 순서");
     await login(page);
     const sidebar = page.getByTestId("sidebar");

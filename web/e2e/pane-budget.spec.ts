@@ -63,7 +63,8 @@ async function checkBudget(page: Page, count: number, shared: boolean) {
     await cdp.send("Performance.enable");
     await login(page);
     await expect(page.getByTestId("pane")).toHaveCount(count);
-    await expect(page.getByTestId("session-view")).toHaveCount(count);
+    // 예산은 요청 수·DOM·heap이다. 첫 표시 시간은 기기 성능에 따라 달라 넉넉히 기다린다.
+    await expect(page.getByTestId("session-view")).toHaveCount(count, { timeout: 20_000 });
     for (const view of await page.getByTestId("session-view").all())
         await expect(view.getByText("budget row 99", { exact: false })).toBeInViewport();
     await expect.poll(() => active.size).toBe(1);

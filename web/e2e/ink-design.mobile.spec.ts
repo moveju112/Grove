@@ -2,8 +2,6 @@ import { expect, test } from "@playwright/test";
 import { frames } from "./fixture";
 import { apiCall, ensureProfile, ensureProjects, login, openSettings, script, sessionView } from "./helpers";
 
-test.use({ storageState: { cookies: [], origins: [] } });
-
 test("먹의 모바일은 상단에 대화 제목·도구·새 대화·열린 세션만 두고 닫기를 서랍으로 옮긴다", async ({ page }) => {
     const { a } = await ensureProjects();
     const profile = await ensureProfile();
@@ -50,7 +48,7 @@ test("먹의 모바일은 상단에 대화 제목·도구·새 대화·열린 �
 test("먹의 모바일 설정은 이름과 값을 한 줄에 둔다", async ({ page }) => {
     await login(page);
     await openSettings(page, "local");
-    for (const id of ["theme", "design", "navigation-layout", "enter", "terminal-paste", "running-send", "sidebar-usage"]) {
+    for (const id of ["theme", "navigation-layout", "enter", "terminal-paste", "running-send", "sidebar-usage"]) {
         const group = page.getByTestId(`setting-${id}`);
         const heading = (await group.getByRole("heading").boundingBox())!;
         const value = (await group.getByRole("combobox").boundingBox())!;

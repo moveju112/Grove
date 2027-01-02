@@ -69,20 +69,12 @@ for (const theme of ["light", "dark"] as const) {
         const checkSelected = async () => {
             const selected = strip.getByRole("tab", { selected: true });
             await expect(selected).toHaveCount(1);
-            const appearance = await selected.evaluate((node) => {
-                const s = getComputedStyle(node);
-                const lum = (color: string) => {
-                    const rgb = color.match(/[\d.]+/g)!.slice(0, 3).map(Number).map((c) => {
-                        const v = c / 255;
-                        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-                    });
-                    return rgb[0]! * 0.2126 + rgb[1]! * 0.7152 + rgb[2]! * 0.0722;
-                };
-                const fg = lum(s.borderBottomColor), bg = lum(s.backgroundColor);
-                return { width: parseFloat(s.borderBottomWidth), contrast: (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05) };
-            });
-            expect(appearance.width).toBeGreaterThanOrEqual(2);
-            expect(appearance.contrast).toBeGreaterThanOrEqual(3);
+            // 선택한 탭만 면을 채워 구분한다.
+            const surfaces = await strip.getByRole("tab").evaluateAll((nodes) => nodes.map((node) => ({
+                selected: node.getAttribute("aria-selected") === "true", background: getComputedStyle(node).backgroundColor })));
+            const filled = surfaces.find((tab) => tab.selected)!.background;
+            expect(filled).not.toBe("rgba(0, 0, 0, 0)");
+            expect(surfaces.filter((tab) => tab.background === filled)).toHaveLength(1);
         };
         await expect(strip.getByRole("tab")).toHaveCount(10);
         await expect(sessionView(page, tabs.tabs[9]!.resource_id!)).toBeVisible();

@@ -24,7 +24,7 @@ async function answer(view: Locator, marker: string) {
     await view.getByRole("button", { name: "보내기", exact: true }).click();
     const message = view.getByTestId("msg-assistant").filter({ hasText: marker });
     await expect(message).toBeVisible({ timeout: 15_000 });
-    return message.getByTestId("assistant-identity");
+    return message;
 }
 
 // 클래스나 flex 속성 대신 실제 글자 상자를 비교해 중첩된 inline 요소의 기준선 차이도 잡는다.
@@ -57,7 +57,7 @@ async function expectAlignedLabel(scope: Locator, detail: string) {
 }
 
 for (const width of [390, 1400]) {
-    test(`${width}px에서 이름·작업 상태·모델 정보의 글자 높이가 같다`, async ({ page }, info) => {
+    test(`${width}px에서 이름과 작업 상태의 글자 높이가 같다`, async ({ page }, info) => {
         await page.setViewportSize({ width, height: 844 });
         const { view, id } = await openConversation(page);
         // 기기별 사용자 글꼴처럼 x-height가 다른 글꼴에서도 기준선이 같아야 한다.
@@ -88,21 +88,15 @@ for (const width of [390, 1400]) {
             await view.getByRole("button", { name: "취소", exact: true }).click();
             await expect(partial).toHaveCount(0);
         }
-        const marker = `identity-align-done-${id}`;
-        await answer(view, marker);
-        const label = view.getByTestId("msg-assistant").filter({ hasText: marker }).getByTestId("msg-who");
-        await expectAlignedLabel(label, "모델");
-        await label.evaluate((node) => { (node as HTMLElement).style.fontSize = "1.25em"; });
-        await expectAlignedLabel(label, "모델");
     });
 }
 
-test("실제 assistant는 기본 이름을 텍스트와 장식 아이콘으로 표시한다", async ({ page }) => {
+test("끝난 답변은 아이콘·이름표 없이 끝줄에 모델과 분까지의 시각을 두고 이름은 보조 기술에만 남긴다", async ({ page }) => {
     const { view, id } = await openConversation(page);
-    const identity = await answer(view, `identity-default-${id}`);
-    await expect(identity.getByTestId("assistant-name")).toHaveText("어시스턴트");
-    await expect(identity.getByTestId("assistant-default-icon")).toBeVisible();
-    await expect(identity.getByTestId("assistant-default-icon")).toHaveAttribute("aria-hidden", "true");
-    await expect(identity.locator("img")).toHaveCount(0);
+    const message = await answer(view, `identity-default-${id}`);
+    await expect(message.getByText("어시스턴트", { exact: true })).toHaveCount(1);
+    await expect(message.getByTestId("assistant-identity")).toHaveCount(0);
+    await expect(message.getByTestId("msg-who")).toContainText(/^fixture-model · (?!.*\d+:\d{2}:).*\d+:\d{2}/);
+    await expect(message.locator("img")).toHaveCount(0);
     await expect(view.getByTestId("msg-user").getByTestId("assistant-identity")).toHaveCount(0);
 });

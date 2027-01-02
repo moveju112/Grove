@@ -10,7 +10,7 @@ for (const width of [390, 1400]) {
 
             test("로그인·대화·설명창·설정의 글꼴과 대체 글꼴을 통일하고 코드는 고정폭을 유지한다", async ({ page }, info) => {
                 await page.emulateMedia({ reducedMotion: "reduce" });
-                await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme })), theme);
+                await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ theme })), theme);
                 await page.goto("/");
                 await page.locator("html[data-hydrated=true]").waitFor({ state: "attached" });
                 await page.evaluate(() => document.fonts.ready);

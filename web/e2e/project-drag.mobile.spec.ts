@@ -37,7 +37,7 @@ async function move(cdp: CDPSession, target: Locator, after = false) {
 for (const theme of ["light", "dark"] as const) {
     test(`${theme}: 길게 눌러 프로젝트를 위·아래로 옮기고 놓아도 대화·초안을 유지하며 새로고침 후 순서를 복원한다`, async ({ page }, info) => {
         await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
-        await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme })), theme);
+        await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ theme })), theme);
         const projects = await create(3);
         const [a, b, c] = projects as [Project, Project, Project];
         const title = `터치 정렬 ${theme}`;
@@ -112,6 +112,7 @@ for (const width of [390, 844]) {
             const dialog = page.getByRole("dialog", { name: `${a.name} 메뉴`, exact: true });
             await expect(dialog).toHaveCount(0);
             if (width > 390) {
+                await target.evaluate((node) => node.scrollIntoView({ block: "center" }));
                 await hold(cdp, source);
                 await move(cdp, target);
                 await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
@@ -123,8 +124,7 @@ for (const width of [390, 844]) {
     });
 }
 
-test("먹: 행을 오래 눌러도 아래 글이 선택되지 않고 그대로 끌어 순서를 바꾼다", async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "ink" })));
+test("행을 오래 눌러도 아래 글이 선택되지 않고 그대로 끌어 순서를 바꾼다", async ({ page }) => {
     const [a, b] = await create(2) as [Project, Project];
     await login(page);
     await showSidebar(page);

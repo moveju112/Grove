@@ -9,7 +9,6 @@ import type { Layout } from "../../state/layout";
 import { useQuery } from "../../state/store";
 import { rememberedProjectName } from "../../state/workspaceStartup";
 import type { Opener } from "../Workspace";
-import { usePrefs } from "../../state/device";
 import { Icon } from "../icons";
 import { navigationContext, projectTarget, resourceLabel } from "./context";
 import { navigationStyles } from "./navigation.stylex";
@@ -39,10 +38,9 @@ export function NavigationContext({ layout, projects, splitProject, open, onBrow
     const tab = context.tab;
     const projectCurrent = tab?.kind === "project";
     const sessionCurrent = tab?.kind === "session";
-    const ink = usePrefs("design").design === "ink";
     const browseProjects = <GroveButton type="button" appearance="link" onClick={onBrowseProjects}
         aria-label="프로젝트 탐색" aria-expanded={sidebarOpen}>Grove</GroveButton>;
-    if (ink && narrow) return <Stack as="nav" gap={0} justify="center" xstyle={navigationStyles.root}
+    if (narrow) return <Stack as="nav" gap={0} justify="center" xstyle={navigationStyles.root}
         aria-label="현재 위치" data-testid="navigation-context"
         data-project-id={context.projectId} data-session-id={context.sessionId}>
         {tab ? <GroveText type="inherit" color="inherit" maxLines={1} aria-current="page" data-ui="location-title">

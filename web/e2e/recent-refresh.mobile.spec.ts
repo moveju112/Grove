@@ -12,7 +12,7 @@ test("모바일에서 최근 목록은 선조회하고, 실시간 이벤트 없�
     };
     const first = await addRecent("기존 항목");
     await page.addInitScript(() => {
-        localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", initialSetupComplete: true, recentWindow: "30m" }));
+        localStorage.setItem("grove.device.prefs", JSON.stringify({ initialSetupComplete: true, recentWindow: "30m" }));
         const state = window as Window & { recentHidden?: boolean; recentStreams?: number };
         Object.defineProperty(document, "visibilityState", { get: () => state.recentHidden ? "hidden" : "visible" });
         Object.defineProperty(document, "hidden", { get: () => !!state.recentHidden });

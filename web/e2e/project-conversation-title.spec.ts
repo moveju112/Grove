@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Layout } from "../app/state/layout";
-import { apiCall, login, state } from "./helpers";
+import { apiCall, expectSelectedProject, login, state } from "./helpers";
 
 for (const width of [390, 1280]) {
     test.describe(`새 대화 제목 ${width}px`, () => {
@@ -23,7 +23,7 @@ for (const width of [390, 1280]) {
             const view = page.getByTestId("project-view").filter({ visible: true });
             await expect(view.getByLabel("메시지 입력", { exact: true })).toBeVisible();
             await expect(view.getByRole("heading", { name: project.name, exact: true })).toHaveCount(0);
-            await expect(page.getByTestId("navigation-context").locator('[aria-current="page"]')).toHaveText(project.name);
+            await expectSelectedProject(page, project.name);
             if (width < 760) {
                 await page.getByRole("button", { name: "열린 세션", exact: true }).click();
                 const tab = page.getByTestId("mobile-open-tab");

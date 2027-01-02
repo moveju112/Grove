@@ -18,8 +18,9 @@ for (const theme of ["light", "dark", "soft"] as const) {
         const { a, s, profileId } = await screens(page, title);
         await requireToolApproval(a.id);
         await login(page);
-        await page.evaluate((t) => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme: t })), theme);
+        await page.evaluate((t) => localStorage.setItem("grove.device.prefs", JSON.stringify({ theme: t })), theme);
         await page.reload();
+        await expect(page.getByTestId("conn")).toHaveText("연결됨");
         const problems: string[] = [];
         const check = async (where: string) => {
             const r = await audit(page);

@@ -94,7 +94,7 @@ test("상단 알림은 설정에서 끄면 뜨지 않고, 고른 시간 뒤 닫�
 });
 
 test("오류 알림을 끄면 연결 오류 배너는 뜨지 않고 전송 차단은 유지한다", async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", noticeErrorSeconds: 0 })));
+    await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ noticeErrorSeconds: 0 })));
     const { shown } = await watchOne(page);
     const view = sessionView(page, shown);
     await view.getByLabel("메시지 입력", { exact: true }).fill("알림이 없어도 남을 입력");

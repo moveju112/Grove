@@ -1,7 +1,7 @@
-/* 먹 디자인. 기기 설정 `디자인`이 `먹`일 때만 html[data-design="ink"] 아래에서 적용되며, `현재` 디자인에는 한 줄도 닿지 않는다.
+/* 먹 디자인. 공용 컴포넌트와 테마 위에 얹는 Grove의 배치·색을 한곳에 둔다.
    색은 각 테마의 토큰에서 끌어 쓰고, 기본 테마(밝게·어둡게·시스템)만 바탕색을 따로 정한다.
    테마와 StyleX는 모두 @layer 안에 있어 이 파일의 규칙이 우선한다. */
-html[data-design="ink"][data-astryx-theme="grove"], html[data-design="ink"] [data-astryx-theme="grove"] {
+html:root[data-astryx-theme="grove"], html:root [data-astryx-theme="grove"] {
     --bg: light-dark(#ebebe8, #101010);
     --panel: light-dark(#ffffff, #1a1a19);
     --raised: light-dark(#f4f4f1, #242423);
@@ -18,7 +18,7 @@ html[data-design="ink"][data-astryx-theme="grove"], html[data-design="ink"] [dat
     --accent-ink: light-dark(#2b2b29, #d2d2cd);
     --on-accent: light-dark(#ffffff, #161616);
 }
-html[data-design="ink"], html[data-design="ink"] [data-astryx-theme] {
+html:root, html:root [data-astryx-theme] {
     --ink-surface: var(--panel);
     --ink-row: light-dark(var(--panel), var(--sel));
     --ink-me: light-dark(var(--accent), var(--sel));
@@ -27,34 +27,42 @@ html[data-design="ink"], html[data-design="ink"] [data-astryx-theme] {
     --ink-shadow: 0 6px 24px light-dark(rgb(0 0 0 / 0.07), rgb(0 0 0 / 0.3));
 }
 
-html[data-design="ink"] {
+html:root {
     /* 탐색 */
     & :is([data-testid="sidebar"], [data-testid="sidebar-rail"], [data-testid="mobile-drawer-left"]) { background: var(--bg); border: 0; }
-    & [data-ui="ink-navigation"] { --hover: color-mix(in srgb, var(--ink-row) 55%, transparent); }
+    & [data-ui="navigation"] { --hover: color-mix(in srgb, var(--ink-row) 55%, transparent); }
     & [data-testid="mobile-drawer-left"] { border-radius: 0 24px 24px 0; overflow: hidden; }
     & [data-testid="mobile-drawer-right"] { border-radius: 24px 0 0 24px; overflow: hidden; }
     & [data-testid="mobile-drawer-left"] [data-testid="mobile-drawer-header"] { min-height: 56px; padding-inline: 20px 8px; background: var(--bg); }
     & [data-testid="mobile-drawer-left"] [data-testid="mobile-drawer-header"] + * { display: none; }
     & [data-ui="brand"] { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
-    & [data-ui="ink-navigation"] div:has(> [data-ui="brand"]) { min-height: 56px; padding-inline: 20px 10px; }
+    & [data-ui="navigation"] div:has(> [data-ui="brand"]) { min-height: 56px; padding-inline: 20px 10px; }
     & [data-ui="new-chat"] {
         width: 100%; height: 44px; min-height: 44px; justify-content: center; border: 0; border-radius: 14px;
         background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 600;
     }
     & [data-ui="new-chat"]:disabled { opacity: 0.45; }
-    /* 최근은 `현재`와 같은 한 줄 행을 쓰고 바닥 여백만 더한다. */
+    /* 가로로 눕힌 휴대폰처럼 낮은 화면은 프로젝트 목록 높이를 먼저 남긴다. */
+    @media (max-height: 480px) {
+        & [data-ui="navigation"] div:has(> [data-ui="brand"]) { min-height: 40px; }
+        & [data-ui="new-chat"] { height: 32px; min-height: 32px; border-radius: 10px; }
+    }
+    /* 최근 묶음의 위아래 여백. */
     & [data-ui="recent-dock"] { padding-block: 4px 8px; }
-    & [data-ui="ink-navigation"] h2 { color: var(--muted); font-weight: 600; }
+    & [data-ui="navigation"] h2 { color: var(--muted); font-weight: 600; }
     & [data-ui="recent-dock"] [role="group"] button { min-width: 0; padding-inline: 7px; background: transparent; }
     & [data-ui="recent-dock"] [role="group"] button[aria-pressed="true"] { font-weight: 700; }
-    & [data-ui="ink-navigation"] [data-testid="project-row"] { min-height: 32px; border-radius: 10px; }
-    & [data-ui="ink-navigation"] [data-testid="project-row"] button[data-variant="navigation"] {
+    & [data-ui="navigation"] [data-testid="project-row"] { min-height: 32px; border-radius: 10px; }
+    & [data-ui="navigation"] [data-testid="project-row"] button[data-variant="navigation"] {
         height: 32px; min-height: 32px; font-size: 14px; border-radius: 10px;
     }
-    & [data-ui="ink-navigation"] [data-testid="project-row"] button[aria-current="page"] { background: transparent; font-weight: 700; }
-    & [data-ui="ink-navigation"] [data-project-menu-trigger] { opacity: 0.6; }
+    & [data-ui="navigation"] [data-testid="project-row"] button[aria-current="page"] { background: transparent; font-weight: 700; }
+    & [data-ui="navigation"] [data-project-menu-trigger] { opacity: 0.6; }
     /* 머리줄의 사용량·설정·접기는 아이콘만 작게 두고 누르는 영역은 그대로 둔다. */
-    & :is([data-ui="ink-navigation"] div:has(> [data-ui="brand"]), [data-testid="mobile-drawer-left"] [data-testid="mobile-drawer-header"]) button svg { width: 16px; height: 16px; }
+    & :is([data-ui="navigation"] div:has(> [data-ui="brand"]), [data-testid="mobile-drawer-left"] [data-testid="mobile-drawer-header"]) button svg { width: 16px; height: 16px; }
+
+    /* 회색 바탕에서도 완료 고리가 3:1 이상으로 보이게 한다. */
+    & [data-testid="rail-recent-item"][data-recent-state="completed"] svg { color: light-dark(color-mix(in srgb, var(--ok) 85%, #000), var(--ok)); }
 
     /* 상단 바 */
     & [data-ui="workspace-header"] { background: transparent; border: 0; box-shadow: none; }
@@ -87,6 +95,7 @@ html[data-design="ink"] {
     & [role="article"] time { font-size: 12px; color: var(--muted); }
     & :is([data-ui="answer-label"], [data-ui="assistant-avatar"]) { display: none; }
     & [data-testid="markdown"] { line-height: 1.65; row-gap: 12px; }
+    & [data-testid="markdown"] li, & [data-testid="markdown"] li :is(div, span) { line-height: inherit; }
     & [data-testid="markdown"] :is(h1, h2, h3, h4, h5, h6) { font-weight: 700; letter-spacing: -0.02em; line-height: 1.4; margin-top: 8px; }
     & [data-testid="markdown"] :is(h1, h2) { font-size: 1.35em; }
     & [data-testid="markdown"] h3 { font-size: 1.2em; }
@@ -121,7 +130,8 @@ html[data-design="ink"] {
         --panel: var(--ink-surface);
         padding-block: 10px; background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none;
     }
-    & [data-ui="settings-group"]:last-child { border-bottom: 0; }
+    & [data-testid="settings-body"] > [data-ui="settings-group"]:last-child,
+    & [data-testid="settings-body"] > :last-child [data-ui="settings-group"]:last-child { border-bottom: 0; }
     & [data-ui="settings-group"] > header { min-height: 32px; padding: 0; background: transparent; border: 0; }
     & [data-ui="settings-group"] > header > svg, & [data-ui="settings-group"] [data-device-scope] { display: none; }
     & [data-ui="settings-group"] > header + * { padding: 6px 0; background: transparent; }
@@ -142,7 +152,5 @@ html[data-design="ink"] {
     & #setting-recent fieldset { margin: 0; padding: 0; border: 0; }
     & #setting-recent legend { font-size: 12px; color: var(--muted); }
     & #setting-leaves { padding-inline: 0; }
-    /* 글자 크기는 막대와 현재 값으로 충분하다. */
-    & #setting-font .astryx-field:has(input[type="number"]) { display: none; }
     & #setting-font .astryx-slider { min-width: 130px; }
 }

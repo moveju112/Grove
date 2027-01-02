@@ -10,7 +10,7 @@ for (const theme of ["light", "dark"] as const) {
     test(`390px ${theme}: Codex 추론·Fast를 실제 CLI 인자와 대기열에 보존하고 입력 카드가 넘치지 않는다`, async ({ page }, info) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
-        await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme, runningSendMode: "queue" })), theme);
+        await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ theme, runningSendMode: "queue" })), theme);
         const { a } = await ensureProjects();
         const profile = await apiCall<{ id: string }>("POST", "/model-profiles", {
             name: `options-${theme}`, protocol: "codex_cli", base_url: "", model: "fixture-codex",
@@ -199,7 +199,7 @@ for (const theme of ["light", "dark"] as const) {
 test("Fast를 지원하지 않는 모델로 바꾸면 Fast를 끄고 보내며, 지원 모델로 돌아오면 다시 켠다", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
-    await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme: "light", runningSendMode: "queue" })));
+    await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ theme: "light", runningSendMode: "queue" })));
     const { a } = await ensureProjects();
     const profile = await apiCall<{ id: string }>("POST", "/model-profiles", {
         name: "options-unsupported-fast", protocol: "codex_cli", base_url: "", model: "fixture-codex",

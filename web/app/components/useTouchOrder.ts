@@ -50,7 +50,9 @@ export function useTouchOrder<T>(options: Options<T>) {
             if (!g.row.isConnected) { cancel(); return; }
             const edge = g.viewport.getBoundingClientRect();
             if (g.x >= edge.left && g.x <= edge.right && g.y >= edge.top && g.y <= edge.bottom) {
-                const distance = g.y < edge.top + 32 ? g.y - edge.top - 32 : g.y > edge.bottom - 32 ? g.y - edge.bottom + 32 : 0;
+                // 낮은 목록에서 대부분이 자동 스크롤 구역이 되지 않게 높이의 1/5까지만 쓴다.
+                const zone = Math.min(32, edge.height / 5);
+                const distance = g.y < edge.top + zone ? g.y - edge.top - zone : g.y > edge.bottom - zone ? g.y - edge.bottom + zone : 0;
                 if (distance) {
                     const previousTop = g.viewport.scrollTop;
                     g.viewport.scrollTop += distance / 4;

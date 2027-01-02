@@ -57,7 +57,7 @@ export function ProjectView({ tabId, projectId, open, openCreated = open }: { ta
                     프로젝트 설정
                 </GroveButton> },
             ]}>
-            <ToolsTrigger inlineHeader />
+            <ToolsTrigger />
                 {project.data && !project.data.available && (
                     <GroveText as="div" display="block" type="inherit" color="error" role="alert" data-testid="project-missing">
                         프로젝트 경로에 접근할 수 없습니다(폴더 이동·삭제·권한 변경). 실행 요청은 거절됩니다. 대화 기록은 남아 있습니다.{" "}

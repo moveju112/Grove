@@ -88,16 +88,9 @@ export const topNoticeKinds = [
     ["noticeDoneSeconds", "답변 완료 알림"],
 ] as const;
 
-// 화면 디자인. "ink"(먹)는 배치와 색을 함께 바꾸며 표현은 design/ink.css가 소유한다.
-export const designOptions = [
-    { value: "ink", label: "먹" },
-    { value: "current", label: "현재" },
-] as const;
-
 /// 이 기기 표시 설정.
 export type Prefs = {
     initialSetupComplete?: true;
-    design: (typeof designOptions)[number]["value"];
     theme: (typeof themeOptions)[number]["value"];
     fontSize: number;
     navigationLayout: (typeof navigationLayoutOptions)[number]["value"];
@@ -149,14 +142,14 @@ export const themeOptions = [
 
 export const themeAppearance = {
     system: { name: "grove", mode: "system" },
-    light: { name: "grove", mode: "light", background: "#f7f7f8" },
-    dark: { name: "grove", mode: "dark", background: "#14161b" },
+    light: { name: "grove", mode: "light" },
+    dark: { name: "grove", mode: "dark" },
     soft: { name: "grove-soft", mode: "light", background: "#e9ebee" },
     "light-gray": { name: "grove-comfort", mode: "light", background: "#d4d4d4" },
     charcoal: { name: "grove-comfort", mode: "dark", background: "#242830" },
 } as const satisfies Record<Prefs["theme"], { name: string; mode: "system" | "light" | "dark"; background?: string }>;
 export const defaultPrefs: Prefs = {
-    design: "ink", theme: "system", fontSize: 14, navigationLayout: "landscape", enterToSend: false, confirmTerminalPaste: true, clock: "system", timeStyle: "absolute",
+    theme: "system", fontSize: 14, navigationLayout: "landscape", enterToSend: false, confirmTerminalPaste: true, clock: "system", timeStyle: "absolute",
     notifyDone: true, notifyApproval: true, notifyServer: true, notifySound: DEFAULT_ATTENTION_SOUND, notifyVibrate: true, notifyPush: true,
     noticeErrorSeconds: 20, noticeQuestionSeconds: 20, noticeDoneSeconds: 20,
     recentWindows: [...DEFAULT_RECENT_WINDOWS], recentWindow: DEFAULT_RECENT_WINDOW,
@@ -176,9 +169,8 @@ const PREFS_EVENT = "grove-prefs";
 
 export function loadPrefs(): Prefs {
     try {
-        const { reasoning: _legacyReasoning, sessionVines, ...saved } = JSON.parse(localStorage.getItem(PREF_KEY) ?? "{}") as Partial<Prefs> & { reasoning?: unknown; sessionVines?: unknown };
+        const { reasoning: _legacyReasoning, design: _legacyDesign, sessionVines, ...saved } = JSON.parse(localStorage.getItem(PREF_KEY) ?? "{}") as Partial<Prefs> & { reasoning?: unknown; design?: unknown; sessionVines?: unknown };
         const prefs = { ...defaultPrefs, ...saved };
-        if (!designOptions.some(({ value }) => value === prefs.design)) prefs.design = defaultPrefs.design;
         if (!themeOptions.some(({ value }) => value === prefs.theme)) prefs.theme = defaultPrefs.theme;
         if (!navigationLayoutOptions.some(({ value }) => value === prefs.navigationLayout)) prefs.navigationLayout = defaultPrefs.navigationLayout;
         // 다른 버전이 남긴 알 수 없는 시간 형식은 기본값으로 읽는다(저장값은 사용자가 바꿀 때까지 그대로 둔다).
@@ -269,21 +261,18 @@ function effectiveTheme(t: Prefs["theme"]): Exclude<Prefs["theme"], "system"> {
 
 // Astryx는 시스템 모드에서 data-theme을 지우므로 주소창 색에 쓸 선택을 보존한다.
 let appliedTheme = defaultPrefs.theme;
-let appliedDesign = defaultPrefs.design;
-// 먹은 기본 테마의 바탕색만 따로 쓴다. 휴대폰은 상단 바가 본문과 같은 면이라 본문 색을 쓴다(값은 design/ink.css와 같다).
-const INK_BACKGROUND = { light: { wide: "#ebebe8", narrow: "#ffffff" }, dark: { wide: "#101010", narrow: "#1a1a19" } } as const;
+// 기본 테마의 바탕색. 휴대폰은 상단 바가 본문과 같은 면이라 본문 색을 쓴다(값은 design/ink.css와 같다).
+const BASE_BACKGROUND = { light: { wide: "#ebebe8", narrow: "#ffffff" }, dark: { wide: "#101010", narrow: "#1a1a19" } } as const;
 
 function browserBackground(): string {
     const theme = effectiveTheme(appliedTheme);
-    return appliedDesign === "ink" && (theme === "light" || theme === "dark")
-        ? INK_BACKGROUND[theme][isNarrow() ? "narrow" : "wide"] : themeAppearance[theme].background;
+    return theme === "light" || theme === "dark"
+        ? BASE_BACKGROUND[theme][isNarrow() ? "narrow" : "wide"] : themeAppearance[theme].background;
 }
 let osWatch: MediaQueryList | null = null;
 
 export function applyPrefs(p: Prefs) {
     appliedTheme = p.theme;
-    appliedDesign = p.design;
-    document.documentElement.dataset.design = p.design;
     document.documentElement.dataset.theme = p.theme;
     document.documentElement.dataset.astryxTheme = themeAppearance[p.theme].name;
     // 브라우저 주소창·PWA 상단 색도 테마에 맞춘다. system이면 OS 전환을 따라간다.

@@ -42,7 +42,7 @@ for (const mobile of [false, true]) {
             await script({ frames: frames.text([markdown]) });
             const accepted = await apiCall<{ turn: { id: string } }>("POST", `/sessions/${session.id}/turns`, { profile_id: profile, text: "변경 파일 보여줘" });
             await expect.poll(async () => (await apiCall<{ status: string }>("GET", `/turns/${accepted.turn.id}`)).status).toBe("completed");
-            await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme: "soft" })));
+            await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ theme: "soft" })));
             await login(page);
             // 탐색 서랍은 기존 모바일 동선을 사용한다.
             if (mobile) await page.getByRole("button", { name: "사이드바", exact: true }).click();

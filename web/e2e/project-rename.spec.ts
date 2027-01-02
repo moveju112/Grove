@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mkdtempSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { apiCall, closeMobileSidebar, login, state } from "./helpers";
+import { apiCall, closeMobileSidebar, expectSelectedProject, login, state } from "./helpers";
 
 type Project = { id: string; name: string; root_path: string; icon: string | null; revision: number };
 
@@ -42,7 +42,7 @@ for (const width of [390, 1280]) {
             await dialog.getByRole("button", { name: "저장", exact: true }).click();
             await expect(dialog).toHaveCount(0);
             await expect(row.getByRole("button", { name: "새 프로젝트 이름", exact: true })).toBeVisible();
-            await expect(page.getByTestId("navigation-context")).toContainText("새 프로젝트 이름");
+            await expectSelectedProject(page, "새 프로젝트 이름");
             expect(await apiCall<Project>("GET", `/projects/${project.id}`)).toMatchObject({
                 name: "새 프로젝트 이름", root_path: project.root_path, icon: project.icon, revision: project.revision + 1,
             });
@@ -50,7 +50,7 @@ for (const width of [390, 1280]) {
             await expect(input).toHaveValue("이름을 바꿔도 남는 입력");
             await page.reload();
             await expect(page.getByTestId("conn")).toHaveText("연결됨");
-            await expect(page.getByTestId("navigation-context")).toContainText("새 프로젝트 이름");
+            await expectSelectedProject(page, "새 프로젝트 이름");
         });
     });
 }

@@ -10,7 +10,7 @@ test("진행 설명 설정을 유지하고 Grove 도구 기록과 추론 요약�
     await apiCall("POST", "/recent/touch", { kind: "session", project_id: a.id, resource_id: s.id });
     await login(page);
     // 업그레이드 전 설정값이 남아도 기록을 표시하지 않는다.
-    await page.evaluate(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", answerOnly: false, expandTools: true, reasoning: "expanded" })));
+    await page.evaluate(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ answerOnly: false, expandTools: true, reasoning: "expanded" })));
     await page.reload();
     const openSession = () => page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(title) }).first().click();
     await openSession();

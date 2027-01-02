@@ -426,7 +426,7 @@ for (const width of [390, 1400]) {
                 }, rgb);
                 for (const theme of ["light", "dark"] as const) {
                     await page.emulateMedia({ colorScheme: theme });
-                    await expect(pane).toHaveCSS("background-color", theme === "dark" ? "rgb(23, 26, 32)" : "rgb(255, 255, 255)");
+                    await expect(pane).toHaveCSS("background-color", theme === "dark" ? "rgb(26, 26, 25)" : "rgb(255, 255, 255)");
                     // --brand: light-dark(#2f7d55, #5fbf8a)
                     await expect.poll(() => brandPixels(theme === "dark" ? [95, 191, 138] : [47, 125, 85])).toBeGreaterThan(20);
                     await page.screenshot({ path: info.outputPath(`vine-growth-${theme}-${width}.png`) });
@@ -469,7 +469,7 @@ test.describe("390px 안쪽 잎 시안", () => {
             }));
             for (const theme of ["dark", "light"] as const) {
                 await page.emulateMedia({ colorScheme: theme });
-                await expect(pane).toHaveCSS("background-color", theme === "dark" ? "rgb(23, 26, 32)" : "rgb(255, 255, 255)");
+                await expect(pane).toHaveCSS("background-color", theme === "dark" ? "rgb(26, 26, 25)" : "rgb(255, 255, 255)");
                 await page.screenshot({ path: info.outputPath(`leaf-preview-${theme}-390.png`) });
             }
             await page.emulateMedia({ reducedMotion: "reduce" });
@@ -497,7 +497,7 @@ test.describe("390px 안쪽 잎 시안", () => {
             }
             for (const theme of ["dark", "light"] as const) {
                 await page.emulateMedia({ colorScheme: theme });
-                await expect(pane).toHaveCSS("background-color", theme === "dark" ? "rgb(23, 26, 32)" : "rgb(255, 255, 255)");
+                await expect(pane).toHaveCSS("background-color", theme === "dark" ? "rgb(26, 26, 25)" : "rgb(255, 255, 255)");
                 await page.screenshot({ path: info.outputPath(`leaf-static-corners-${theme}-390.png`) });
             }
             await openSettings(page, "local");

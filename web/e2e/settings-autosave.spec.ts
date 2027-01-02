@@ -43,34 +43,29 @@ for (const width of [390, 1280]) {
             await expect.poll(async () => (await effective(project.id, "runs.budget.max_minutes")).effective).toBe(25);
         });
 
-        test("글자 크기 직접 입력은 blur 때 저장하고 미완성·범위 밖 값은 적용하지 않는다", async ({ page }, info) => {
+        test("글자 크기는 막대를 옮기는 즉시 저장하고 범위를 넘지 않으며 새로고침 후에도 남는다", async ({ page }, info) => {
             await login(page);
             await openSettings(page, "local");
             await page.getByLabel("설정 검색").fill("글자 크기");
-            const field = page.getByLabel("글자 크기 입력(px)", { exact: true });
-            await expect(field).toHaveAttribute("type", "number");
-            const before = await page.locator("html").evaluate((element) => element.style.getPropertyValue("--font-size"));
-            await field.fill("15");
-            await expect(field).toHaveAttribute("type", "number");
-            expect(await page.locator("html").evaluate((element) => element.style.getPropertyValue("--font-size"))).toBe(before);
-            await field.blur();
-            await expect(page.locator("html")).toHaveCSS("--font-size", "15px");
-            await field.fill("");
-            await field.blur();
-            await expect(page.getByRole("alert")).toContainText("12~20px");
-            await expect(page.locator("html")).toHaveCSS("--font-size", "15px");
-            await field.fill("99");
-            await field.blur();
-            await expect(page.locator("html")).toHaveCSS("--font-size", "15px");
-            await field.fill("17");
-            await field.blur();
-            await expect(page.locator("html")).toHaveCSS("--font-size", "17px");
+            const slider = page.getByRole("slider", { name: "글자 크기", exact: true });
+            const html = page.locator("html");
+            await slider.focus();
+            await page.keyboard.press("Home");
+            await expect(html).toHaveCSS("--font-size", "12px");
+            await page.keyboard.press("ArrowLeft");
+            await expect(html).toHaveCSS("--font-size", "12px");
+            await page.keyboard.press("End");
+            await expect(html).toHaveCSS("--font-size", "20px");
+            await page.keyboard.press("ArrowRight");
+            await expect(html).toHaveCSS("--font-size", "20px");
+            for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowLeft");
+            await expect(html).toHaveCSS("--font-size", "17px");
             await expect(page.getByRole("button", { name: /기본값.*복원|전체 복원|^저장$/ })).toHaveCount(0);
             await page.screenshot({ path: info.outputPath("font-autosave.png") });
             await page.reload();
             await openSettings(page, "local");
             await page.getByLabel("설정 검색").fill("글자 크기");
-            await expect(field).toHaveValue("17");
+            await expect(slider).toHaveAttribute("aria-valuenow", "17");
         });
     });
 }

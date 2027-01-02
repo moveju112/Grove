@@ -35,9 +35,10 @@ test("두 줄로 나뉜 대화 영역은 창 너비와 사이드바 변경 뒤�
         for (let node = main.parentElement; node; node = node.parentElement)
             appOverflow = Math.max(appOverflow, node.scrollWidth - node.clientWidth);
         const paneRight = Math.max(...Array.from(main.querySelectorAll('[data-testid="pane"]'), (pane) => pane.getBoundingClientRect().right));
+        // 넓은 화면의 본문 판은 오른쪽 바탕을 10px 남긴다.
         return { paneOverflow: Math.round(paneRight - bounds.right), appOverflow, workspaceRight: Math.round(bounds.right - innerWidth) };
     });
-    const noOverflow = { paneOverflow: 0, appOverflow: 0, workspaceRight: 0 };
+    const noOverflow = { paneOverflow: 0, appOverflow: 0, workspaceRight: -10 };
     await expect.poll(fits).toEqual(noOverflow);
     await page.setViewportSize({ width: 800, height: 700 });
     await expect.poll(fits).toEqual(noOverflow);

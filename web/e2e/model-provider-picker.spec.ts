@@ -19,7 +19,7 @@ for (const mobile of [false, true]) {
             });
             const session = await apiCall<{ id: string }>("POST", `/projects/${a.id}/sessions`, { title: `provider-picker-${mobile}` });
             await apiCall("POST", "/recent/touch", { kind: "session", project_id: a.id, resource_id: session.id });
-            await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme: "dark" })));
+            await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ theme: "dark" })));
             try {
                 await login(page);
                 if (mobile) await page.getByRole("button", { name: "사이드바", exact: true }).click();
