@@ -35,13 +35,6 @@ Cause: 접수와 외부 부작용 확정·release 전환을 같은 상태로 취
 Fix: 결과 불명은 [DB_RULES.md](DB_RULES.md)·[ENUM_CODES.md](ENUM_CODES.md), 업데이트 전환은 [DEPLOY.md](DEPLOY.md)를 따른다.
 근거: `evidence: src/runner.rs:365`, `evidence: src/update.rs:754`.
 
-## 무관한 Astryx 컴포넌트의 여백이 바뀜
-
-Symptom: 앱 StyleX 스타일 하나를 추가했더니 다른 화면의 Astryx 컴포넌트 높이·여백이 바뀐다.
-Cause: StyleX는 속성·값이 같으면 같은 원자 클래스를 만든다. 앱의 선언이 Astryx dist CSS와 같은 클래스가 되면 더 강한 앱 레이어에서 다시 정의되어 Astryx 규칙과 테마의 순서를 뒤집는다.
-Fix: 앱 클래스는 `vite.config.ts`의 `classNamePrefix`로 Astryx와 갈라 둔다. 이 값을 지우지 않는다.
-근거: `evidence: web/vite.config.ts`.
-
 ## 호출부의 여백·테두리가 자체 부품에 먹지 않음
 
 Symptom: `web/app/ui/` 부품에 `xstyle`로 `padding`이나 `paddingInline`을 줬는데 그대로다.

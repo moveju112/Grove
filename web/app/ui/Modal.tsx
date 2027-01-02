@@ -107,7 +107,7 @@ export function Dialog({ ref, isOpen, onClose, width, maxHeight, padding, isFull
         // 닫으면 브라우저가 열기 전의 초점을 돌려준다.
         return () => { release(); dialog.close(); };
     }, [isOpen, latest]);
-    const inline = padding == null ? "var(--astryx-dialog-padding-inline, var(--spacing-4))" : isFullscreen ? `max(${space(padding)}, env(safe-area-inset-left), env(safe-area-inset-right))` : space(padding);
+    const inline = padding == null ? "var(--dialog-padding-inline, var(--spacing-4))" : isFullscreen ? `max(${space(padding)}, env(safe-area-inset-left), env(safe-area-inset-right))` : space(padding);
     const block = padding == null ? "var(--spacing-4)" : isFullscreen ? `max(${space(padding)}, env(safe-area-inset-top), env(safe-area-inset-bottom))` : space(padding);
     return <dialog {...props} {...closing.props} aria-modal={isOpen || undefined} ref={(element) => { node.current = element; setRef(ref, element); }}
         {...elementProps("dialog", {}, stylex.props(styles.surface, styles.dialog, isOpen && styles.shown, isFullscreen ? styles.fullscreen : styles.size(width, maxHeight), xstyle), className, style)}>

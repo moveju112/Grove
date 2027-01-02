@@ -3,7 +3,7 @@ import { apiCall, composerOption, ensureProjects, login, openSettings, selectCho
 
 for (const width of [390, 1400]) {
     for (const theme of ["light", "dark"] as const) {
-        test.describe(`${width}px Astryx ${theme}`, () => {
+        test.describe(`${width}px ${theme}`, () => {
             test.use({ viewport: { width, height: 960 }, isMobile: width < 760, hasTouch: width < 760 });
             test("새싹·폰트·탐색·설정·대화를 같은 테마로 유지한다", async ({ page }, info) => {
                 await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });

@@ -112,11 +112,15 @@ export function Workbench({ children, tools, label }: { children: ReactNode; too
     const opened = active !== null && visible;
     const activity = tools.reduce((sum, tool) => sum + (tool.activity ?? 0), 0);
     const close = () => setActive(null);
-    const toggle = () => active ? close() : select(last.current ?? tools[0]!.id);
+    const toggle = () => {
+        if (active) close();
+        else if (tools[0]) select(last.current ?? tools[0].id);
+    };
     return <WorkbenchContext.Provider value={{ open: !!active, toggle, activity }}>
     <Stack xstyle={chatLayout.workbench} data-ui="workbench">
         <Stack gap={3} xstyle={chatLayout.main} data-ui="workbench-main">{children}</Stack>
-        <Drawer aria-label={label} isOpen={opened} onClose={close}
+        {/* 서버 기능 목록을 받기 전의 메인 대화처럼 도구가 아직 하나도 없을 수 있다. */}
+        {!!tools.length && <Drawer aria-label={label} isOpen={opened} onClose={close}
             hasScrim={compact} width={compact ? "100%" : 480} padding={3}
             isFullWidthOnMobile data-testid="tool-dock">
             <Stack gap={3}>
@@ -140,7 +144,7 @@ export function Workbench({ children, tools, label }: { children: ReactNode; too
                 </PaneVisibility.Provider>
             </Stack>)}
             </Stack>
-        </Drawer>
+        </Drawer>}
     </Stack>
     </WorkbenchContext.Provider>;
 }

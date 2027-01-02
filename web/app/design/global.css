@@ -1,12 +1,9 @@
-/* Pretendard v1.3.9(SIL OFL 1.1, public/fonts/OFL.txt)는 나눈 파일을 fonts.css가 불러온다. 컴포넌트 표현은 Grove 테마가 소유한다. */
+/* Pretendard v1.3.9(SIL OFL 1.1, public/fonts/OFL.txt)는 나눈 파일을 fonts.css가 불러온다. 색과 크기는 theme.css가 정한다. */
 :root {
     --font-size: 14px;
     --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
     --motion-reveal: 200ms;
-    color-scheme: light dark;
 }
-:root[data-theme="light"], :root[data-theme="soft"], :root[data-theme="light-gray"] { color-scheme: light; }
-:root[data-theme="dark"], :root[data-theme="charcoal"] { color-scheme: dark; }
 html, body {
     margin: 0;
     height: 100%;
@@ -15,17 +12,15 @@ html, body {
     font: var(--font-size)/1.4 var(--font-family-body);
     -webkit-font-smoothing: antialiased;
 }
-* { box-sizing: border-box; }
-body > [data-astryx-theme] { min-height: 100%; }
-/* Astryx 레이아웃의 display보다 native hidden을 우선한다. */
+/* 배치 부품의 display보다 native hidden을 우선한다. */
 [hidden] { display: none !important; }
 /* 상단 배너의 닫기 버튼에 32px 터치 영역을 확보한다. */
 #app-notices { --size-element-sm: 32px; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 /* 슬라이더의 초점은 입력 전체가 아니라 손잡이에 표시한다. */
-.astryx-slider-control:focus-visible { outline: none; }
-.astryx-slider-control:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--focus); outline-offset: 1px; }
-.astryx-slider-control:focus-visible::-moz-range-thumb { outline: 2px solid var(--focus); outline-offset: 1px; }
+.ui-slider-control:focus-visible { outline: none; }
+.ui-slider-control:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--focus); outline-offset: 1px; }
+.ui-slider-control:focus-visible::-moz-range-thumb { outline: 2px solid var(--focus); outline-offset: 1px; }
 /* 코드의 문법 색. 글자를 쪼개지 않고 범위에 칠한다(app/ui/highlight). */
 ::highlight(syntax-keyword) { color: var(--color-syntax-keyword); }
 ::highlight(syntax-string) { color: var(--color-syntax-string); }
@@ -41,19 +36,19 @@ body > [data-astryx-theme] { min-height: 100%; }
 ::highlight(syntax-punctuation) { color: var(--color-syntax-punctuation); }
 ::highlight(syntax-variable) { color: var(--color-syntax-variable); }
 /* 탐색 하단 사용 한도는 여러 바를 좁은 높이에 담도록 트랙을 얇게 하고, 모델 전용 한도는 더 얇게 한다. */
-[data-testid="sidebar-usage"] .astryx-progress-bar-track { height: 6px; }
-[data-testid="sidebar-usage"] [data-testid="account-usage-model"] .astryx-progress-bar-track { height: 3px; }
-[data-usage-quota-bar] .astryx-progress-bar-track { height: 6px; background-color: var(--raised); }
-[data-usage-quota-bar="model"] .astryx-progress-bar-track { height: 4px; }
-[data-usage-quota-bar] .astryx-progress-bar-fill[data-variant="warning"] { background-color: var(--warn); }
-[data-usage-quota-bar] .astryx-progress-bar-fill[data-variant="error"] { background-color: var(--err); }
+[data-testid="sidebar-usage"] .ui-progress-bar-track { height: 6px; }
+[data-testid="sidebar-usage"] [data-testid="account-usage-model"] .ui-progress-bar-track { height: 3px; }
+[data-usage-quota-bar] .ui-progress-bar-track { height: 6px; background-color: var(--raised); }
+[data-usage-quota-bar="model"] .ui-progress-bar-track { height: 4px; }
+[data-usage-quota-bar] .ui-progress-bar-fill[data-variant="warning"] { background-color: var(--warn); }
+[data-usage-quota-bar] .ui-progress-bar-fill[data-variant="error"] { background-color: var(--err); }
 /* 도구 패널 탭은 Tab의 좌우 여백과 선택 밑줄이 함께 읽는 간격을 줄인다. 넓은 화면은 8개와 진행 중 배지를 한 줄에 담고,
    좁은 화면은 칸을 거의 채워 긴 이름에서도 밑줄이 글자보다 짧아지지 않게 한다. */
 [data-tool-tabs="row"] { --spacing-3: 8px; }
 [data-tool-tabs="rows"] { --spacing-3: 4px; }
 /* 좁은 화면의 도구 패널 탭은 4칸씩 줄바꿈한다. 탭 줄은 TabList의 안쪽 요소라 xstyle이 닿지 않는다. */
-[data-tool-tabs="rows"] > .astryx-tab-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-/* Astryx의 바깥 제어 상자가 아니라 실제 입력 요소의 브라우저 크기 조절을 끈다. */
+[data-tool-tabs="rows"] > .ui-tab-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* 입력 요소의 브라우저 크기 조절을 끈다. */
 [data-ui="composer"] textarea { resize: none; }
 /* 메시지 입력은 캐럿으로 위치를 표시한다. 입력 카드 안에 초점 테두리를 중복해서 그리지 않는다. */
 [data-ui="composer"] [data-composer-input]:focus-visible { outline: none; }
@@ -63,10 +58,10 @@ html:has([data-viewport-mode="narrow"]) { overscroll-behavior-x: contain; }
    표·코드의 자체 스크롤 viewport에는 적용하지 않아 내부 가로 스크롤을 유지한다. */
 [data-viewport-mode="narrow"] [data-ui="workspace-header"],
 [data-viewport-mode="narrow"] [data-testid="pane-body"]:has(> :is([data-testid="empty-pane"], [data-testid="session-view"], [data-testid="project-view"])),
-[data-viewport-mode="narrow"] [data-testid="md-table"]:not([data-scrollable-inline], :has([data-scrollable-inline])) .astryx-table-scroll-wrapper {
+[data-viewport-mode="narrow"] [data-testid="md-table"]:not([data-scrollable-inline], :has([data-scrollable-inline])) .ui-table-scroll-wrapper {
     touch-action: pan-y pinch-zoom;
 }
-pre:not(.astryx-code-block) {
+pre:not(.ui-code-block) {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     max-height: 24em;

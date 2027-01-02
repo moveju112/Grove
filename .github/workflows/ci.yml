@@ -30,7 +30,6 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npx vitest run
-      - run: npm run theme:check
 
   # 서로 기다리지 않게 기본 화면 시험과 relay 시험을 다른 머신에서 동시에 돌린다.
   browser:

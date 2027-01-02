@@ -97,7 +97,7 @@ for (const theme of ["light", "dark", "soft", "light-gray", "charcoal"] as const
         for (const [name, target] of [
             ["새 대화", sidebar.getByRole("button", { name: "새 대화", exact: true })],
             ["최근 시간", row.getByTestId("recent-time")],
-            ["내 말풍선", view.locator('.astryx-chat-message-bubble[data-sender="user"]').last()],
+            ["내 말풍선", view.locator('.ui-chat-message-bubble[data-sender="user"]').last()],
             ["답변", view.getByTestId("markdown").last()], ["답변 끝줄", view.getByTestId("msg-assistant").last().getByTestId("msg-who")],
         ] as [string, Locator][]) expect(await contrast(target), name).toBeGreaterThanOrEqual(4.5);
         await openSettings(page);

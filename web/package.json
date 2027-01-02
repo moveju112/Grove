@@ -5,16 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "react-router dev",
-    "build": "npm run theme:build && react-router build && node scripts/stamp-sw.mjs && node scripts/pages-headers.mjs && node scripts/compress-assets.mjs",
-    "theme:build": "astryx theme build app/design/grove.theme.ts --out app/design/grove.css && astryx theme build app/design/grove-soft.theme.ts --out app/design/grove-soft.css && astryx theme build app/design/grove-comfort.theme.ts --out app/design/grove-comfort.css",
-    "theme:check": "astryx theme build app/design/grove.theme.ts --out app/design/grove.css --check && astryx theme build app/design/grove-soft.theme.ts --out app/design/grove-soft.css --check && astryx theme build app/design/grove-comfort.theme.ts --out app/design/grove-comfort.css --check",
+    "build": "react-router build && node scripts/stamp-sw.mjs && node scripts/pages-headers.mjs && node scripts/compress-assets.mjs",
     "typecheck": "react-router typegen && tsc --noEmit",
     "test": "vitest run",
     "e2e": "playwright test"
   },
   "dependencies": {
-    "@astryxdesign/core": "0.7.16",
-    "@astryxdesign/theme-neutral": "0.7.16",
     "@stylexjs/stylex": "0.19.2",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
@@ -25,7 +21,6 @@
     "react-router": "7.18.5"
   },
   "devDependencies": {
-    "@astryxdesign/cli": "0.7.16",
     "@playwright/test": "1.66.0",
     "@react-router/dev": "7.18.5",
     "@stylexjs/unplugin": "0.19.2",

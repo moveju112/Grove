@@ -1,14 +1,11 @@
 import { Links, Meta, Outlet, Scripts, ScrollRestoration, isRouteErrorResponse, useRouteError } from "react-router";
 import { useEffect } from "react";
-import "@astryxdesign/core/reset.css";
-import "@astryxdesign/core/astryx.css";
-import "./design/grove.css";
-import "./design/grove-soft.css";
-import "./design/grove-comfort.css";
+import "./design/reset.css";
+import "./design/theme.css";
 import "./design/fonts.css";
 import "./design/global.css";
 import "./design/ink.css";
-import { DesignProvider } from "./design/DesignProvider";
+import { installTextScale } from "./design/textScale";
 import { Stack, StackItem } from "./ui/Stack";
 import { installTapArea } from "./ui/tapArea";
 import { Heading, Text } from "./ui/Text";
@@ -30,11 +27,12 @@ if (typeof document !== "undefined") {
     applyPrefs(loadPrefs());
     installAuthCleanup();
     installTapArea();
+    installTextScale();
 }
 
 export function Layout({ children }: { children: React.ReactNode }) {
     return (
-        <html lang="ko" data-astryx-theme="grove">
+        <html lang="ko">
             <head>
                 <meta charSet="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
@@ -48,7 +46,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 <Links />
             </head>
             <body>
-                <DesignProvider>{children}</DesignProvider>
+                {children}
                 <ScrollRestoration />
                 <Scripts />
             </body>

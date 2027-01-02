@@ -15,7 +15,7 @@ test("열 구성은 최소 폭과 최대 개수를 지키고 간격을 뺀다", 
 test("정하지 않은 크기와 상태는 출력하지 않는다", () => {
     expect(sizingStyle({ width: 0 })).toEqual({ width: 0 });
     expect(elementProps("stack", { gap: 0, wrap: undefined }, { className: "a" }, "b"))
-        .toEqual({ "data-gap": "0", className: "astryx-stack a b", style: {} });
+        .toEqual({ "data-gap": "0", className: "ui-stack a b", style: {} });
 });
 
 test("보조 글은 흐린 색이 기본이고 제목 단계는 태그로 나온다", () => {

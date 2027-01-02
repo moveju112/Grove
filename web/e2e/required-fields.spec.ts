@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { apiCall, login, openSettings } from "./helpers";
 
-test("Astryx 입력에서도 필수 값 검증은 서버 전송 전에 동작한다", async ({ page }) => {
+test("필수 값 검증은 서버 전송 전에 동작한다", async ({ page }) => {
     await login(page);
     await openSettings(page);
     await page.getByLabel("설정 검색").fill("API 키");
@@ -16,7 +16,7 @@ test("Astryx 입력에서도 필수 값 검증은 서버 전송 전에 동작한
     await submit.click();
     await expect(name).toBeFocused();
     expect(posts).toHaveLength(0);
-    await name.fill("Astryx 필수 입력 검증");
+    await name.fill("필수 입력 검증");
     await submit.click();
     await expect(value).toBeFocused();
     expect(posts).toHaveLength(0);
@@ -36,7 +36,7 @@ test("Astryx 입력에서도 필수 값 검증은 서버 전송 전에 동작한
     }
 });
 
-test("Astryx 기기 이름은 기존 native 길이 제한을 유지한다", async ({ page }) => {
+test("기기 이름은 native 길이 제한을 유지한다", async ({ page }) => {
     await login(page);
     await openSettings(page, "local");
     await page.getByLabel("설정 검색").fill("클라이언트 이름");

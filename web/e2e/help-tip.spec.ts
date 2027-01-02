@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { login, openSettings } from "./helpers";
 
-// Astryx Layer는 Grove 테마의 --spacing-4(12px)를 viewport gutter로 사용한다.
+// 띄우는 표면은 화면 가장자리와 12px을 띄운다.
 const gutter = 12;
 
 for (const width of [390, 1400]) {
@@ -22,7 +22,7 @@ for (const width of [390, 1400]) {
             await expect(tooltip).toBeVisible();
             await page.keyboard.press("Escape");
             await expect(tooltip).toHaveCount(0);
-            // Astryx는 포인터 포커스가 아니라 키보드 포커스에서 도움말을 미리 연다.
+            // 포인터 포커스가 아니라 키보드 포커스에서 도움말을 미리 연다.
             await page.getByLabel("설정 검색").focus();
             await page.keyboard.press("Tab");
             await trigger.focus();

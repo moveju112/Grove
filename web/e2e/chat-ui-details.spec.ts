@@ -183,7 +183,7 @@ test("답변 표는 긴 파일 링크가 있어도 옆 열을 누르지 않고 �
         return {
             overflow: grid.getBoundingClientRect().width - area.clientWidth,
             widths: [...grid.querySelectorAll("th")].map((cell) => cell.getBoundingClientRect().width / area.clientWidth),
-            files: [...grid.querySelectorAll("[data-testid=file-link] .astryx-text .astryx-text:last-child")].map(lines),
+            files: [...grid.querySelectorAll("[data-testid=file-link] .ui-text .ui-text:last-child")].map(lines),
             codes: [...grid.querySelectorAll("code")].map(lines),
         };
     });

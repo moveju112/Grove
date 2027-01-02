@@ -12,7 +12,7 @@ async function expectInlineActions(row: Locator) {
             .filter((button) => button.getBoundingClientRect().width > 0);
         return {
             compact: box.height <= 56,
-            // Astryx의 투명한 44px 터치 확장은 행 밖으로 나올 수 있다. 실제 행·버튼·페이지는 화면 안에 남아야 한다.
+            // 버튼의 투명한 44px 터치 확장은 행 밖으로 나올 수 있다. 실제 행·버튼·페이지는 화면 안에 남아야 한다.
             noOverflow: box.left >= 0 && box.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth
                 && buttons.every((button) => {
                     const action = button.getBoundingClientRect();

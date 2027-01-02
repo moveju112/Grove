@@ -1,24 +1,6 @@
 /* 먹 디자인. 공용 컴포넌트와 테마 위에 얹는 Grove의 배치·색을 한곳에 둔다.
-   색은 각 테마의 토큰에서 끌어 쓰고, 기본 테마(밝게·어둡게·시스템)만 바탕색을 따로 정한다.
-   테마와 StyleX는 모두 @layer 안에 있어 이 파일의 규칙이 우선한다. */
-html:root[data-astryx-theme="grove"], html:root [data-astryx-theme="grove"] {
-    --bg: light-dark(#ebebe8, #101010);
-    --panel: light-dark(#ffffff, #1a1a19);
-    --raised: light-dark(#f4f4f1, #242423);
-    --hover: light-dark(#e3e3df, #2a2a28);
-    --sel: light-dark(#dededa, #333331);
-    --line: light-dark(#e5e5e1, #2c2c2a);
-    --line-strong: light-dark(#d5d5d0, #3c3c39);
-    --text: light-dark(#161616, #f2f2ef);
-    --text-2: light-dark(#40403d, #d2d2cd);
-    --muted: light-dark(#5f5f5b, #a6a6a0);
-    --bubble: light-dark(#f0f0ed, #2a2a28);
-    --accent: light-dark(#161616, #ededea);
-    --accent-weak: light-dark(#e6e6e2, #333331);
-    --accent-ink: light-dark(#2b2b29, #d2d2cd);
-    --on-accent: light-dark(#ffffff, #161616);
-}
-html:root, html:root [data-astryx-theme] {
+   색은 theme.css의 값에서 끌어 쓴다. StyleX는 @layer 안에 있어 이 파일의 규칙이 우선한다. */
+html:root {
     --ink-surface: var(--panel);
     --ink-row: light-dark(var(--panel), var(--sel));
     --ink-me: light-dark(var(--accent), var(--sel));
@@ -87,7 +69,7 @@ html:root {
     & [data-testid="pane"] [role="tablist"][aria-label="열린 대화와 화면"] > [role="tab"][aria-selected="true"] { background: var(--bubble); }
 
     /* 대화 */
-    & .astryx-chat-message-bubble[data-sender="user"] {
+    & .ui-chat-message-bubble[data-sender="user"] {
         --text: var(--ink-me-text); --muted: color-mix(in srgb, var(--ink-me-text) 72%, var(--ink-me));
         --color-text-primary: var(--ink-me-text); --color-text-secondary: var(--muted);
         background: var(--ink-me); color: var(--ink-me-text); border-radius: 20px 20px 6px 20px; padding: 10px 16px;
@@ -100,13 +82,13 @@ html:root {
     & [data-testid="markdown"] :is(h1, h2) { font-size: 1.35em; }
     & [data-testid="markdown"] h3 { font-size: 1.2em; }
     & [data-testid="markdown"] :is(h4, h5, h6) { font-size: 1.08em; }
-    & [data-testid="markdown"] code.astryx-code { background: var(--bubble); border-radius: 6px; }
+    & [data-testid="markdown"] code.ui-code { background: var(--bubble); border-radius: 6px; }
     & [data-testid="md-code"] { border: 0; border-radius: 14px; background: var(--ink-code); }
-    & [data-testid="md-code"] .astryx-code-block-header { background: transparent; border: 0; }
-    & [data-testid="md-code"] .astryx-code-block-header button { background: transparent; color: var(--muted); font-size: 12px; }
+    & [data-testid="md-code"] .ui-code-block-header { background: transparent; border: 0; }
+    & [data-testid="md-code"] .ui-code-block-header button { background: transparent; color: var(--muted); font-size: 12px; }
     & [data-testid="md-table"] { border: 1px solid var(--line); border-radius: 14px; }
-    & [data-testid="md-table"] .astryx-table-header-cell { background: var(--ink-code); color: var(--muted); font-weight: 500; }
-    & [data-testid="md-table"] :is(.astryx-table-header-cell, .astryx-table-cell) { padding: 9px 8px; }
+    & [data-testid="md-table"] .ui-table-header-cell { background: var(--ink-code); color: var(--muted); font-weight: 500; }
+    & [data-testid="md-table"] :is(.ui-table-header-cell, .ui-table-cell) { padding: 9px 8px; }
 
     /* 입력창 */
     & [data-testid="composer"] { border-color: var(--line); border-radius: 24px; box-shadow: var(--ink-shadow); background: var(--panel); }
@@ -121,8 +103,8 @@ html:root {
     }
     & [data-testid="settings"] [role="tablist"][aria-label="설정 구분"] [role="tab"][aria-selected="true"] { background: var(--ink-surface); color: var(--text); }
     & [data-testid="settings"] [role="tablist"][aria-label="설정 구분"] [role="tab"] svg { display: none; }
-    & [data-testid="settings"] .astryx-tab-list { background: var(--sel); border: 0; border-radius: 14px; }
-    & [data-testid="settings"] .astryx-tab-indicator { display: none; }
+    & [data-testid="settings"] .ui-tab-list { background: var(--sel); border: 0; border-radius: 14px; }
+    & [data-testid="settings"] .ui-tab-indicator { display: none; }
     & [data-testid="settings-menu"] button { border-radius: 11px; }
     & [data-testid="settings-menu"] button[aria-current="page"] { background: var(--accent); color: var(--on-accent); }
     & [data-testid="settings-body"] { gap: 0; align-self: start; padding-inline: 16px; background: var(--ink-surface); border-radius: 18px; }
@@ -143,14 +125,14 @@ html:root {
     }
     & [data-ui="settings-group"] form button { flex-shrink: 0; }
     /* 이름은 왼쪽, 고른 값은 오른쪽. 제목과 같은 이름은 보조 기술용으로만 남기고 옆의 도움말은 보인다. */
-    & [data-ui="settings-group"][data-single] .astryx-field { display: flex; flex-direction: row-reverse; align-items: center; gap: 0; width: auto; }
-    & [data-ui="settings-group"][data-single] .astryx-field-label { font-size: 0; }
-    & :is(#setting-recent, #setting-time, #setting-leaves, #setting-top-notice, #setting-notify) .astryx-field:has(.astryx-selector) {
+    & [data-ui="settings-group"][data-single] .ui-field { display: flex; flex-direction: row-reverse; align-items: center; gap: 0; width: auto; }
+    & [data-ui="settings-group"][data-single] .ui-field-label { font-size: 0; }
+    & :is(#setting-recent, #setting-time, #setting-leaves, #setting-top-notice, #setting-notify) .ui-field:has(.ui-selector) {
         display: flex; flex-direction: row; align-items: center; justify-content: space-between; column-gap: 12px; min-height: 40px;
     }
-    & :is(#setting-recent, #setting-time, #setting-leaves, #setting-top-notice, #setting-notify) .astryx-field:has(.astryx-selector) > * { flex: 0 0 auto; max-width: 65%; width: auto; }
+    & :is(#setting-recent, #setting-time, #setting-leaves, #setting-top-notice, #setting-notify) .ui-field:has(.ui-selector) > * { flex: 0 0 auto; max-width: 65%; width: auto; }
     & #setting-recent fieldset { margin: 0; padding: 0; border: 0; }
     & #setting-recent legend { font-size: 12px; color: var(--muted); }
     & #setting-leaves { padding-inline: 0; }
-    & #setting-font .astryx-slider { min-width: 130px; }
+    & #setting-font .ui-slider { min-width: 130px; }
 }

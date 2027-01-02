@@ -8,7 +8,7 @@ async function colors(page: Page) {
     return page.evaluate(() => {
         const cs = getComputedStyle(document.documentElement);
         const v = (n: string) => {
-            // Astryx 정적 테마의 light-dark()/var()를 실제 렌더링 색으로 정규화한다.
+            // theme.css의 light-dark()/var()를 실제 렌더링 색으로 정규화한다.
             const probe = document.createElement("span");
             probe.style.color = `var(${n})`;
             document.documentElement.appendChild(probe);

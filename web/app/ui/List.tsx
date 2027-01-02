@@ -117,7 +117,7 @@ export function ListItem({ label, description, startContent, endContent, align =
             : <span {...stylex.props(styles.content)}>{words}</span>}
         {shows(endContent) && <span {...stylex.props(styles.side, styles.end, firstLine && styles.sideFirstLine)}>{endContent}</span>}
     </>;
-    return <li {...props} {...elementProps("item", { density, align }, styled, ["astryx-list-item", className].filter(Boolean).join(" "), style)} onClick={press}>
+    return <li {...props} {...elementProps("item", { density, align }, styled, ["ui-list-item", className].filter(Boolean).join(" "), style)} onClick={press}>
         {listStyle === "disc" && <span {...stylex.props(styles.bulletBox)}><span {...stylex.props(styles.bullet)} /></span>}
         {numbered ? <><span {...stylex.props(styles.number, hangs[density])} /><span {...stylex.props(styles.row, firstLine && styles.rowFirstLine)}>{body}</span></> : body}
     </li>;

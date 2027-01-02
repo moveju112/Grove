@@ -140,14 +140,6 @@ export const themeOptions = [
     { value: "charcoal", label: "차콜" },
 ] as const;
 
-export const themeAppearance = {
-    system: { name: "grove", mode: "system" },
-    light: { name: "grove", mode: "light" },
-    dark: { name: "grove", mode: "dark" },
-    soft: { name: "grove-soft", mode: "light", background: "#e9ebee" },
-    "light-gray": { name: "grove-comfort", mode: "light", background: "#d4d4d4" },
-    charcoal: { name: "grove-comfort", mode: "dark", background: "#242830" },
-} as const satisfies Record<Prefs["theme"], { name: string; mode: "system" | "light" | "dark"; background?: string }>;
 export const defaultPrefs: Prefs = {
     theme: "system", fontSize: 14, navigationLayout: "landscape", enterToSend: false, confirmTerminalPaste: true, clock: "system", timeStyle: "absolute",
     notifyDone: true, notifyApproval: true, notifyServer: true, notifySound: DEFAULT_ATTENTION_SOUND, notifyVibrate: true, notifyPush: true,
@@ -224,7 +216,9 @@ function refreshPrefs() {
 }
 
 function storageChanged(event: StorageEvent) {
-    if (event.key === null || event.key === PREF_KEY) refreshPrefs();
+    if (event.key !== null && event.key !== PREF_KEY) return;
+    refreshPrefs();
+    applyPrefs(loadPrefs());
 }
 function subscribePrefs(listener: () => void) {
     if (!prefListeners.size) {
@@ -259,22 +253,22 @@ function effectiveTheme(t: Prefs["theme"]): Exclude<Prefs["theme"], "system"> {
     return typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
-// Astryx는 시스템 모드에서 data-theme을 지우므로 주소창 색에 쓸 선택을 보존한다.
 let appliedTheme = defaultPrefs.theme;
-// 기본 테마의 바탕색. 휴대폰은 상단 바가 본문과 같은 면이라 본문 색을 쓴다(값은 design/ink.css와 같다).
-const BASE_BACKGROUND = { light: { wide: "#ebebe8", narrow: "#ffffff" }, dark: { wide: "#101010", narrow: "#1a1a19" } } as const;
+// 테마별 바탕색. 휴대폰은 상단 바가 본문과 같은 면이라 기본 테마에서 본문 색을 쓴다(값은 design/theme.css와 같다).
+const BACKGROUND = {
+    light: { wide: "#ebebe8", narrow: "#ffffff" }, dark: { wide: "#101010", narrow: "#1a1a19" },
+    soft: "#e9ebee", "light-gray": "#d4d4d4", charcoal: "#242830",
+} as const;
 
 function browserBackground(): string {
-    const theme = effectiveTheme(appliedTheme);
-    return theme === "light" || theme === "dark"
-        ? BASE_BACKGROUND[theme][isNarrow() ? "narrow" : "wide"] : themeAppearance[theme].background;
+    const color = BACKGROUND[effectiveTheme(appliedTheme)];
+    return typeof color === "string" ? color : color[isNarrow() ? "narrow" : "wide"];
 }
 let osWatch: MediaQueryList | null = null;
 
 export function applyPrefs(p: Prefs) {
     appliedTheme = p.theme;
     document.documentElement.dataset.theme = p.theme;
-    document.documentElement.dataset.astryxTheme = themeAppearance[p.theme].name;
     // 브라우저 주소창·PWA 상단 색도 테마에 맞춘다. system이면 OS 전환을 따라간다.
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute("content", browserBackground());

@@ -41,5 +41,5 @@ type Styled = { className?: string; style?: CSSProperties };
 export function elementProps(name: string, state: Record<string, string | number | undefined>, styled: Styled, className?: string, style?: CSSProperties) {
     const data: Record<`data-${string}`, string> = {};
     for (const [key, value] of Object.entries(state)) if (value != null) data[`data-${key}`] = String(value);
-    return { ...data, ...styled, className: [`astryx-${name}`, styled.className, className].filter(Boolean).join(" "), style: { ...styled.style, ...style } };
+    return { ...data, ...styled, className: [`ui-${name}`, styled.className, className].filter(Boolean).join(" "), style: { ...styled.style, ...style } };
 }
