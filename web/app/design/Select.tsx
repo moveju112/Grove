@@ -1,5 +1,5 @@
 import { Selector, SelectorOption, type SelectorOptionData, type SelectorProps } from "@astryxdesign/core/Selector";
-import { Stack } from "@astryxdesign/core/Stack";
+import { Stack } from "../ui/Stack";
 import type { Ref } from "react";
 
 export type SelectProps = Omit<SelectorProps<SelectorOptionData>,

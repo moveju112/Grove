@@ -1,10 +1,9 @@
 import { CodeBlock } from "../design/CodeBlock";
 import { StatusBadge } from "../design/StatusBadge";
 import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
-import { Stack as GroveStack } from "@astryxdesign/core/Stack";
-import { Text as GroveText } from "@astryxdesign/core/Text";
+import { Stack as GroveStack } from "../ui/Stack";
+import { Heading as GroveHeading, Text as GroveText } from "../ui/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
-import { Heading as GroveHeading } from "@astryxdesign/core/Heading";
 import { Button as GroveButton } from "../design/Button";
 import { useEffect, useRef, useState } from "react";
 import { DetailDialog, Panel } from "./ui/Controls";

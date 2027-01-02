@@ -1,9 +1,9 @@
-import { Stack as GroveStack } from "@astryxdesign/core/Stack";
+import { Stack as GroveStack } from "../../ui/Stack";
 import { Select } from "../../design/Select";
 import { Card } from "@astryxdesign/core/Card";
-import { Grid, GridSpan } from "@astryxdesign/core/Grid";
+import { Grid, GridSpan } from "../../ui/Grid";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
-import { Text as GroveText } from "@astryxdesign/core/Text";
+import { Text as GroveText } from "../../ui/Text";
 import { Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@astryxdesign/core/Table";
 import { useState } from "react";
 import {

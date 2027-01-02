@@ -1,5 +1,5 @@
-import { Stack } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
+import { Stack } from "../ui/Stack";
+import { Text } from "../ui/Text";
 import type { ModelProfile } from "../api/generated";
 import { useCapability } from "../state/capabilities";
 import { HelpTip, SentenceText } from "./HelpTip";

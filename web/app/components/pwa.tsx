@@ -1,4 +1,4 @@
-import { Stack as GroveStack } from "@astryxdesign/core/Stack";
+import { Stack as GroveStack } from "../ui/Stack";
 // 작성 중인 입력을 보호하고, 다음 자동 확인에서 입력이 비었으면 적용한다.
 import { useSyncExternalStore } from "react";
 import { version as webVersion } from "../../package.json";

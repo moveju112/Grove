@@ -1,5 +1,5 @@
 import { TextArea } from "../../design/Fields";
-import { Text as GroveText } from "@astryxdesign/core/Text";
+import { Text as GroveText } from "../../ui/Text";
 import { Button as GroveButton } from "../../design/Button";
 import { useCallback, useEffect, useState } from "react";
 import { copyMessageText } from "./browser";

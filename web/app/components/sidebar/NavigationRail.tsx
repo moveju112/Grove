@@ -1,5 +1,5 @@
 import { LayoutPanel } from "@astryxdesign/core/Layout";
-import { Stack } from "@astryxdesign/core/Stack";
+import { Stack } from "../../ui/Stack";
 import type { ReactNode } from "react";
 import type { Project, ProjectFolder } from "../../api/generated";
 import { Button } from "../../design/Button";

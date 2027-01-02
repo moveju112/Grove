@@ -1,5 +1,5 @@
-import { Stack } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
+import { Stack } from "../../ui/Stack";
+import { Text } from "../../ui/Text";
 import { useEffect } from "react";
 import { api } from "../../api/client";
 import type { VoiceStatus } from "../../api/generated";

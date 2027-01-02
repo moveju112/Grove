@@ -1,4 +1,4 @@
-import { Stack as GroveStack } from "@astryxdesign/core/Stack";
+import { Stack as GroveStack } from "../../ui/Stack";
 import { Button as GroveButton } from "../../design/Button";
 import { useEffect } from "react";
 import { checkCompatibility, startLifecycle, useLifecycle } from "./lifecycle";

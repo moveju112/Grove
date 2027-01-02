@@ -1,6 +1,6 @@
 import type { HTMLAttributes, ReactNode } from "react";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Text } from "@astryxdesign/core/Text";
+import { Text } from "../ui/Text";
 import { contentStyles } from "./content.stylex";
 
 /** 용어·값의 의미와 배치는 Astryx가 소유한다. 값은 링크·코드도 받는다. */

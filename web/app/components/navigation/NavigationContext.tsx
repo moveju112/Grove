@@ -1,7 +1,7 @@
 import { HintText } from "../../design/HintText";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { Stack } from "@astryxdesign/core/Stack";
-import { Text as GroveText } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "../../ui/VisuallyHidden";
+import { Stack } from "../../ui/Stack";
+import { Text as GroveText } from "../../ui/Text";
 import { Button as GroveButton } from "../../design/Button";
 import { api } from "../../api/client";
 import type { Project, Session } from "../../api/generated";

@@ -1,9 +1,9 @@
-import { Stack as GroveStack } from "@astryxdesign/core/Stack";
+import { Stack as GroveStack } from "../ui/Stack";
 import { Popover, usePopover } from "@astryxdesign/core/Popover";
 import * as stylex from "@stylexjs/stylex";
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuDivider, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSubMenu } from "@astryxdesign/core/DropdownMenu";
-import { Text as GroveText } from "@astryxdesign/core/Text";
+import { Text as GroveText } from "../ui/Text";
 import { Kbd } from "@astryxdesign/core/Kbd";
 import { Button } from "../design/Button";
 import { Icon } from "./icons";

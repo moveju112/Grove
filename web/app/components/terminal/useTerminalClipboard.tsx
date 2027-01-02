@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Terminal } from "@xterm/xterm";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { Stack } from "@astryxdesign/core/Stack";
-import { Heading, Text } from "@astryxdesign/core/Text";
+import { Stack } from "../../ui/Stack";
+import { Heading, Text } from "../../ui/Text";
 import { Button } from "../../design/Button";
 import { loadPrefs, savePrefs } from "../../state/device";
 import { copyMessageText } from "../capabilities/browser";

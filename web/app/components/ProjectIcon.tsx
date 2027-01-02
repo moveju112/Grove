@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { Stack } from "@astryxdesign/core/Stack";
+import { Stack } from "../ui/Stack";
 import { rawGet } from "../api/client";
 import type { Project } from "../api/generated";
 import { base64 } from "../api/transport";

@@ -1,5 +1,5 @@
 import { ChatMessage, ChatMessageBubble } from "@astryxdesign/core/Chat";
-import { Text as GroveText } from "@astryxdesign/core/Text";
+import { Text as GroveText } from "../ui/Text";
 import { contentStyles } from "../design/content.stylex";
 import type { Outgoing } from "../state/outgoing";
 import { OutgoingAttachments } from "./Attachments";

@@ -39,8 +39,8 @@ Fix: 결과 불명은 [DB_RULES.md](DB_RULES.md)·[ENUM_CODES.md](ENUM_CODES.md)
 
 Symptom: 앱 StyleX 스타일 하나를 추가했더니 다른 화면의 Astryx `ListItem` 높이·여백이 바뀐다.
 Cause: 앱의 `paddingBlock: "var(--spacing-1)"` 같은 속성·값 쌍이 Astryx dist CSS와 같은 원자 클래스 이름을 만들고, 앱 CSS에서 다시 정의되면서 Astryx 규칙끼리의 적용 순서가 바뀌었다.
-Fix: 앱 스타일에서 Astryx 내부와 겹치는 spacing 변수 값 대신 px 값을 쓰고, 영향 화면의 배치 e2e로 확인한다.
-근거: `evidence: web/app/components/composer.stylex.ts`, `evidence: web/e2e/attachment-layout.mobile.spec.ts`.
+Fix: 앱 스타일에서 Astryx 내부와 겹치는 spacing 변수 값 대신 px 값을 쓰고, 영향 화면의 배치 e2e로 확인한다. 토큰을 유지해야 하는 `web/app/ui/` 부품은 `var(--spacing-1, 0px)`처럼 쓰이지 않는 대체값을 붙여 다른 클래스로 만든다. `--text-*-leading`은 값이 `inherit`일 수 있어 대체값도 `inherit`이어야 한다.
+근거: `evidence: web/app/ui/spacing.stylex.ts`, `evidence: web/app/components/composer.stylex.ts`, `evidence: web/e2e/attachment-layout.mobile.spec.ts`.
 
 ## Claude Code 코드 모드의 실행 중 도구가 보이지 않음
 

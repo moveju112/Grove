@@ -1,6 +1,5 @@
-import { Stack as GroveStack } from "@astryxdesign/core/Stack";
-import { Heading as GroveHeading } from "@astryxdesign/core/Heading";
-import { Text as GroveText } from "@astryxdesign/core/Text";
+import { Stack as GroveStack } from "../../ui/Stack";
+import { Heading as GroveHeading, Text as GroveText } from "../../ui/Text";
 import { Card } from "@astryxdesign/core/Card";
 import { Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@astryxdesign/core/Table";
 import { Button as GroveButton } from "../../design/Button";

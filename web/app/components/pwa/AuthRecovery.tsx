@@ -1,8 +1,7 @@
-import { Stack as GroveStack } from "@astryxdesign/core/Stack";
-import { Center } from "@astryxdesign/core/Center";
+import { Stack as GroveStack } from "../../ui/Stack";
+import { Center } from "../../ui/Center";
 import { Card } from "@astryxdesign/core/Card";
-import { Heading as GroveHeading } from "@astryxdesign/core/Heading";
-import { Text as GroveText } from "@astryxdesign/core/Text";
+import { Heading as GroveHeading, Text as GroveText } from "../../ui/Text";
 import { Button as GroveButton } from "../../design/Button";
 import { useState } from "react";
 import { checkCompatibility, serverBlockReason, useLifecycle } from "./lifecycle";

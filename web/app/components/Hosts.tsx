@@ -1,9 +1,8 @@
 import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
-import { Code } from "@astryxdesign/core/Code";
+import { Code } from "../ui/Code";
 import { DropdownMenu, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
-import { Stack as GroveStack, StackItem } from "@astryxdesign/core/Stack";
-import { Text as GroveText } from "@astryxdesign/core/Text";
-import { Heading as GroveHeading } from "@astryxdesign/core/Heading";
+import { Stack as GroveStack, StackItem } from "../ui/Stack";
+import { Heading as GroveHeading, Text as GroveText } from "../ui/Text";
 import { Link } from "@astryxdesign/core/Link";
 import { Button as GroveButton } from "../design/Button";
 import { useEffect, useState } from "react";

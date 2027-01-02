@@ -1,5 +1,5 @@
-import { Stack } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
+import { Stack } from "../../ui/Stack";
+import { Text } from "../../ui/Text";
 import { useEffect, useRef, useState } from "react";
 import * as stylex from "@stylexjs/stylex";
 import type { UsageDashboard } from "../../api/generated";

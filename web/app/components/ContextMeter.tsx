@@ -1,6 +1,6 @@
 import { HoverCard } from "@astryxdesign/core/HoverCard";
-import { Stack } from "@astryxdesign/core/Stack";
-import { Text as GroveText } from "@astryxdesign/core/Text";
+import { Stack } from "../ui/Stack";
+import { Text as GroveText } from "../ui/Text";
 import { useState } from "react";
 import { UsageRing } from "./UsageRing";
 import { ApiError, api } from "../api/client";

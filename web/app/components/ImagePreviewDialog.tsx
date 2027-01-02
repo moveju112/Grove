@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Stack } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
+import { Stack } from "../ui/Stack";
+import { Text } from "../ui/Text";
 import * as stylex from "@stylexjs/stylex";
 import { Button } from "../design/Button";
 import { isNarrow, subscribeNarrow } from "../state/device";

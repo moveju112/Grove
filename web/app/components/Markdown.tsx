@@ -1,11 +1,10 @@
-import { Stack } from "@astryxdesign/core/Stack";
-import { Heading } from "@astryxdesign/core/Heading";
+import { Stack } from "../ui/Stack";
+import { Heading, Text as GroveText } from "../ui/Text";
 import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
-import { Text as GroveText } from "@astryxdesign/core/Text";
 import { Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@astryxdesign/core/Table";
 import { Link } from "@astryxdesign/core/Link";
 import { Divider } from "@astryxdesign/core/Divider";
-import { Code } from "@astryxdesign/core/Code";
+import { Code } from "../ui/Code";
 import { ScrollableArea } from "@astryxdesign/core/ScrollableArea";
 import { contentStyles } from "../design/content.stylex";
 import { CodeBlock as DisplayCodeBlock } from "../design/CodeBlock";

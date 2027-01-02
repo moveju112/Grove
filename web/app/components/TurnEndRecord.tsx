@@ -1,7 +1,7 @@
 import { useState } from "react";
 import * as stylex from "@stylexjs/stylex";
-import { Stack } from "@astryxdesign/core/Stack";
-import { Heading, Text } from "@astryxdesign/core/Text";
+import { Stack } from "../ui/Stack";
+import { Heading, Text } from "../ui/Text";
 import type { Turn } from "../api/generated";
 import { Button } from "../design/Button";
 import { CodeBlock } from "../design/CodeBlock";

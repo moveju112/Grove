@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Stack } from "@astryxdesign/core/Stack";
+import { Stack } from "../ui/Stack";
 import type { Message } from "../api/generated";
 import { messageOffsets, messageRange } from "../state/virtualMessages";
 import { usePaneVisible } from "../state/paneVisibility";

@@ -1,4 +1,4 @@
-import { Text as GroveText } from "@astryxdesign/core/Text";
+import { Text as GroveText } from "../ui/Text";
 import "@xterm/xterm/css/xterm.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { guardComposition } from "./terminal/input";
@@ -8,7 +8,7 @@ import { LoadingBar } from "./LoadingScreen";
 import { ServerActionButton } from "./pwa/ServerActionButton";
 import { useServerBlockReason } from "./pwa/lifecycle";
 import { terminalAction } from "./pwa/terminalAction";
-import { Stack } from "@astryxdesign/core/Stack";
+import { Stack } from "../ui/Stack";
 import { usePaneVisible } from "../state/paneVisibility";
 import { terminalLayout } from "./terminal/terminal-layout.stylex";
 import { useTerminalClipboard } from "./terminal/useTerminalClipboard";

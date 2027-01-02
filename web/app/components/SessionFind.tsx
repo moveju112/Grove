@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Stack } from "@astryxdesign/core/Stack";
+import { Stack } from "../ui/Stack";
 import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
-import { Text as GroveText } from "@astryxdesign/core/Text";
+import { Text as GroveText } from "../ui/Text";
 import { Button as GroveButton } from "../design/Button";
 import { TextInput } from "../design/Fields";
 import { ApiError, api } from "../api/client";

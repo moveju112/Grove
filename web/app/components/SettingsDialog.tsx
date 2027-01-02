@@ -1,6 +1,6 @@
 import { lazy, Suspense } from "react";
-import { Stack } from "@astryxdesign/core/Stack";
-import { Heading } from "@astryxdesign/core/Heading";
+import { Stack } from "../ui/Stack";
+import { Heading } from "../ui/Text";
 import { Button } from "../design/Button";
 import { CreationDialog } from "./create/CreationDialog";
 import { Icon } from "./icons";

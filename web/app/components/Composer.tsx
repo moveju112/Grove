@@ -1,5 +1,5 @@
 import { Divider } from "@astryxdesign/core/Divider";
-import { Grid } from "@astryxdesign/core/Grid";
+import { Grid } from "../ui/Grid";
 import { Card } from "@astryxdesign/core/Card";
 import { Notice } from "../design/Notice";
 import { CHAT_COLUMN_WIDTH, chatLayout } from "./chat-layout.stylex";
@@ -9,8 +9,8 @@ import { composerStyles } from "./composer.stylex";
 import { ComposerInput } from "./ComposerInput";
 import { hardwareEnter } from "./composerKeys";
 import { CommandPaletteList, CommandPaletteItem } from "@astryxdesign/core/CommandPalette";
-import { Stack } from "@astryxdesign/core/Stack";
-import { Text as GroveText } from "@astryxdesign/core/Text";
+import { Stack } from "../ui/Stack";
+import { Text as GroveText } from "../ui/Text";
 import { Button as GroveButton } from "../design/Button";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { DetailDialog } from "./ui/Controls";

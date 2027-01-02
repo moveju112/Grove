@@ -1,5 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { Text } from "@astryxdesign/core/Text";
+import { Text } from "../ui/Text";
 import * as stylex from "@stylexjs/stylex";
 import { Button } from "../design/Button";
 import { TimedNotice } from "../design/TimedNotice";

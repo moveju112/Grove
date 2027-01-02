@@ -1,5 +1,5 @@
 import { usePendingAction } from "../state/usePendingAction";
-import { Stack as GroveStack } from "@astryxdesign/core/Stack";
+import { Stack as GroveStack } from "../ui/Stack";
 import * as stylex from "@stylexjs/stylex";
 import { progressStyles as styles } from "./panel-progress.stylex";
 import { Icon } from "./icons";
@@ -11,7 +11,7 @@ import { ServerActionButton } from "./pwa/ServerActionButton";
 import { useServerBlockReason } from "./pwa/lifecycle";
 import { BooleanSelect } from "./BooleanSelect";
 import { TextInput } from "../design/Fields";
-import { Text } from "@astryxdesign/core/Text";
+import { Text } from "../ui/Text";
 
 type Goal = { id: string; title: string; status: "pending" | "in_progress" | "done" | "cancelled"; revision: number };
 

@@ -1,5 +1,4 @@
-import { Text as GroveText } from "@astryxdesign/core/Text";
-import { Heading as GroveHeading } from "@astryxdesign/core/Heading";
+import { Heading as GroveHeading, Text as GroveText } from "../ui/Text";
 import { useState } from "react";
 import { lastAuthEnd } from "../api/client";
 import { Hosts } from "./Hosts";
@@ -7,8 +6,8 @@ import { Icon } from "./icons";
 import { PairingLogin } from "./Pairing";
 import { RevealText } from "./RevealText";
 import { SentenceText } from "./HelpTip";
-import { Stack } from "@astryxdesign/core/Stack";
-import { Center } from "@astryxdesign/core/Center";
+import { Stack } from "../ui/Stack";
+import { Center } from "../ui/Center";
 import { Card } from "@astryxdesign/core/Card";
 import { Button } from "../design/Button";
 

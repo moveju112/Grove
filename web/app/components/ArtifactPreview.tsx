@@ -1,4 +1,4 @@
-import { Text as GroveText } from "@astryxdesign/core/Text";
+import { Text as GroveText } from "../ui/Text";
 import { useMemo } from "react";
 import { artifactDocument } from "../state/artifactPreview";
 import { Markdown } from "./Markdown";

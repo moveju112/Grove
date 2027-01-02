@@ -1,5 +1,5 @@
 import { Skeleton } from "../../design/Skeleton";
-import { Stack } from "@astryxdesign/core/Stack";
+import { Stack } from "../../ui/Stack";
 
 export function SidebarLoading({ label, compact = false }: { label: string; compact?: boolean }) {
     return <Stack role="status" aria-label={label} gap={0} paddingInline={2}>

@@ -1,11 +1,11 @@
 import { PanelCounts, PanelHeading } from "./PanelOverview";
 import { usePendingAction } from "../state/usePendingAction";
-import { Stack } from "@astryxdesign/core/Stack";
+import { Stack } from "../ui/Stack";
 import * as stylex from "@stylexjs/stylex";
 import { progressStyles as styles } from "./panel-progress.stylex";
 import { Button } from "../design/Button";
 import { Icon } from "./icons";
-import { Text as GroveText } from "@astryxdesign/core/Text";
+import { Text as GroveText } from "../ui/Text";
 import { Fragment, useState } from "react";
 import { Panel } from "./ui/Controls";
 import { ApiError, api } from "../api/client";

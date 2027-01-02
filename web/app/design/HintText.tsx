@@ -1,4 +1,4 @@
-import { Text, type TextProps } from "@astryxdesign/core/Text";
+import { Text, type TextProps } from "../ui/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { useRef } from "react";
 

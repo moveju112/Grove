@@ -1,8 +1,8 @@
 import { Card } from "@astryxdesign/core/Card";
-import { Grid } from "@astryxdesign/core/Grid";
+import { Grid } from "../../ui/Grid";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
-import { Stack } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
+import { Stack } from "../../ui/Stack";
+import { Text } from "../../ui/Text";
 import * as stylex from "@stylexjs/stylex";
 import { lazy, Suspense } from "react";
 import { api } from "../../api/client";

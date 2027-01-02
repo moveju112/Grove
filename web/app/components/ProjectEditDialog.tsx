@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { Heading } from "@astryxdesign/core/Heading";
-import { Stack } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
+import { Heading, Text } from "../ui/Text";
+import { Stack } from "../ui/Stack";
 import { ApiError } from "../api/client";
 import type { Project } from "../api/generated";
 import { Button } from "../design/Button";

@@ -1,7 +1,6 @@
 import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
-import { Stack as GroveStack } from "@astryxdesign/core/Stack";
-import { Text as GroveText } from "@astryxdesign/core/Text";
-import { Heading as GroveHeading } from "@astryxdesign/core/Heading";
+import { Stack as GroveStack } from "../ui/Stack";
+import { Heading as GroveHeading, Text as GroveText } from "../ui/Text";
 import { Link } from "@astryxdesign/core/Link";
 import { Button as GroveButton } from "../design/Button";
 import { StatusBadge } from "../design/StatusBadge";
@@ -23,8 +22,8 @@ import { LoadingBar } from "./LoadingScreen";
 import { TextInput, FileInput } from "../design/Fields";
 import { CreationDialog } from "./create/CreationDialog";
 import { Card } from "@astryxdesign/core/Card";
-import { Center } from "@astryxdesign/core/Center";
-import { Code } from "@astryxdesign/core/Code";
+import { Center } from "../ui/Center";
+import { Code } from "../ui/Code";
 import { contentStyles } from "../design/content.stylex";
 import * as stylex from "@stylexjs/stylex";
 

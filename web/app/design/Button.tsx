@@ -1,5 +1,5 @@
 import { Button as AstryxButton, type ButtonVariant, type ButtonProps as AstryxButtonProps } from "@astryxdesign/core/Button";
-import { HStack } from "@astryxdesign/core/Stack";
+import { Stack } from "../ui/Stack";
 import type { ButtonHTMLAttributes, Ref } from "react";
 import * as stylex from "@stylexjs/stylex";
 
@@ -45,6 +45,6 @@ export function Button({ children, disabled, type = "submit", ref, variant, dens
         variant={resolvedVariant} size={density === "touch" ? "lg" : density === "compact" ? "sm" : "md"}
         width={width ?? (appearance ? DEFAULT_WIDTH[appearance] : undefined)} isDisabled={disabled}
         isIconOnly={iconOnly} icon={iconOnly ? children : undefined}>
-        {iconOnly ? null : <HStack as="span" data-grove-button-content="" width="100%" gap={2} vAlign="center" hAlign={quiet ? "start" : "center"}>{children}</HStack>}
+        {iconOnly ? null : <Stack as="span" direction="horizontal" data-grove-button-content="" width="100%" gap={2} align="center" justify={quiet ? "start" : "center"}>{children}</Stack>}
     </AstryxButton>;
 }

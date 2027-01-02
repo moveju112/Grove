@@ -1,11 +1,10 @@
 import { DropdownMenu, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@astryxdesign/core/DropdownMenu";
 import { ProfileModelMenus, useModelCatalog } from "./ModelSelect";
 import { catalogModel, effortChoices, modelEfforts } from "./model-catalog";
-import { Stack as GroveStack } from "@astryxdesign/core/Stack";
-import { Grid } from "@astryxdesign/core/Grid";
+import { Stack as GroveStack } from "../ui/Stack";
+import { Grid } from "../ui/Grid";
 import { Switch } from "@astryxdesign/core/Switch";
-import { Text as GroveText } from "@astryxdesign/core/Text";
-import { Heading as GroveHeading } from "@astryxdesign/core/Heading";
+import { Heading as GroveHeading, Text as GroveText } from "../ui/Text";
 import { Button as GroveButton } from "../design/Button";
 import { useLayoutEffect, useRef, useState } from "react";
 import { BooleanSelect } from "./BooleanSelect";
