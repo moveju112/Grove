@@ -86,6 +86,7 @@ pub mod presence;
 pub mod util;
 pub mod web;
 pub mod workspace;
+pub mod work_copies;
 pub mod worktrees;
 pub mod pairing;
 pub mod project_scripts;
@@ -170,6 +171,8 @@ pub struct App {
     pub cancels: Arc<runner::Cancels>,
     pub fair: fair::Fair,
     pub repo_locks: Arc<git::RepoLocks>,
+    /// Canopy가 맡은 일의 시작·합치기를 한 번에 하나씩 정한다.
+    pub(crate) main_kick: Arc<tokio::sync::Mutex<()>>,
     pub git_reads: Arc<git::ReadCache<std::path::PathBuf, Arc<serde_json::Value>>>,
     pub github_reads: Arc<git::ReadCache<String, (serde_json::Value, serde_json::Value)>>,
     pub project_resources: Arc<project_resources::ProjectResources>,
@@ -215,6 +218,7 @@ impl App {
             cancels: Arc::new(runner::Cancels::default()),
             fair: fair::Fair::default(),
             repo_locks: Arc::new(git::RepoLocks::default()),
+            main_kick: Arc::default(),
             git_reads: Arc::new(git::ReadCache::default()),
             github_reads: Arc::new(git::ReadCache::default()),
             project_resources: Arc::new(project_resources::ProjectResources::default()),
@@ -335,6 +339,8 @@ pub fn router(app: App) -> Router {
         .route("/main/guide/close", post(main_chat::close_guide))
         .route("/main/replies", post(main_chat::reply))
         .route("/main/jobs/{id}/cancel", post(main_chat::cancel))
+        .route("/main/held/{id}/resolve", post(main_chat::resolve))
+        .route("/main/held/{id}/discard", post(main_chat::discard))
         .route("/agent-runs/{id}", get(agents::show))
         .route("/agent-runs/{id}/cancel", post(agents::cancel))
         .route("/sessions/{id}/tasks", get(tasks::list).post(tasks::start))

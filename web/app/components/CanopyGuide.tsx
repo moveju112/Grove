@@ -47,7 +47,7 @@ export function GuideTrigger({ onClick }: { onClick: () => void }) {
 const EXAMPLE = [{ id: "guide-shop", name: "쇼핑몰", title: "결제 오류 수정" }, { id: "guide-push", name: "알림 앱", title: "알림 묶어 보내기" }];
 const POINTS = [
     ["프로젝트를 고르지 않아도 돼요", "할 일만 말하면 맞는 대화를 찾아 맡겨요."],
-    ["여러 일을 한 번에 말해도 돼요", "나눠서 맡기고, 하는 중에 덧붙인 말은 그 일에 합쳐요."],
+    ["여러 일을 한 번에 말해도 돼요", "되도록 동시에 하고, 하는 중에 덧붙인 말은 그 일에 합쳐요."],
     ["답변과 질문은 여기로 모여요", "답을 읽고 그 자리에서 이어서 말할 수 있어요."],
 ] as const;
 

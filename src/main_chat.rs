@@ -5,7 +5,8 @@
 //!   후보 대화 찾기, 차례 기다리기, 결과 표시, 이어 말하기는 모델을 부르지 않는다.
 //! - 메인에는 답변 전체를 남기지만 모델은 결과마다 한 줄만 읽는다. 입력 크기는 이력이 길어져도 상한을 넘지 않는다.
 //! - 진행 중인 일에 이어지는 말은 줄 세우지 않고 그 일에 바로 합친다. 합칠지는 메인 모델이 맡길 곳과 함께 한 번에 정한다.
-//! - 같은 프로젝트에 맡긴 일은 대화가 달라도 접수 순서대로 하나씩, 다른 프로젝트끼리는 함께 실행한다.
+//! - 다른 프로젝트의 일은 함께 실행한다. 같은 프로젝트의 별개 일은 임시 작업 폴더에서 동시에 하고 끝나면 합친다(`work_copies`).
+//!   커밋·배포처럼 폴더 전체를 다루거나 앞선 일에 기대는 일은 접수 순서대로 하나씩 한다.
 
 use crate::App;
 use crate::auth::Principal;
@@ -64,6 +65,10 @@ pub struct MainJob {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub asking: Option<bool>,
+    /// 일은 끝났고 원래 폴더에 합칠 차례면 true. 아니면 생략한다.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub merging: Option<bool>,
     /// 이 일을 하는 모델과 추론 강도. 아직 시작하지 않아 정해지지 않았으면 생략한다.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -76,6 +81,10 @@ pub struct MainChat {
     pub session_id: String,
     /// 기다리거나 실행 중인 일. 끝난 일은 메인 대화의 `main_answer` 기록으로 남는다.
     pub jobs: Vec<MainJob>,
+    /// 합치지 못해 사용자의 선택을 기다리는 일. 없으면 생략한다.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub held: Option<Vec<crate::work_copies::HeldWork>>,
     /// 처음 쓰는 사람에게 안내를 띄울 때만 true. 한 번이라도 말했거나 안내를 닫았으면 생략한다.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -85,6 +94,7 @@ pub struct MainChat {
 const COLS: &str = "j.id, j.project_id, COALESCE((SELECT name FROM projects WHERE id=j.project_id),''), j.session_id, \
     COALESCE((SELECT title FROM sessions WHERE id=j.session_id), j.title), j.text, j.status, j.turn_id, j.created_at, \
     EXISTS(SELECT 1 FROM tool_calls t WHERE t.turn_id=j.turn_id AND t.status IN ('pending_approval','awaiting_input')), \
+    EXISTS(SELECT 1 FROM work_copies w WHERE w.session_id=j.session_id AND w.status='merging' AND j.status='running'), \
     (SELECT json_object('profile_id',p.id,'model',CASE WHEN json_extract(t.definition_snapshot,'$.model_selection.profile_id')=p.id \
         THEN json_extract(t.definition_snapshot,'$.model_selection.model') ELSE p.model END,'effort',json_extract(t.definition_snapshot,'$.effort')) \
         FROM turns t JOIN model_profiles p ON p.id=t.profile_id WHERE t.id=j.turn_id)";
@@ -93,8 +103,8 @@ fn from_row(r: &Row) -> rusqlite::Result<MainJob> {
     Ok(MainJob {
         id: r.get(0)?, project_id: r.get(1)?, project_name: r.get(2)?, session_id: r.get(3)?, title: r.get(4)?,
         text: r.get(5)?, status: r.get(6)?, turn_id: r.get(7)?, created_at: r.get(8)?,
-        asking: r.get::<_, bool>(9)?.then_some(true),
-        model: r.get::<_, Option<String>>(10)?.and_then(|v| serde_json::from_str(&v).ok()),
+        asking: r.get::<_, bool>(9)?.then_some(true), merging: r.get::<_, bool>(10)?.then_some(true),
+        model: r.get::<_, Option<String>>(11)?.and_then(|v| serde_json::from_str(&v).ok()),
     })
 }
 
@@ -142,8 +152,9 @@ pub async fn show(State(app): State<App>, _p: Principal) -> ApiResult<Json<MainC
         };
         let guide: bool = tx.query_row(
             "SELECT last_message_seq=0 AND NOT EXISTS(SELECT 1 FROM main_guide) FROM sessions WHERE id=?1", [&session_id], |r| r.get(0))?;
+        let held = crate::work_copies::held(&tx)?;
         tx.commit()?;
-        Ok(MainChat { project_id: PROJECT.into(), session_id, jobs, guide: guide.then_some(true) })
+        Ok(MainChat { project_id: PROJECT.into(), session_id, jobs, held: (!held.is_empty()).then_some(held), guide: guide.then_some(true) })
     }).await?))
 }
 
@@ -158,7 +169,8 @@ To hand work over, end the reply with exactly one block:
 - Give "chat" when the request continues that chat's subject. Otherwise leave it out and give "title" in the user's language; a new chat starts.
 - When the request adds to, corrects or answers work listed in <active>, give only "job":"JOB_KEY" instead of project, chat and title: it joins that unfinished work right away. Never join a separate piece of work, even in the same chat or project.
 - Leave out "task" when one job covers the whole request: the user's own words and attachments are forwarded as they are. Write "task" only when you split the request or it depends on the recent conversation. Make it self-contained and add no requirement the user did not state.
-- Split into several jobs (at most 4) only when the parts are independent of each other. Jobs in the same project run one after another; different projects run at the same time.
+- Split into several jobs (at most 4) only when the parts are independent of each other. Different projects run at the same time.
+- Jobs in the same project wait for each other unless you add "parallel":true. Add it when the job only reads or edits files and does not depend on other unfinished work in that project; Grove then runs it at the same time in a temporary copy and merges the edits back. Leave it out when the job commits, pushes, releases, deploys, installs packages, runs a server or builds on unfinished work.
 - If it is unclear which project is meant, ask one short question instead.
 - You see only the first line of each result. Hand questions about a result's details to the chat that produced it.
 - When handing over, write at most one short sentence besides the block. Grove itself shows where the work went, its progress and its full answer. Never say that work is done or describe a result you have not seen.
@@ -308,6 +320,8 @@ struct Request {
     chat: Option<String>,
     /// 이어지는 말이면 합칠 일.
     job: Option<String>,
+    #[serde(default)]
+    parallel: bool,
     title: Option<String>,
     task: Option<String>,
 }
@@ -356,15 +370,22 @@ struct NewJob<'a> {
     fallback: &'a ModelSelection,
     owner: &'a str,
     direct: bool,
+    parallel: bool,
+}
+
+/// 커밋·배포처럼 원래 폴더 전체를 다루는 말인지. 임시 폴더에서는 할 수 없으므로 애매하면 차례로 한다.
+fn ships(text: &str) -> bool {
+    let text = text.to_lowercase();
+    ["커밋", "푸시", "배포", "릴리즈", "릴리스", "병합", "머지", "반영", "commit", "push", "deploy", "release", "merge", "publish"].iter().any(|word| text.contains(word))
 }
 
 fn insert(tx: &Connection, now: &str, job: NewJob) -> ApiResult<MainJob> {
     let id = crate::util::new_id();
     let ids: Vec<&str> = job.attachments.iter().filter_map(|a| a["id"].as_str()).collect();
     tx.execute(
-        "INSERT INTO main_jobs (id,main_session_id,project_id,session_id,title,text,attachments,model,owner_key,direct,status,created_at,updated_at) \
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,'queued',?11,?11)",
-        params![id, job.main, job.project, job.session, job.title, job.text, json!(ids).to_string(), serde_json::to_string(job.fallback)?, job.owner, job.direct, now],
+        "INSERT INTO main_jobs (id,main_session_id,project_id,session_id,title,text,attachments,model,owner_key,direct,status,parallel,created_at,updated_at) \
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,'queued',?12,?11,?11)",
+        params![id, job.main, job.project, job.session, job.title, job.text, json!(ids).to_string(), serde_json::to_string(job.fallback)?, job.owner, job.direct, now, job.parallel],
     )?;
     emit(tx, now, &id)?;
     get(tx, &id)
@@ -385,11 +406,14 @@ fn merge(tx: &Connection, now: &str, data: &std::path::Path, target: &MainJob, j
         all.extend(ids.iter().map(|id| id.to_string()));
         let text = [target.text.as_str(), job.text].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n\n");
         if owner != job.owner || all.len() > crate::attachments::MAX_ATTACHMENTS || crate::sessions::validate_message(&text, &all).is_err() { return Ok(false); }
-        tx.execute("UPDATE main_jobs SET text=?2,attachments=?3,updated_at=?4 WHERE id=?1", params![target.id, text, json!(all).to_string(), now])?;
+        tx.execute("UPDATE main_jobs SET text=?2,attachments=?3,updated_at=?4,parallel=parallel AND ?5 WHERE id=?1",
+            params![target.id, text, json!(all).to_string(), now, !ships(job.text)])?;
         emit(tx, now, &target.id)?;
         return Ok(true);
     }
     let Some(turn) = target.turn_id.as_deref().filter(|_| target.status == "running") else { return Ok(false) };
+    // 임시 폴더에서는 커밋·배포를 할 수 없으므로 합친 뒤에 따로 한다.
+    if ships(job.text) && crate::work_copies::of_session(tx, target.session_id.as_deref().unwrap_or(""))?.is_some() { return Ok(false); }
     tx.execute_batch("SAVEPOINT main_merge")?;
     let result = (|| -> ApiResult<()> {
         let id = crate::util::new_id();
@@ -398,9 +422,9 @@ fn merge(tx: &Connection, now: &str, data: &std::path::Path, target: &MainJob, j
         crate::followups::add_steer(tx, now, &id, turn, job.text, &copies, job.owner, data)?;
         // 전달하기 전에 그 일이 끝나면 이 행이 그대로 다음 일이 된다.
         tx.execute(
-            "INSERT INTO main_jobs (id,main_session_id,project_id,session_id,title,text,attachments,model,owner_key,direct,status,merged_into,created_at,updated_at) \
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,1,'queued',?10,?11,?11)",
-            params![id, job.main, target.project_id, target.session_id, target.title, job.text, json!(ids).to_string(), serde_json::to_string(job.fallback)?, job.owner, target.id, now],
+            "INSERT INTO main_jobs (id,main_session_id,project_id,session_id,title,text,attachments,model,owner_key,direct,status,merged_into,parallel,created_at,updated_at) \
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,1,'queued',?10,?12,?11,?11)",
+            params![id, job.main, target.project_id, target.session_id, target.title, job.text, json!(ids).to_string(), serde_json::to_string(job.fallback)?, job.owner, target.id, now, !ships(job.text)],
         )?;
         Ok(())
     })();
@@ -467,6 +491,7 @@ pub(crate) fn accept(tx: &Connection, now: &str, data: &std::path::Path, turn: &
             main: &turn.session_id, project: &project, session: chat.as_ref().map(|(id, _)| id.as_str()),
             title: if title.is_empty() { "새 대화" } else { &title }, text: task, attachments: &attachments,
             fallback: &fallback, owner: &owner, direct: false,
+            parallel: request.parallel && !ships(task),
         };
         let (job, merged) = match target {
             Some(target) if merge(tx, now, data, &target, &new)? => (target, true),
@@ -529,12 +554,19 @@ fn handoff(c: &Connection, now: &str, session: &str) -> ApiResult<Option<String>
         Last requests:\n{}\nLast answer:\n{answer}\n</previous_conversation>\n\n", json!(title), asked.join("\n"))))
 }
 
+/// 일할 곳. 원래 폴더가 아니면 모델에 보낼 안내가 있다.
+enum Place {
+    Folder,
+    New(crate::work_copies::Created),
+    Held { id: String, base: Option<String>, notice: String },
+}
+
 /// 일 하나를 대상 대화의 턴으로 시작한다.
-fn start(tx: &Connection, now: &str, epoch: &str, data: &std::path::Path, job: &MainJob) -> ApiResult<()> {
+fn start(tx: &Connection, now: &str, epoch: &str, data: &std::path::Path, job: &MainJob, place: &Place) -> ApiResult<()> {
     let (owner, fallback, attachments, direct): (String, String, String, bool) = tx.query_row(
         "SELECT owner_key,model,attachments,direct FROM main_jobs WHERE id=?1", [&job.id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
     let model = pick_model(tx, job, serde_json::from_str(&fallback)?)?;
-    let carried = match &job.session_id { Some(id) if !direct => handoff(tx, now, id)?, _ => None };
+    let carried = match &job.session_id { Some(id) if !direct && !matches!(place, Place::Held { .. }) => handoff(tx, now, id)?, _ => None };
     let session = match &job.session_id {
         Some(id) if carried.is_none() => id.clone(),
         previous => {
@@ -548,12 +580,21 @@ fn start(tx: &Connection, now: &str, epoch: &str, data: &std::path::Path, job: &
             id
         }
     };
+    let notice = match place {
+        Place::Folder => String::new(),
+        Place::New(created) => {
+            crate::work_copies::insert(tx, now, created, &job.project_id, &session, &job.id)?;
+            crate::work_copies::notice(&created.root, &[])
+        }
+        Place::Held { id, base, notice } => { crate::work_copies::resume(tx, id, &job.id, base.as_deref())?; notice.clone() }
+    };
     let uploader = owner.strip_prefix("token:").unwrap_or(&owner);
     let ids: Vec<String> = serde_json::from_str::<Vec<String>>(&attachments)?.iter()
         .map(|id| crate::attachments::copy_to_project(tx, now, id, uploader, &job.project_id)).collect::<Result<_, _>>()?;
     let mut prepared = crate::attachments::prepare(tx, data, uploader, &job.project_id, &job.text, &ids)?;
-    if let Some(carried) = carried {
-        prepared.model_input["text"] = json!(format!("{carried}{}", prepared.model_input["text"].as_str().unwrap_or(&job.text)));
+    let context = format!("{notice}{}", carried.unwrap_or_default());
+    if !context.is_empty() {
+        prepared.model_input["text"] = json!(format!("{context}{}", prepared.model_input["text"].as_str().unwrap_or(&job.text)));
     }
     let source = json!({ "kind": "main", "job_id": job.id });
     let (turn, _) = crate::runner::enqueue_with_attachments(tx, now, epoch, &owner, &session, &job.text, &model.profile_id, None, None, Some(&source), Some(&prepared))?;
@@ -585,18 +626,43 @@ fn finish(c: &Connection, now: &str, id: &str, status: &str, answer: Value, erro
 
 /// 턴 종료 hook(`runner::finish_turn`과 같은 transaction).
 pub(crate) fn on_turn_finished(c: &Connection, now: &str, turn_id: &str, to: &str) -> ApiResult<()> {
+    // 임시 폴더에서 잘 끝난 일은 원래 폴더에 합친 뒤 답을 보인다(`finish_settled`).
+    let merging = crate::work_copies::on_turn_finished(c, turn_id, to == "completed")?;
     let Some(id) = c.query_row("SELECT id FROM main_jobs WHERE turn_id=?1 AND status='running'", [turn_id], |r| r.get::<_, String>(0)).optional()? else {
         return Ok(());
     };
+    if let Some(notice) = settle_merged(c, now, &id, to == "completed")? { c.execute("UPDATE main_jobs SET notice=?2 WHERE id=?1", params![id, notice])?; }
+    if merging { return emit(c, now, &id); }
+    complete(c, now, &id, turn_id, to)
+}
+
+/// 합쳤거나 합치지 못해 물어볼 일의 답을 메인에 남긴다.
+pub(crate) fn finish_settled(c: &Connection, now: &str, session: &str) -> ApiResult<()> {
+    let jobs: Vec<(String, String, String)> = c.prepare("SELECT j.id,t.id,t.status FROM main_jobs j JOIN turns t ON t.id=j.turn_id \
+        WHERE j.session_id=?1 AND j.status='running' AND t.status IN ('completed','failed','cancelled','interrupted') ORDER BY j.rowid")?
+        .query_map([session], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<Result<_, _>>()?;
+    for (id, turn, status) in jobs { complete(c, now, &id, &turn, &status)?; }
+    Ok(())
+}
+
+/// 선택을 기다리는 일이 생기거나 사라졌음을 화면에 알린다.
+pub(crate) fn held_changed(c: &Connection, now: &str, copy: &str) -> ApiResult<()> {
+    match c.query_row("SELECT j.id FROM main_jobs j JOIN work_copies w ON w.job_id=j.id WHERE w.id=?1", [copy], |r| r.get::<_, String>(0)).optional()? {
+        Some(job) => emit(c, now, &job),
+        None => Ok(()),
+    }
+}
+
+fn complete(c: &Connection, now: &str, id: &str, turn_id: &str, to: &str) -> ApiResult<()> {
     let answer: Option<String> = c.query_row(
         "SELECT content FROM message_history WHERE turn_id=?1 AND role='assistant' AND rewound_at IS NULL ORDER BY seq DESC LIMIT 1", [turn_id], |r| r.get(0)).optional()?;
     let answer = answer.filter(|_| to == "completed").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
     let error: Option<String> = c.query_row("SELECT error FROM turns WHERE id=?1", [turn_id], |r| r.get(0))?;
     let mut error = error.and_then(|s| serde_json::from_str::<Value>(&s).ok()).filter(|_| to != "completed");
-    if let Some(notice) = settle_merged(c, now, &id, to == "completed")? {
+    if let Some(notice) = c.query_row("SELECT notice FROM main_jobs WHERE id=?1", [id], |r| r.get::<_, Option<String>>(0))? {
         error.get_or_insert_with(|| json!({}))["notice"] = json!(notice);
     }
-    finish(c, now, &id, to, answer, error.as_ref())
+    finish(c, now, id, to, answer, error.as_ref())
 }
 
 /// 메인에서 맡긴 턴의 알림은 답변과 질문을 볼 수 있는 메인 대화를 연다.
@@ -613,42 +679,108 @@ pub(crate) fn handed_over(c: &Connection, turn: &str) -> ApiResult<bool> {
         "SELECT EXISTS(SELECT 1 FROM message_history WHERE turn_id=?1 AND role='assistant' AND json_type(content,'$.main_jobs')='array')", [turn], |r| r.get(0))?)
 }
 
-/// 차례가 된 일을 시작한다. 여러 곳에서 불려도 DB 상태만 보고 정하므로 같은 일을 두 번 시작하지 않는다.
+/// 끝난 일을 합치고 차례가 된 일을 시작한다. 복사와 합치기가 오래 걸려도 부른 쪽은 기다리지 않는다.
 pub async fn kick(app: &App) {
-    let mut started = false;
-    loop {
-        if app.is_shutting_down() { break; }
-        let (epoch, data) = (app.epoch.clone(), app.cfg.data_dir.clone());
-        let next = app.db.call(move |c| {
-            let now = crate::util::fmt_time(time::OffsetDateTime::now_utc());
-            let job = c.query_row(&format!(
-                "SELECT {COLS} FROM main_jobs j WHERE j.status='queued' AND j.merged_into IS NULL \
-                 AND NOT EXISTS (SELECT 1 FROM main_jobs k WHERE k.project_id=j.project_id AND (k.status='running' OR (k.status='queued' AND k.merged_into IS NULL AND k.rowid<j.rowid))) \
-                 AND NOT EXISTS (SELECT 1 FROM turns t WHERE t.session_id=j.session_id AND t.status IN ('queued','running','awaiting_approval')) \
-                 ORDER BY j.rowid LIMIT 1"), [], from_row).optional()?;
-            let Some(job) = job else { return Ok(None) };
-            let result = {
+    let app = app.clone();
+    tokio::spawn(async move {
+        // 여러 곳에서 불려도 한 번에 하나씩 DB 상태만 보고 정하므로 같은 일을 두 번 시작하지 않는다.
+        let guard = app.main_kick.clone();
+        let _guard = guard.lock().await;
+        if let Err(error) = advance(&app).await { tracing::warn!(code = error.code, "메인에서 맡긴 일을 확인하지 못했습니다"); }
+    });
+}
+
+async fn advance(app: &App) -> ApiResult<()> {
+    while !app.is_shutting_down() {
+        crate::work_copies::settle(app).await?;
+        let mut started = false;
+        for (job, alone) in app.db.call(ready).await? {
+            let Some(place) = place(app, &job, alone).await? else { continue };
+            let (epoch, data, now) = (app.epoch.clone(), app.cfg.data_dir.clone(), app.now());
+            let created = match &place { Place::New(created) => Some((created.id.clone(), created.root.clone(), created.path.clone())), _ => None };
+            let (ok, used) = app.db.call(move |c| {
+                let result = {
+                    let tx = c.transaction()?;
+                    // 폴더를 준비하는 사이 중지했거나 그 대화에서 다른 요청을 시작했으면 다시 정한다.
+                    let waiting: bool = tx.query_row("SELECT status='queued' AND NOT EXISTS(SELECT 1 FROM turns t WHERE t.session_id=j.session_id \
+                        AND t.status IN ('queued','running','awaiting_approval')) FROM main_jobs j WHERE id=?1", [&job.id], |r| r.get(0))?;
+                    if !waiting { return Ok((true, false)); }
+                    let result = start(&tx, &now, &epoch, &data, &get(&tx, &job.id)?, &place);
+                    if result.is_ok() { tx.commit()?; }
+                    result
+                };
+                let Err(error) = result else { return Ok((true, true)) };
+                // 시작하지 못한 이유를 답변 자리에 남긴다. 조용히 다시 시도하지 않는다.
+                tracing::info!(code = error.code, "메인에서 맡긴 일을 시작하지 못했습니다");
                 let tx = c.transaction()?;
-                let result = start(&tx, &now, &epoch, &data, &job);
-                if result.is_ok() { tx.commit()?; }
-                result
-            };
-            let Err(error) = result else { return Ok(Some(true)) };
-            // 시작하지 못한 이유를 답변 자리에 남긴다. 조용히 다시 시도하지 않는다.
-            tracing::info!(code = error.code, "메인에서 맡긴 일을 시작하지 못했습니다");
-            let tx = c.transaction()?;
-            finish(&tx, &now, &job.id, "failed", Value::Null, Some(&json!({ "message": error.message })))?;
-            tx.commit()?;
-            Ok(Some(false))
-        }).await;
-        match next {
-            Ok(Some(ok)) => started |= ok,
-            Ok(None) => break,
-            Err(error) => { tracing::warn!(code = error.code, "메인에서 맡긴 일을 확인하지 못했습니다"); break; }
+                finish(&tx, &now, &job.id, "failed", Value::Null, Some(&json!({ "message": error.message })))?;
+                tx.commit()?;
+                Ok((false, false))
+            }).await?;
+            if !used && let Some((id, root, path)) = created { crate::work_copies::delete(&id, &root, &path).await; }
+            app.notify_events().await;
+            if ok && used { crate::runner::kick_queued(app).await; }
+            started = true;
+            break;
         }
-        app.notify_events().await;
+        if !started { break; }
     }
-    if started { crate::runner::kick_queued(app).await; }
+    Ok(())
+}
+
+/// 지금 시작해도 되는 일. 두 번째 값은 복사해서 일할 수 없을 때 원래 폴더에서 시작해도 되는지다.
+fn ready(c: &mut Connection) -> ApiResult<Vec<(MainJob, bool)>> {
+    let jobs: Vec<(MainJob, bool)> = c.prepare(&format!(
+        "SELECT {COLS},j.parallel AND NOT EXISTS(SELECT 1 FROM sessions s WHERE s.id=j.session_id AND s.worktree_id IS NOT NULL) \
+         FROM main_jobs j WHERE j.status IN ('queued','running') AND j.merged_into IS NULL ORDER BY j.rowid"))?
+        .query_map([], |r| Ok((from_row(r)?, r.get(12)?)))?.collect::<Result<_, _>>()?;
+    let mut ready = vec![];
+    for (index, (job, parallel)) in jobs.iter().enumerate().filter(|(_, (job, _))| job.status == "queued") {
+        let same = |other: &&(MainJob, bool)| other.0.project_id == job.project_id;
+        let alone = !jobs[..index].iter().any(|other| same(&other)) && !jobs.iter().any(|other| same(&other) && other.0.status == "running");
+        let blocked = jobs[..index].iter().any(|other| same(&other) && other.0.status == "queued" && !other.1);
+        if !alone && (!parallel || blocked) { continue; }
+        let talking: bool = c.query_row("SELECT EXISTS(SELECT 1 FROM turns WHERE session_id=?1 AND status IN ('queued','running','awaiting_approval'))", [&job.session_id], |r| r.get(0))?;
+        if !talking { ready.push((job.clone(), alone)); }
+    }
+    Ok(ready)
+}
+
+/// 일할 곳을 정하고 준비한다. 지금은 기다려야 하면 None.
+async fn place(app: &App, job: &MainJob, alone: bool) -> ApiResult<Option<Place>> {
+    let (id, project, session) = (job.id.clone(), job.project_id.clone(), job.session_id.clone());
+    let (held, busy, copies, parallel, root) = app.db.call(move |c| {
+        let held = match &session { Some(session) => crate::work_copies::of_session(c, session)?, None => None };
+        let mut parallel: bool = c.query_row("SELECT parallel FROM main_jobs WHERE id=?1", [&id], |r| r.get(0))?;
+        if let Some(session) = &session {
+            // 긴 대화는 폴더를 옮기면 지난 이력을 통째로 다시 읽으므로 옮기지 않는다.
+            parallel &= crate::sessions::get(c, session)?.worktree_id.is_none();
+            if parallel {
+                let profile = turn_model(c, "t.session_id=?1", session)?.map(|m| m.profile_id);
+                parallel = crate::context::usage(c, session, profile.as_deref())?["tokens"].as_u64().unwrap_or(0) < LONG_TOKENS;
+            }
+        }
+        // 폴더가 없어졌으면 시작하면서 이유를 남긴다.
+        Ok((held, crate::work_copies::folder_busy(c, &project)?, crate::work_copies::count(c, &project)?, parallel, crate::projects::active_root(c, &project).ok()))
+    }).await?;
+    if let Some(copy) = held {
+        let (base, conflicts) = if copy.status == "conflict" {
+            match crate::work_copies::refresh(app, &copy).await {
+                Ok((base, files)) => (Some(base), files),
+                Err(error) => { tracing::warn!(code = error.code, "겹친 변경을 가져오지 못했습니다"); (None, vec![]) }
+            }
+        } else { (None, vec![]) };
+        return Ok(Some(Place::Held { id: copy.id, base, notice: crate::work_copies::notice(&copy.root, &conflicts) }));
+    }
+    let Some(root) = root.filter(|_| busy && parallel) else { return Ok((alone || (parallel && !busy)).then_some(Place::Folder)) };
+    if copies < crate::work_copies::MAX_PER_PROJECT {
+        match crate::work_copies::create(app, &job.project_id, &root).await {
+            Ok(Some(created)) => return Ok(Some(Place::New(created))),
+            Ok(None) => {}
+            Err(error) => tracing::warn!(code = error.code, "임시 작업 폴더를 만들지 못해 차례로 합니다"),
+        }
+    }
+    Ok(alone.then_some(Place::Folder))
 }
 
 // ---------------- API ----------------
@@ -671,33 +803,72 @@ pub async fn reply(State(app): State<App>, p: Principal, headers: HeaderMap, Jso
     let h = idem::body_hash("main.reply", &json!({ "s": b.session_id, "t": b.text, "a": b.attachments, "p": b.profile_id, "m": model }));
     let (data, uploader) = (app.cfg.data_dir.clone(), p.root_id.clone());
     let resp = idem::run(&app, &p, &headers, &h, move |tx, now| {
-        let target = crate::sessions::get_active(tx, &b.session_id)?;
-        refuse(&target.project_id)?;
-        let main = ensure(tx, now, &data)?;
-        let project = crate::projects::get(tx, &target.project_id)?;
         crate::models::get_enabled_profile(tx, &b.profile_id)?;
-        let prepared = crate::attachments::prepare(tx, &data, &uploader, PROJECT, &b.text, &b.attachments)?;
-        let mut content = json!({ "text": b.text, "main_target": {
-            "project_id": project.id, "project_name": project.name, "session_id": target.id, "title": target.title,
-        } });
-        if !prepared.items.is_empty() { content["attachments"] = json!(prepared.items); }
-        let message = crate::sessions::append_message(tx, now, &main, "user", &content, None, None)?;
-        crate::attachments::bind(tx, now, &message.id, &prepared)?;
-        let new = NewJob {
-            main: &main, project: &target.project_id, session: Some(&target.id), title: &target.title, text: &b.text, attachments: &prepared.items,
-            fallback: &ModelSelection { model, ..ModelSelection::from_profile(b.profile_id) }, owner: &format!("token:{uploader}"), direct: true,
-        };
-        // 그 대화가 맡은 일이 아직 안 끝났으면 기다리지 않고 합친다. 고른 대화에 이어 쓴 말이라 모델에 묻지 않는다.
-        let unfinished = tx.query_row(&format!("SELECT {COLS} FROM main_jobs j WHERE j.session_id=?1 AND j.status IN ('queued','running') AND j.merged_into IS NULL \
-            ORDER BY j.rowid DESC LIMIT 1"), [&target.id], from_row).optional()?;
-        let job = match unfinished {
-            Some(unfinished) if merge(tx, now, &data, &unfinished, &new)? => get(tx, &unfinished.id)?,
-            _ => insert(tx, now, new)?,
-        };
-        Ok((StatusCode::ACCEPTED, json!({ "message": message, "job": job })))
+        let fallback = ModelSelection { model, ..ModelSelection::from_profile(b.profile_id) };
+        send(tx, now, &data, &uploader, &b.session_id, &b.text, &b.attachments, &fallback)
     }).await?;
     kick(&app).await;
     Ok(resp)
+}
+
+/// 메인 모델을 거치지 않고 대화 하나에 일을 보낸다.
+#[allow(clippy::too_many_arguments)]
+fn send(tx: &Connection, now: &str, data: &std::path::Path, uploader: &str, session: &str, text: &str, attachments: &[String], fallback: &ModelSelection) -> ApiResult<(StatusCode, Value)> {
+    let target = crate::sessions::get_active(tx, session)?;
+    refuse(&target.project_id)?;
+    let main = ensure(tx, now, data)?;
+    let project = crate::projects::get(tx, &target.project_id)?;
+    let prepared = crate::attachments::prepare(tx, data, uploader, PROJECT, text, attachments)?;
+    let mut content = json!({ "text": text, "main_target": {
+        "project_id": project.id, "project_name": project.name, "session_id": target.id, "title": target.title,
+    } });
+    if !prepared.items.is_empty() { content["attachments"] = json!(prepared.items); }
+    let message = crate::sessions::append_message(tx, now, &main, "user", &content, None, None)?;
+    crate::attachments::bind(tx, now, &message.id, &prepared)?;
+    let new = NewJob {
+        main: &main, project: &target.project_id, session: Some(&target.id), title: &target.title, text, attachments: &prepared.items,
+        fallback, owner: &format!("token:{uploader}"), direct: true, parallel: !ships(text),
+    };
+    // 그 대화가 맡은 일이 아직 안 끝났으면 기다리지 않고 합친다. 고른 대화에 이어 쓴 말이라 모델에 묻지 않는다.
+    let unfinished = tx.query_row(&format!("SELECT {COLS} FROM main_jobs j WHERE j.session_id=?1 AND j.status IN ('queued','running') AND j.merged_into IS NULL \
+        ORDER BY j.rowid DESC LIMIT 1"), [&target.id], from_row).optional()?;
+    let job = match unfinished {
+        Some(unfinished) if merge(tx, now, data, &unfinished, &new)? => get(tx, &unfinished.id)?,
+        _ => insert(tx, now, new)?,
+    };
+    Ok((StatusCode::ACCEPTED, json!({ "message": message, "job": job })))
+}
+
+/// 겹쳐서 합치지 못한 일을 그 대화가 정리해 합치게 한다.
+pub async fn resolve(State(app): State<App>, p: Principal, headers: HeaderMap, Path(id): Path<String>) -> ApiResult<Response> {
+    let h = idem::body_hash("main.held.resolve", &json!({ "id": id }));
+    let (data, uploader) = (app.cfg.data_dir.clone(), p.root_id.clone());
+    let resp = idem::run(&app, &p, &headers, &h, move |tx, now| {
+        let copy = crate::work_copies::get(tx, &id)?;
+        if copy.status != "conflict" { return Err(ApiError::conflict("already_settled", "이미 정리한 일입니다")); }
+        let model = turn_model(tx, "t.session_id=?1", &copy.session_id)?.ok_or_else(|| ApiError::invalid("모델 프로필이 없습니다"))?;
+        send(tx, now, &data, &uploader, &copy.session_id, "겹친 곳을 정리해서 합쳐 줘", &[], &model)
+    }).await?;
+    kick(&app).await;
+    Ok(resp)
+}
+
+/// 합치지 않은 변경을 버린다. 원래 폴더는 바뀌지 않는다.
+pub async fn discard(State(app): State<App>, _p: Principal, Path(id): Path<String>) -> ApiResult<StatusCode> {
+    let now = app.now();
+    app.db.call(move |c| {
+        let tx = c.transaction()?;
+        let copy = crate::work_copies::get(&tx, &id)?;
+        let busy: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM turns WHERE session_id=?1 AND status IN ('queued','running','awaiting_approval'))", [&copy.session_id], |r| r.get(0))?;
+        if busy || !["conflict", "unfinished"].contains(&copy.status.as_str()) { return Err(ApiError::busy("이 일이 아직 진행 중입니다")); }
+        tx.execute("UPDATE work_copies SET status='done' WHERE id=?1", [&id])?;
+        held_changed(&tx, &now, &id)?;
+        tx.commit()?;
+        Ok(())
+    }).await?;
+    app.notify_events().await;
+    kick(&app).await;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// 맡긴 일 멈추기. 기다리는 일은 바로 취소하고, 실행 중이면 그 대화의 턴을 취소한다.

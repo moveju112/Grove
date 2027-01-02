@@ -161,6 +161,10 @@ status: string, turn_id: string | null, created_at: string,
  */
 asking?: boolean,
 /**
+ * 일은 끝났고 원래 폴더에 합칠 차례면 true. 아니면 생략한다.
+ */
+merging?: boolean,
+/**
  * 이 일을 하는 모델과 추론 강도. 아직 시작하지 않아 정해지지 않았으면 생략한다.
  */
 model?: ModelSelection, };
@@ -171,9 +175,27 @@ export type MainChat = { project_id: string, session_id: string,
  */
 jobs: Array<MainJob>,
 /**
+ * 합치지 못해 사용자의 선택을 기다리는 일. 없으면 생략한다.
+ */
+held?: Array<HeldWork>,
+/**
  * 처음 쓰는 사람에게 안내를 띄울 때만 true. 한 번이라도 말했거나 안내를 닫았으면 생략한다.
  */
 guide?: boolean, };
+
+export type HeldWork = { id: string,
+/**
+ * 이 선택을 보일 답변의 일.
+ */
+job_id: string,
+/**
+ * conflict(같은 곳을 고쳐 합치지 못함) · unfinished(끝내지 못함)
+ */
+state: string,
+/**
+ * conflict면 겹친 파일, unfinished면 고친 파일.
+ */
+files: Array<string>, };
 
 export type RecentItem = { id: string, kind: string, project_id: string, project_name: string, project_icon?: string, icon_color?: number, icon_photo_sha256?: string, resource_id: string, title: string, last_access_at: string, pinned: boolean, hidden: boolean, view_state: unknown, revision: number,
 /**
