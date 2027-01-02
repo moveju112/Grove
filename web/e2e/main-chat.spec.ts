@@ -136,6 +136,16 @@ for (const width of [390, 1280]) {
             await expect(page.getByTestId("question-notice")).toHaveCount(0);
             await shot("1-진행");
 
+            // 이어지는 말은 새 카드를 만들지 않고 진행 중인 일에 합친다.
+            const unfinished = await apiCall<{ jobs: { id: string; project_id: string }[] }>("GET", "/main");
+            const payJob = unfinished.jobs.find((job) => job.project_id === pay.id)!.id;
+            await script({ marker: MAIN, frames: frames.text(["합칠게.\n", "```grove-jobs\n", JSON.stringify([{ job: payJob.slice(-6) }]), "\n```"]) });
+            await view.getByLabel("메시지 입력").fill("영어 문구도 같이 고쳐 줘");
+            await view.getByRole("button", { name: "보내기", exact: true }).click();
+            await expect(view.getByTestId("main-merged").last()).toHaveText(`진행 중인 일에 합침 · ${pay.name} · 결제 오류 문구 수정`);
+            await expect(jobs).toHaveCount(2);
+            await shot("1b-합침");
+
             // 질문에는 메인에서 바로 답하고, 그 답으로 메인 모델을 부르지 않는다.
             const asked = await requestCount();
             await script({ marker: `나-${mark}`, frames: frames.text(["알림을 10분 단위로 묶었어.\n\n- 같은 사람에게 가는 알림만 묶어\n- 급한 알림은 바로 보내"]) });
@@ -145,10 +155,12 @@ for (const width of [390, 1280]) {
             const answers = view.getByTestId("main-answer");
             const second = answers.filter({ hasText: "알림을 10분 단위로 묶었어." }).last();
             await expect(second).toContainText("급한 알림은 바로 보내");
+            await script({ marker: `가-${mark}`, frames: frames.text(["영어 문구도 고쳤어."]) });
             await releaseScript();
             await expect(jobs).toHaveCount(0);
             const first = answers.filter({ hasText: pay.name }).last();
             await expect(first).toContainText("결제 오류 문구 수정");
+            await expect(first).toContainText("영어 문구도 고쳤어.");
 
             // 답변에 이어서 말하면 그 대화로 바로 간다.
             await second.getByRole("button", { name: "이어서 말하기", exact: true }).click();
@@ -224,6 +236,21 @@ for (const width of [390, 1280]) {
             await expect(view).toBeHidden();
             await expect(page.getByTestId("session-view").filter({ visible: true })).toContainText("5분으로 바꿨어.");
             await shot("7-대화");
+            if (width >= 760) {
+                // 맡긴 대화는 열어 봐도 최근에 없고, 직접 말하면 그때부터 나온다.
+                const listed = page.getByTestId("recent-item").filter({ hasText: "알림 묶어 보내기" });
+                const read = page.waitForResponse((r) => r.url().includes("/recent?") && r.url().includes("direct=true"));
+                await page.getByRole("button", { name: /^최근 .* 범위$/ }).and(page.locator('[aria-pressed="false"]')).first().click();
+                await read;
+                await expect(listed).toHaveCount(0);
+                const direct = sessionView(page, worked);
+                await script({ marker: `직접-${mark}`, frames: frames.text(["직접 답했어."]) });
+                await direct.getByLabel("메시지 입력").fill(`직접-${mark} 하나만 더`);
+                await direct.getByRole("button", { name: "보내기", exact: true }).click();
+                await expect(direct).toContainText("직접 답했어.");
+                await expect(listed).toHaveCount(1);
+                await shot("8-최근");
+            }
             if (width >= 760) {
                 await page.getByTestId("main-chat-entry").click();
                 await page.locator('[data-ui="new-chat"]').click();

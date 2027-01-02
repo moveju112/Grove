@@ -85,6 +85,7 @@ export function MainAnswerMessage({ answer, at, open, onReply }: { answer: MainA
             </FileLinkContext.Provider>
         </FileRefContext.Provider>}
         {answer.error && answer.status !== "cancelled" && <Text as="p" display="block" color="secondary">{answer.error}</Text>}
+        {answer.notice && <Text as="p" display="block" color="secondary">{answer.notice}</Text>}
         {!!answer.attachments?.length && <AttachmentList attachments={answer.attachments} gallery />}
         {(target || answer.text || answer.model) && <Stack direction="horizontal" align="center" gap={1} xstyle={mainStyles.actions}>
             {target && <ServerActionButton appearance="choice" xstyle={mainStyles.action} onClick={() => onReply(target)}><Icon name="reply" size={16} />이어서 말하기</ServerActionButton>}
@@ -151,12 +152,18 @@ function LiveJob({ job, waiting, copyId, open, act }: {
     </ChatMessage>;
 }
 
-/// Canopy가 일을 맡기며 남긴 한마디. 맡은 곳은 바로 아래 카드가 보이므로 반복하지 않는다.
-export function HandedOver({ children, at }: { children: ReactNode; at: string }) {
+/// merged: 새로 맡기지 않고 진행 중인 일에 합친 말.
+export type HandedJob = Pick<MainTarget, "project_name" | "title"> & { merged?: boolean };
+
+/// Canopy가 일을 맡기며 남긴 한마디. 맡은 곳은 바로 아래 카드가 보이므로 반복하지 않고, 새 카드가 생기지 않는 합치기만 대상을 적는다.
+export function HandedOver({ children, at, jobs }: { children: ReactNode; at: string; jobs: readonly HandedJob[] }) {
     return <ChatMessage sender="assistant" data-testid="msg-assistant" name={<VisuallyHidden>{MAIN_TITLE} · <When at={at} part="minute" /></VisuallyHidden>}>
         <Stack direction="horizontal" gap={2} xstyle={mainStyles.handed} data-testid="main-handed">
             <Stack as="span" gap={0} xstyle={mainStyles.handedIcon}><Icon name="canopy" size={18} /></Stack>
-            <Stack gap={0} xstyle={sidePanelStyles.main}>{children}</Stack>
+            <Stack gap={0} xstyle={sidePanelStyles.main}>
+                {children}
+                {jobs.filter((job) => job.merged).map((job, index) => <Text key={index} type="supporting" color="secondary" data-testid="main-merged">진행 중인 일에 합침 · {targetLabel(job)}</Text>)}
+            </Stack>
         </Stack>
     </ChatMessage>;
 }

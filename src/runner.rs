@@ -1307,7 +1307,7 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
                 let mut parts = out.response_parts;
                 let mut main_jobs = vec![];
                 if crate::main_chat::is_main(&s.project_id) {
-                    (text, main_jobs) = crate::main_chat::accept(&tx, &now, &t, &text)?;
+                    (text, main_jobs) = crate::main_chat::accept(&tx, &now, &data, &t, &text)?;
                     parts.clear();
                 }
                 // 합치기가 뒤따라 중간 응답이 된 답변의 결과 목록도 첨부한다. 원문 블록을 남기면 파일이 전달되지 않는다.
