@@ -27,12 +27,17 @@ function server(max: number, revision = 1) {
 }
 
 describe("중단된 요청 이어 가기", () => {
-    const turn = { id: "t", step: 0, evidence: null };
+    const turn = { id: "t", status: "failed", step: 0, evidence: null };
     const asked = (seq: number, kind?: string) => ({ ...msg(seq), turn_id: "t", content: { text: "", ...(kind && { source: { kind } }) } });
 
     it("모델이 시작했거나 합친 메시지가 있으면 이어서 진행하고, 시작 전이면 다시 실행한다", () => {
         expect(continuesTurn(turn, [asked(1)])).toBe(false);
         expect(continuesTurn({ ...turn, step: 1 }, [asked(1)])).toBe(true);
+        // CLI는 호출 직전에 빈 증거를 남긴다. 실패면 시작 전, 끊겼으면 실행됐을 수 있다.
+        const empty = { step: 0, text: "", text_chars: 0, truncated: false, tool_calls: [], reasoning_chars: 0, captured_at: "", sha256: "" };
+        expect(continuesTurn({ ...turn, evidence: empty }, [asked(1)])).toBe(false);
+        expect(continuesTurn({ ...turn, evidence: { ...empty, cli_activity_count: 1 } }, [asked(1)])).toBe(true);
+        expect(continuesTurn({ ...turn, status: "interrupted", evidence: empty }, [asked(1)])).toBe(true);
         expect(continuesTurn(turn, [asked(1), asked(2, "steer")])).toBe(true);
         expect(continuesTurn(turn, [asked(1, "continue")])).toBe(true);
     });

@@ -33,9 +33,11 @@ export function isContinueRequest(message: Pick<Message, "role" | "content">): b
 }
 
 /// 중단된 요청을 이어서 진행하는지, 시작 전에 끝나 처음부터 다시 실행하는지. src/runner.rs의 continues_turn과 같은 판정이다.
-export function continuesTurn(turn: Pick<Turn, "id" | "step" | "evidence">, messages: readonly Message[]): boolean {
+export function continuesTurn(turn: Pick<Turn, "id" | "status" | "step" | "evidence">, messages: readonly Message[]): boolean {
     const asked = messages.filter((m) => m.turn_id === turn.id && m.role === "user");
-    return turn.step > 0 || !!turn.evidence || asked.length > 1 || asked.some(isContinueRequest);
+    const e = turn.evidence;
+    const produced = !!e && ("corrupt" in e || e.text_chars > 0 || e.reasoning_chars > 0 || (e.cli_activity_count ?? 0) > 0 || e.tool_calls.length > 0);
+    return turn.step > 0 || (!!e && (turn.status !== "failed" || produced)) || asked.length > 1 || asked.some(isContinueRequest);
 }
 
 /// 서버 목록 순서(created_at DESC, id DESC)와 상한을 지키며 도구 호출 한 건을 반영한다. 이미 더 새 revision이 있으면 그대로 둔다.

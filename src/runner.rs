@@ -2156,9 +2156,14 @@ const CONTINUE_PROMPT: &str = "이어서 진행해줘. 바로 앞에서 중단�
 
 /// 모델이 일을 시작한 요청인지. 시작했으면 원래 글을 다시 보내지 않고 이어서 진행한다.
 /// 시작 전에 끝난 요청은 이어 갈 작업이 없으므로 원래 글로 다시 실행한다.
+/// CLI 요청은 호출 직전에 빈 증거를 남기므로, 실패한 요청은 출력이 있어야 시작한 것으로 본다.
+/// 끊긴 요청은 출력 없이도 명령이 실행됐을 수 있어 원래 글을 다시 보내지 않는다.
 /// 웹의 버튼 이름도 같은 기준을 쓴다(web/app/state/conversationPages.ts의 continuesTurn).
 fn continues_turn(c: &Connection, turn: &Turn) -> ApiResult<bool> {
-    Ok(turn.step > 0 || !turn.evidence.is_null() || c.query_row(
+    let e = &turn.evidence;
+    let produced = e["corrupt"] == true || ["text_chars", "reasoning_chars", "cli_activity_count"].iter().any(|k| e[*k].as_i64().unwrap_or(0) > 0)
+        || e["tool_calls"].as_array().is_some_and(|v| !v.is_empty());
+    Ok(turn.step > 0 || (!e.is_null() && (turn.status != "failed" || produced)) || c.query_row(
         "SELECT COUNT(*)>1 OR COALESCE(MAX(json_extract(content,'$.source.kind')='continue'),0) FROM message_history \
          WHERE session_id=?1 AND turn_id=?2 AND role='user' AND rewound_at IS NULL",
         params![turn.session_id, turn.id], |r| r.get::<_, bool>(0),
