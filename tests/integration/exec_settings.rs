@@ -78,6 +78,45 @@ async fn invalid_execution_values_and_unavailable_choices_keep_revisions_and_val
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 }
 
+#[tokio::test]
+async fn shared_choices_are_validated_server_wide_and_hidden_from_the_registry() {
+    let s = TestServer::start().await;
+    let save = async |key: &str, revision: i64, value: Value| s.send(Method::PUT, &format!("/api/v1/settings/server/-/{key}"),
+        json!({ "expected_revision": revision, "value": value })).await;
+    let long_order: Vec<String> = (0..5_001).map(|i| i.to_string()).collect();
+    for (key, default, good, bad) in [
+        ("composer.running_send", json!("steer"), json!("queue"), vec![json!("cancel")]),
+        // 연결이 나중에 지워져도 마지막 선택은 남으므로 존재 여부는 묻지 않는다.
+        ("composer.last_model", Value::Null, json!({"profile_id":"gone","model":"m","effort":"high","service_tier":"default"}), vec![json!({"model":"m"}), json!(["p"])]),
+        ("display.recent_windows", json!(["30m","4h","12h"]), json!(["15m","today"]), vec![json!([]), json!(["1h","1h"]), json!(["5m"]), json!(["15m","30m","1h","2h"])]),
+        ("display.recent_window", json!("4h"), json!("today"), vec![json!("all")]),
+        ("display.all_models", json!(false), json!(true), vec![json!("true")]),
+        ("display.project_sort", json!("name"), json!("manual"), vec![json!("size")]),
+        ("display.project_order", json!([]), json!(["b","a"]), vec![json!("a"), json!([""]), json!([1]), json!(long_order)]),
+    ] {
+        let (_, effective) = s.get("/api/v1/settings/effective").await;
+        assert_eq!(item(&effective, key)["effective"], default, "{key}");
+        // 웹은 revision 0을 보고 정한 적 없는 값에만 기기의 옛 값을 올린다.
+        assert_eq!(item(&effective, key)["layers"]["server"]["revision"], 0, "{key}");
+        for value in bad {
+            let (status, result) = save(key, 0, value).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{key}: {result}");
+        }
+        let (status, result) = save(key, 0, good.clone()).await;
+        assert_eq!(status, StatusCode::OK, "{key}: {result}");
+        assert_eq!(result["item"]["effective"], good);
+        let (status, conflict) = save(key, 0, default).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(conflict["error"]["details"]["current"]["effective"], good);
+    }
+    let (_, registry) = s.get("/api/v1/settings/registry").await;
+    let listed: Vec<&str> = registry.as_array().unwrap().iter().filter_map(|def| def["key"].as_str()).collect();
+    assert!(listed.contains(&"composer.running_send"));
+    for key in ["composer.last_model", "display.recent_windows", "display.recent_window", "display.all_models", "display.project_sort", "display.project_order"] {
+        assert!(!listed.contains(&key), "{key}");
+    }
+}
+
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn session_shell_changes_only_new_plans_in_foreground_and_background() {

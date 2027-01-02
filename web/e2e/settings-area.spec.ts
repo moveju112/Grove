@@ -6,7 +6,7 @@ const idleSummary = async () => (await apiCall<Effective>("GET", "/settings/effe
 
 for (const width of [390, 1280]) {
     test.describe(`${width}px 설정 구분`, () => {
-        test.use({ viewport: { width, height: 900 }, isMobile: width < 760, hasTouch: width < 760 });
+        test.use({ viewport: { width, height: 700 }, isMobile: width < 760, hasTouch: width < 760 });
 
         test("본문을 끝까지 내려도 로컬·데몬 설정 탭이 상단에 남는다", async ({ page }, info) => {
             await login(page);

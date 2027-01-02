@@ -48,7 +48,7 @@ test("먹의 모바일은 상단에 대화 제목·도구·새 대화·열린 �
 test("먹의 모바일 설정은 이름과 값을 한 줄에 둔다", async ({ page }) => {
     await login(page);
     await openSettings(page, "local");
-    for (const id of ["theme", "navigation-layout", "enter", "terminal-paste", "running-send", "top-notice"]) {
+    for (const id of ["theme", "navigation-layout", "enter", "terminal-paste", "top-notice"]) {
         if (id === "top-notice") await page.getByTestId("settings-menu").getByRole("button", { name: "알림", exact: true }).click();
         const group = page.getByTestId(`setting-${id}`);
         const heading = (await group.getByRole("heading").boundingBox())!;

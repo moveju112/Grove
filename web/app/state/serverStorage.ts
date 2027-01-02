@@ -5,7 +5,7 @@ import { currentServer, PRIMARY_SERVER, removeServer, selectServer, TAB_SERVER_K
 import { forgetRefreshKey } from "../api/refreshSession";
 
 /// 데몬마다 따로 두고 로그아웃 때 지우는 key 접두사.
-export const SERVER_PREFIXES = ["grove.draft." /* 예전 초안 키 */, "grove.composing.", "grove.send.", "grove.file.", "grove.layout.", "grove.script.", "grove.scroll.", "grove.composer.options", "grove.setup.", "grove.chat-display", "grove.bots.hidden" /* 제거된 봇 기능의 예전 키 */];
+export const SERVER_PREFIXES = ["grove.draft." /* 예전 초안 키 */, "grove.composing.", "grove.send.", "grove.file.", "grove.layout.", "grove.script.", "grove.scroll.", "grove.composer.options", "grove.setup.", "grove.shared-prefs", "grove.chat-display", "grove.bots.hidden" /* 제거된 봇 기능의 예전 키 */];
 const NAMESPACE = "grove.srv.";
 
 const scoped = (key: string) => SERVER_PREFIXES.some((p) => key.startsWith(p));

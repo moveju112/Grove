@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { login, openSettings, selectChoice } from "./helpers";
+import { login, openSettings, selectChoice, sharedChoice } from "./helpers";
 
 for (const width of [390, 1280]) {
     for (const theme of ["light", "dark"] as const) {
@@ -24,8 +24,7 @@ for (const width of [390, 1280]) {
                 await expect(settings.getByRole("checkbox")).toHaveCount(0);
                 await expect(settings.getByRole("radio")).toHaveCount(0);
                 const recent = settings.getByRole("combobox", { name: "최근 시간 범위 1", exact: true });
-                await selectChoice(recent, "15m");
-                await expect(recent).toHaveAttribute("data-selected-value", "15m");
+                await expect(recent).toHaveCount(0);
                 await expect(font).toHaveValue("18");
                 expect(await settings.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
                 await page.screenshot({ path: info.outputPath("settings-input.png"), fullPage: true });
@@ -35,7 +34,13 @@ for (const width of [390, 1280]) {
                 await expect(settings.getByRole("combobox", { name: "테마", exact: true })).toHaveAttribute("data-selected-value", "soft");
                 await expect(font).toHaveValue("18");
                 await expect(enter).toHaveAttribute("data-selected-value", selected);
+                // 최근 시간 범위는 데몬이 공유하므로 데몬 설정에 있다.
+                await settings.getByRole("tab", { name: "데몬 설정", exact: true }).click();
+                await settings.getByRole("button", { name: "대화·컨텍스트", exact: true }).click();
+                await selectChoice(recent, "15m");
                 await expect(recent).toHaveAttribute("data-selected-value", "15m");
+                await expect.poll(() => sharedChoice("display.recent_windows")).toContain("15m");
+                await page.screenshot({ path: info.outputPath("settings-daemon.png") });
                 expect(await settings.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
             });
         });

@@ -5,7 +5,7 @@ import { api } from "../../api/client";
 import { Composer } from "../Composer";
 import { ProjectComposer } from "./ProjectComposer";
 
-vi.mock("../../api/client", () => ({ api: { post: vi.fn() }, authGeneration: () => 0 }));
+vi.mock("../../api/client", () => ({ api: { post: vi.fn() }, authGeneration: () => 0, onAuthChange: vi.fn() }));
 vi.mock("../Composer", () => ({ Composer: vi.fn(() => null) }));
 
 beforeEach(() => vi.resetAllMocks());

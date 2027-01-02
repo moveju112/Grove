@@ -329,9 +329,9 @@ export async function composerOption(view: Locator, label: string, value: string
 }
 
 export async function runningSendMode(page: Page, value: "queue" | "steer" | "interrupt") {
-    await openSettings(page, "local");
+    await openSettings(page, "daemon");
     await page.getByLabel("설정 검색", { exact: true }).fill("실행 중 보내기 방식");
-    await selectChoice(page.getByTestId("setting-running-send").getByLabel("실행 중 보내기 방식", { exact: true }), value);
+    await selectChoice(page.getByTestId("setting-composer.running_send").getByLabel("실행 중 보내기 방식", { exact: true }), value);
     await page.getByRole("button", { name: "설정 닫기", exact: true }).click();
 }
 
@@ -506,7 +506,23 @@ export async function registerBrowser(page: Page, base = BASE, local = state().t
     return { id, token };
 }
 
-export async function login(page: Page) {
+/// 기기가 함께 쓰는 선택은 데몬에 남는다. 시험마다 새 브라우저처럼 시작하도록 정한 적 없는 상태로 돌린다.
+const SHARED_CHOICES = ["composer.running_send", "composer.last_model", "display.recent_windows", "display.recent_window",
+    "display.all_models", "display.project_sort", "display.project_order"];
+async function resetSharedChoices() {
+    const { items } = await apiCall<{ items: { key: string; layers: { server?: { value: unknown; revision: number } } }[] }>("GET", "/settings/effective");
+    for (const { key, layers: { server } } of items) {
+        if (SHARED_CHOICES.includes(key) && server && server.value !== null) await apiCall("PUT", `/settings/server/-/${key}`, { expected_revision: server.revision, value: null });
+    }
+}
+
+export async function sharedChoice(key: string) {
+    const { items } = await apiCall<{ items: { key: string; effective: unknown }[] }>("GET", "/settings/effective");
+    return items.find((item) => item.key === key)!.effective;
+}
+
+export async function login(page: Page, { keepShared = false } = {}) {
+    if (!keepShared) await resetSharedChoices();
     const device = await registerBrowser(page);
     await page.goto("/");
     await page.locator("html[data-hydrated=true]").waitFor({ state: "attached" });

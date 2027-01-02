@@ -31,7 +31,7 @@ test("시간 범위 밖 항목은 기본 4시간에서 빠지고 고정해도 �
         await ranges.getByRole("button", { name: "최근 12시간 범위" }).click();
         await expect(row).toHaveCount(1);
     } finally { release(); }
-    await page.unroute(wide);
+    await page.unrouteAll({ behavior: "wait" });
     await expect(row.getByTestId("recent-time")).toHaveText("5h");
     await page.reload();
     await expect(recent.getByRole("group", { name: "시간 범위" }).getByRole("button", { name: "최근 12시간 범위" })).toHaveAttribute("aria-pressed", "true");
