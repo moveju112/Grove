@@ -60,7 +60,8 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
-          cache-targets: 'false'
+          # 의존성 컴파일 결과까지 저장한다. 이전 형식의 캐시가 잡히면 새로 저장되지 않아 이름을 나눈다.
+          prefix-key: v1-rust-target
       - name: Allow isolated test networks
         if: matrix.suite == 'app'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
