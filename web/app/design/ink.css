@@ -28,6 +28,7 @@ html:root {
     @media (max-height: 480px) {
         & [data-ui="navigation"] div:has(> [data-ui="brand"]) { min-height: 40px; }
         & [data-ui="new-chat"] { height: 32px; min-height: 32px; border-radius: 10px; }
+        & [data-testid="main-chat-entry"][data-variant="navigation"] { height: 32px; min-height: 32px; }
     }
     /* 최근 묶음의 위아래 여백. */
     & [data-ui="recent-dock"] { padding-block: 4px 8px; }

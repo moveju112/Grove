@@ -1,4 +1,5 @@
 import { MainChatEntry } from "./MainChat";
+import { mainStyles } from "./main-chat.stylex";
 import { MAIN_PROJECT, useMainChat } from "../state/mainChat";
 import { SidebarLoading } from "./sidebar/SidebarLoading";
 import { HintText } from "../design/HintText";
@@ -757,7 +758,7 @@ export function Workspace() {
                         </Stack>}
                     </Stack>}
                     <Stack gap={0} paddingInline={2}><HostSwitcher /></Stack>
-                    <Stack gap={2} paddingInline={3} paddingBlock={2}>
+                    <Stack gap={2} paddingInline={3} paddingBlock={2} xstyle={mainStyles.top}>
                         <MainChatEntry open={open} selected={selectedProjectId === MAIN_PROJECT} />
                         {newChat({ "data-ui": "new-chat", children: <><Icon name="plus" />새 대화</> })}
                     </Stack>

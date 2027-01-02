@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 
-const coarse = "@media (pointer: coarse)";
+const coarse = "@media (pointer: coarse)", low = "@media (max-height: 520px)";
 
 export const mainStyles = stylex.create({
     // 맡긴 일 하나가 카드 하나다. 질문·승인을 기다리는 카드만 주의 바탕으로 구분한다.
@@ -30,9 +30,11 @@ export const mainStyles = stylex.create({
     handedIcon: { flexShrink: 0, marginBlockStart: 2 },
     reply: { boxSizing: "border-box", minWidth: 0, paddingInline: 16, paddingBlockStart: "var(--spacing-2)", color: "var(--text-2)" },
 
-    entry: { boxSizing: "border-box", width: "100%", borderRadius: 14, backgroundColor: { default: "color-mix(in srgb, var(--ink-row) 45%, transparent)", ':has([aria-current="page"])': "var(--ink-row)" } },
+    // 가로로 눕힌 휴대폰처럼 낮은 창에서는 새 대화와 한 줄에 두고 남은 일의 줄을 숨겨 프로젝트 목록의 높이를 지킨다.
+    top: { flexDirection: { default: "column", [low]: "row" } },
+    entry: { flexShrink: 1, minWidth: 0, boxSizing: "border-box", width: "100%", borderRadius: 14, backgroundColor: { default: "color-mix(in srgb, var(--ink-row) 45%, transparent)", ':has([aria-current="page"])': "var(--ink-row)" } },
     entryMain: { height: 42, minHeight: 42, paddingInline: 12, gap: 10, fontSize: 15, fontWeight: 700, borderRadius: 14, backgroundColor: { default: "transparent", ":hover": "transparent" } },
-    entryJobs: { paddingBlockEnd: 6 },
+    entryJobs: { paddingBlockEnd: 6, display: { default: "flex", [low]: "none" } },
     entryJob: { height: { default: 28, [coarse]: 40 }, minHeight: { default: 28, [coarse]: 40 }, paddingInline: 14, fontSize: 12, color: "var(--text-2)", borderRadius: 8 },
 
     heading: { minWidth: 0, minHeight: 32, paddingInline: 12 },
