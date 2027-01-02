@@ -477,14 +477,14 @@ function Secrets() {
         <>
             <List density="compact">
                 {(list.data ?? []).map((s) => (
-                    <ListItem key={s.id} label={<>
+                    <ListItem key={s.id} label={<Stack direction="horizontal" align="center" wrap="wrap" gap={1.5}>
                         {s.label} <code>{s.masked}</code> {s.used_by.length > 0 && <Text as="span" type="supporting" color="secondary">사용: {s.used_by.join(", ")}</Text>}
                         <ServerActionButton variant="secondary" density="compact" onClick={() => {
                             const v = prompt(`${s.label}의 새 키(이전 키는 저장 성공 후에만 교체)`);
                             if (v) void save.run(() => api.put(`/secrets/${s.id}`, { label: s.label, value: v }));
                         }}>교체</ServerActionButton>
                         <ServerActionButton variant="secondary" density="compact" onClick={() => void save.run(() => api.del(`/secrets/${s.id}`))}>삭제</ServerActionButton>
-                    </>} />
+                    </Stack>} />
                 ))}
             </List>
             <Stack as="form" gap={1.5} direction="horizontal" align="center" onSubmit={(e) => { e.preventDefault(); void creation.run(() => save.run(async () => {

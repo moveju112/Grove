@@ -918,7 +918,7 @@ function AssistantTurn({ row, showProgress, showCliActivity, progressOpen, progr
         </GroveText>}>
         <AssistantResponse content={content} prior={prior} live={live} showProgress={showProgress} showCliActivity={showCliActivity} progressOpen={progressOpen}
             progressActive={progressActive} progressStart={row.progressStart} />
-        {!live && answer.trim() && <Stack direction="horizontal" align="center" gap={2}>
+        {!live && answer.trim() && <Stack direction="horizontal" align="center" gap={2} xstyle={chatLayout.answerActions}>
             <CopyButton text={answer} />
             {/* 분기 중에도 자리를 지켜 뒤의 시각이 밀리지 않게 한다. */}
             {onFork && <ServerActionButton variant="secondary" appearance="icon" data-testid="msg-fork" disabled={forkBusy}

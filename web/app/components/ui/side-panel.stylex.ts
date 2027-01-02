@@ -10,5 +10,5 @@ export const sidePanelStyles = stylex.create({
     },
     // 나란히 놓기에 좁으면 본문 자리를 덮는다. 닫으면 읽던 자리와 쓰던 글이 그대로 있다.
     cover: { position: "absolute", inset: 0, zIndex: 4 },
-    head: { flexShrink: 0, minHeight: 46, paddingInlineStart: 16, paddingInlineEnd: 8 },
+    head: { flexShrink: 0, minHeight: 46, paddingInlineStart: "var(--spacing-3)", paddingInlineEnd: 8 },
 });

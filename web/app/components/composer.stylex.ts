@@ -2,7 +2,9 @@ import * as stylex from "@stylexjs/stylex";
 
 // Composer 자체가 입력 표면이므로 TextArea의 제어 상자 테두리는 중복해서 그리지 않는다.
 export const composerStyles = stylex.create({
-    content: { padding: "var(--spacing-2)" },
+    // 입력 글·첨부 아이콘·모델·안내 문구는 모두 카드 안쪽에서 --spacing-2 두 번 들어간 같은 선에서 시작한다.
+    content: { padding: "var(--spacing-2)", "--field-inset": "var(--spacing-2)" },
+    note: { paddingInline: "var(--spacing-2)" },
     toolbar: { gridTemplateColumns: "32px minmax(0, 1fr) auto", alignItems: "center" },
     modelSlot: { gridColumn: "2", gridRow: "1", minWidth: 0 },
     expandedModel: { gridColumn: "1 / -1" },
@@ -23,7 +25,7 @@ export const composerStyles = stylex.create({
     favoriteChipText: { minWidth: 0, flexGrow: 1, overflow: "hidden" },
     favoriteStar: { minHeight: 44, flexShrink: 0 },
     activeFavoriteStar: { color: "var(--warn)" },
-    modelTrigger: { minWidth: 0, flexShrink: 1, minHeight: 32, height: "auto", paddingInline: 8, textAlign: "start" },
+    modelTrigger: { minWidth: 0, flexShrink: 1, minHeight: 32, height: "auto", paddingInline: "var(--spacing-2)", textAlign: "start" },
     // 이 입력창의 모델이 어디에 쓰이는지 알리는 이름표. 좁으면 짧은 이름으로 바뀌고 잘리지 않는다.
     modelLabel: { flexShrink: 0, whiteSpace: "nowrap", color: "var(--text-2)", marginInlineEnd: 4 },
     effortTrigger: { flexShrink: 0, minHeight: 32, height: "auto", paddingInline: 6, gap: 2, color: "var(--muted)" },
@@ -117,12 +119,13 @@ export const composerStyles = stylex.create({
     },
     androidInput: {
         position: "relative",
+        paddingInline: "var(--field-inset)",
         minWidth: 0,
         whiteSpace: "pre-wrap",
         overflowWrap: "anywhere",
         outline: "none",
         "::before": {
-            content: "attr(data-placeholder)", position: "absolute", insetInlineStart: 0, top: 0,
+            content: "attr(data-placeholder)", position: "absolute", insetInline: "var(--field-inset)", top: 0,
             pointerEvents: "none", color: "var(--muted)",
         },
     },
