@@ -49,11 +49,12 @@ test("초록점 호버로 메뉴를 열면 한 번만 확인하고, 눌러 다�
     await expect(panel).toContainText("데몬 업데이트 소스가 준비되지 않았어요");
     expect((await panel.getByRole("button", { name: "웹 업데이트 확인" }).boundingBox())!.y).toBe(top);
     expect(checks).toHaveLength(2);
-    // 카드의 빈 곳을 눌러도 닫히지 않고, 마우스가 떠나면 닫힌다.
+    // 안을 누른 카드는 빈 곳을 누르거나 마우스가 멀리 떠나도 남고, 바깥을 누르면 닫힌다.
     await panel.getByText("서버 연결됨").click();
-    await page.waitForTimeout(400);
-    await expect(panel).toBeVisible();
     await page.mouse.move(900, 700);
+    await page.waitForTimeout(800);
+    await expect(panel).toBeVisible();
+    await page.mouse.click(900, 700);
     await expect(panel).toBeHidden();
     // 방금 확인한 결과가 있으면 다시 열어도 확인하지 않는다.
     await trigger.press("Enter");
@@ -64,6 +65,30 @@ test("초록점 호버로 메뉴를 열면 한 번만 확인하고, 눌러 다�
     await page.keyboard.press("Escape");
     await expect(panel).toBeHidden();
     await expect(trigger).toBeFocused();
+});
+
+test("마우스가 카드에서 조금 벗어나도 닫히지 않고, 멀어지면 닫힌다", async ({ page }) => {
+    await login(page);
+    const trigger = page.getByRole("button", { name: "업데이트 확인", exact: true });
+    const panel = page.getByRole("dialog", { name: "업데이트 확인", exact: true });
+    await trigger.hover();
+    await expect(panel).toBeVisible();
+    const box = (await panel.boundingBox())!;
+    for (const [x, y] of [[box.x + box.width + 20, box.y + 40], [box.x + 40, box.y + box.height + 20]] as const) {
+        await page.mouse.move(box.x + 40, box.y + 40);
+        await page.mouse.move(x, y, { steps: 5 });
+        await page.waitForTimeout(800);
+        await expect(panel).toBeVisible();
+    }
+    await page.mouse.move(900, 700);
+    await expect(panel).toBeHidden();
+    // 버튼을 눌러 연 카드는 마우스가 멀어져도 남는다.
+    await trigger.click();
+    await page.mouse.move(900, 700);
+    await page.waitForTimeout(800);
+    await expect(panel).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
 });
 
 for (const mobile of [false, true]) test.describe(mobile ? "모바일 데몬 업데이트" : "PC 데몬 업데이트", () => {
