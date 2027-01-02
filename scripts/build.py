@@ -82,7 +82,7 @@ def env():
             managed = os.path.join(os.path.dirname(legacy), "managed-v1", "{workspace-path-hash}")
             if configured and os.path.realpath(configured) == managed:
                 e["CARGO_BUILD_BUILD_DIR"] = configured
-    # 호스트 기본값(2)은 모든 프로젝트용 제한이다. 8코어 첫 빌드가 357초 → 153초라 Grove는 이 머신에 맞는 값을 쓴다.
+    # 호스트 기본값은 여러 프로젝트가 함께 쓰는 제한이다. 8코어 첫 빌드가 작업 2개 357초 → 8개 153초라 Grove는 이 머신에 맞는 값을 쓴다.
     e["CARGO_BUILD_JOBS"] = str(default_jobs())
     e["PATH"] = os.pathsep.join([os.path.join(e["CARGO_HOME"], "bin"), os.path.join(DEV, "bin"), os.path.join(DEV, "venv", "bin"), e.get("PATH", "")])
     return e
