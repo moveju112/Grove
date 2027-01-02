@@ -23,7 +23,7 @@ import { clearInvalidRecovery, loadRecovery, saveRecovery, settleRecovery, valid
 import { type FollowKind, type SendOptions, capabilityProblem, inheritTurnModel, initialProfile, resolveOptions, sendOptionsSignature, supportedServiceTier } from "../state/sendOptions";
 import { type SlashCommand, parseSlash, suggest } from "../state/slash";
 import { useQuery } from "../state/store";
-import { MAIN_PROJECT } from "../state/mainChat";
+import { MAIN_PROJECT, MAIN_TITLE } from "../state/mainChat";
 import { addOutgoing, outgoingResource, readOutgoing, removeOutgoing, type DraftFile } from "../state/outgoing";
 
 import { AttachmentPicker, AttachmentSelection, useAttachments } from "./Attachments";
@@ -32,8 +32,8 @@ import { nativeCommands } from "../api/nativeCommands";
 import { nativeSlashCommands, type NativeSlashCommand } from "../state/nativeCommands";
 import { useNativeCommandCatalog } from "../state/useNativeCommandCatalog";
 import { useCapability } from "../state/capabilities";
-import { EffortScale, ModelSelect, useModelCatalog } from "./ModelSelect";
-import { catalogModel, effortStops, modelEfforts, stepEffort } from "./model-catalog";
+import { EffortScale, ModelSelect, useModelCatalog, type ModelLabel } from "./ModelSelect";
+import { canopyDefault, catalogModel, effortStops, modelEfforts, stepEffort } from "./model-catalog";
 import { FOLLOW_LABEL, SendButton } from "./SendButton";
 import { VOICE_PLACEHOLDER, VoiceInput, useVoiceReady, type VoicePhase } from "./voice/VoiceInput";
 import { localRecoveryStorage, requireServerAction, useServerBlockReason } from "./pwa/lifecycle";
@@ -45,6 +45,7 @@ import { takeSharedFiles, useSharedFiles } from "../state/sharedFiles";
 export type { SendOptions };
 
 const OPT_KEY = "grove.composer.options";
+const CANOPY_LABEL: ModelLabel = { icon: "canopy", full: `${MAIN_TITLE} 모델`, short: MAIN_TITLE };
 
 /// 입력창에는 역할 선택이 없다. 예전 화면이 저장한 역할은 보이지 않은 채 요청에 실리므로 복원하지 않는다.
 function loadOpts(): SendOptions {
@@ -156,15 +157,25 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
         try { serverStorage().setItem(selectionKey, JSON.stringify({ ...selectionState.options, turnId: selectionState.turnId })); }
         catch { setMsg("이 입력창의 모델 선택을 저장하지 못했어요."); }
     }, [ready, owner, selectionKey, selectionState]);
+    const main = projectId === MAIN_PROJECT;
+    const canopyProfile = main && !ready ? profiles.data?.find((profile) => profile.enabled && profile.protocol === "claude_code") : undefined;
+    const canopyCatalog = useModelCatalog(canopyProfile);
+    const catalogSupported = useCapability("turn_model_selection_v1") !== false;
+    const canopyPending = !!canopyProfile && catalogSupported && !canopyCatalog.data && !canopyCatalog.error;
     useEffect(() => {
-        if (ready || !profiles.data || !defaults.data) return;
+        if (ready || !profiles.data || !defaults.data || canopyPending) return;
+        const canopy = canopyDefault(canopyCatalog.data?.models, canopyProfile);
+        if (canopy) {
+            setSelectionState((current) => current.phase === "ready" ? current : { phase: "ready", options: { ...current.options, ...canopy } });
+            return;
+        }
         const configured = defaults.data.items.find((item) => item.key === "model.default_profile")?.effective;
         const ids = [...profiles.data].sort((a, b) => Number(a.enabled === false) - Number(b.enabled === false)).map((profile) => profile.id);
         setSelectionState((current) => current.phase === "ready" ? current : {
             phase: "ready", options: { ...current.options, profileId: initialProfile(configured, deviceOptions.profileId, ids),
                 model: initialProfile(configured, deviceOptions.profileId, ids) === deviceOptions.profileId ? deviceOptions.model : null },
         });
-    }, [ready, profiles.data, defaults.data, deviceOptions.profileId]);
+    }, [ready, profiles.data, defaults.data, deviceOptions.profileId, canopyPending, canopyCatalog.data, canopyProfile]);
 
     // 화면 선택과 보내는 값이 같도록 매 렌더 계산한다(기본 프로필을 상태로 복사하지 않음).
     const resolvedTarget = resolveOptions(
@@ -184,7 +195,7 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
         serviceTier: supportedServiceTier(resolved.serviceTier, selectedProfile?.capabilities, selectedModel, !!catalog.data) };
     const nativeSupported = useCapability("native_skills_v1");
     // 선택한 CLI의 명령 목록은 입력창을 쓰기 시작하면 미리 받고, "/" 입력 때 오래된 목록만 갱신한다.
-    const nativeEligible = projectId !== MAIN_PROJECT && eff.mode === "model" && ready && nativeSupported === true && !disabled
+    const nativeEligible = !main && eff.mode === "model" && ready && nativeSupported === true && !disabled
         && ["claude_code", "codex_cli"].includes(selectedProfile?.protocol ?? "");
     const slashMode = text.trimStart().startsWith("/") && !text.trimStart().startsWith("//");
     const nativeActive = nativeEligible && slashMode;
@@ -205,6 +216,8 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
         (item.attachment?.mime ?? item.file?.type)?.startsWith("image/")), selectedModel);
     const update = (patch: Partial<SendOptions>) => {
         setOpts({ ...opts, ...patch });
+        // Canopy의 모델은 Canopy에만 쓴다. 새 대화가 처음 고르는 모델로 넘기지 않는다.
+        if (main) return;
         // 다른 탭이 저장한 값을 오래된 입력창의 초기값으로 덮어쓰지 않는다.
         if (!isLoggedIn() || authGeneration() !== owner) return;
         try { serverStorage().setItem(OPT_KEY, JSON.stringify({ ...loadOpts(), ...patch })); }
@@ -598,7 +611,7 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
                 onCompositionEnd={() => (composing.current = false)}
                 enterKeyHint={enterSends ? "send" : "enter"}
                 // 연결 차단 사유는 상단 연결 토스트가 알린다. 여기에는 이 대화 고유의 사유만 보인다.
-                placeholder={parentDisabled ?? VOICE_PLACEHOLDER[voicePhase] ?? placeholder ?? (projectId === MAIN_PROJECT ? "무엇이든 맡겨 보세요" : "메시지를 입력하세요")}
+                placeholder={parentDisabled ?? VOICE_PLACEHOLDER[voicePhase] ?? placeholder ?? (main ? "무엇이든 맡겨 보세요" : "메시지를 입력하세요")}
                 isDisabled={!!parentDisabled}
             />
             <Grid gap={1} xstyle={[chatLayout.bar, composerStyles.toolbar]} data-testid="composer-bar" data-model-expanded={expandedModel}>
@@ -606,7 +619,7 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
                     <AttachmentPicker key={resourceKey} draft={attachments} disabled={!!disabled} onIssue={setMsg} />
                 </Stack>
                 <Stack gap={0} xstyle={[composerStyles.modelSlot, expandedModel && composerStyles.expandedModel]}>
-                {((profiles.data?.length ?? 0) > 0 || eff.mode === "save" || eff.profileId) && <ModelSelect
+                {((profiles.data?.length ?? 0) > 0 || eff.mode === "save" || eff.profileId) && <ModelSelect label={main ? CANOPY_LABEL : undefined}
                     profiles={profiles.data ?? []} profileId={eff.profileId} model={eff.model} ready={ready}
                     effort={eff.mode === "model" ? eff.effort ?? "auto" : undefined} fast={fastEnabled}
                     save={eff.mode === "save"}

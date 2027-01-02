@@ -35,6 +35,14 @@ export function stepEffort(current: string | null | undefined, efforts: readonly
     return choices[Math.min(choices.length - 1, Math.max(0, from + direction))]!;
 }
 
+/// Canopy는 맡길 곳만 정하므로 처음에는 가벼운 Sonnet을 낮은 추론으로 쓴다.
+export function canopyDefault(models: readonly AvailableModel[] | undefined, profile: ModelProfile | undefined) {
+    const model = latestModels(sortModels(models ?? [])).find((item) => /sonnet/i.test(`${item.id} ${item.name}`));
+    if (!profile || !model) return null;
+    const low = profile.capabilities?.effort !== false && modelEfforts(profile, model).includes("low");
+    return { profileId: profile.id, model: model.id, effort: low ? "low" : "auto", serviceTier: null };
+}
+
 const VERSION = /\d+(?:[.-]\d+)*/;
 // 끝의 날짜(-20251001, -2024-08-06, -05-06, -0613)는 같은 모델의 고정본 표시로 본다.
 const SNAPSHOT = /[-_@ ](?:\d{4}-\d{2}-\d{2}|\d{8}|\d{2}-\d{2}|\d{4})$/;
