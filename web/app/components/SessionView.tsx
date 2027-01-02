@@ -22,12 +22,12 @@ import { useCapability } from "../state/capabilities";
 import { SessionFind } from "./SessionFind";
 import { QuoteSelection } from "./QuoteSelection";
 import { queueText } from "../state/queue";
-import { ApiError, api, isLoggedIn, isTransportError } from "../api/client";
+import { ApiError, api, isLoggedIn, isTransportError, newKey } from "../api/client";
 import { readConversation } from "../state/workspaceStartup";
 import { CONVERSATION_PAGE_SIZE, continuesTurn, conversationPagePath, isContinueRequest, keepOlderPages, mergeMessages, readMessageRange, singleFlight, takeOlderPages } from "../state/conversationPages";
 import type { Definition, Followup as FollowupInfo, Message, MessagePage, Project, RecentItem, Session, ToolCallRow, Turn } from "../api/generated";
 import { patchData, useLive, useQuery } from "../state/store";
-import { acceptSent, acceptedInFollowups, acceptedInMessages, useOutgoing, type Outgoing } from "../state/outgoing";
+import { acceptSent, acceptedInFollowups, acceptedInMessages, useOutgoing, type DraftFile, type Outgoing } from "../state/outgoing";
 import { Composer, type FollowKind, type RunCommand, type SendOptions } from "./Composer";
 import { modelOptionCapabilities } from "../state/sendOptions";
 import { Icon } from "./icons";
@@ -56,7 +56,7 @@ import { Stack } from "@astryxdesign/core/Stack";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { CHAT_COLUMN_WIDTH, chatLayout } from "./chat-layout.stylex";
 import { LoadingBar } from "./LoadingScreen";
-import { QuestionCard } from "./QuestionCard";
+import { AnsweredQuestion, answeredQuestions, QuestionCard } from "./QuestionCard";
 import { AssistantResponse, cliWorkAnswer, liveDetail, splitResponse, type ResponseContent } from "./AssistantResponse";
 import { assistantTranscript, type AssistantRow } from "./assistantTranscript";
 
@@ -136,8 +136,19 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
     const canFind = useCapability("session_find_v1") === true;
     const composerMemory = useComposerMemoryStore();
     // 입력창이 만든 초안 칸에 덧붙인다. 여기서 칸을 구독하면 입력창의 복구 초깃값보다 먼저 만들어지므로 누를 때만 찾는다.
+    const composerCell = <T,>(field: string, empty: T) => composerMemory.cell<T>(`session:${sessionId}`, tabId, field, () => empty);
     const quote = (text: string) => {
-        composerMemory.cell<string>(`session:${sessionId}`, tabId, "text", () => "").set((draft) => appendQuote(draft, text));
+        composerCell("text", "").set((draft) => appendQuote(draft, text));
+        focusComposer();
+    };
+    /// 이미 보낸 글을 고쳐 쓰도록 입력창에 되돌린다. 쓰던 글은 그 뒤에 남긴다.
+    const putBack = (text: string, files: Attachment[] = []) => {
+        composerCell("text", "").set((draft) => [text, draft].filter(Boolean).join("\n"));
+        composerCell<DraftFile[]>("attachments", []).set((list) => [
+            ...files.filter((file) => !list.some((item) => item.attachment?.id === file.id)).map((attachment) => ({ key: newKey(), attachment })), ...list]);
+        focusComposer();
+    };
+    const focusComposer = () => {
         const input = composerElement()?.querySelector<HTMLElement>("[data-composer-input]");
         if (!input) return;
         input.focus();
@@ -456,6 +467,10 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
     const questions = (calls.data ?? []).filter((c) => (c.status as string) === "awaiting_input");
     const unknown = (calls.data ?? []).filter((c) => c.status === "unknown" && !c.reviewed_at);
 
+    const shownRows = transcript.rows.filter((m) => !isContinueRequest(m) &&
+        !(failedTurn && m.turn_id === failedTurn.id && m.role === "note" && (m.content as { type?: string }).type === "turn_ended"));
+    const openTurn = active?.id ?? failedTurn?.id;
+    const answered = answeredQuestions(calls.data ?? [], shownRows, transcript.assistants, openTurn);
     const act = async (f: () => Promise<unknown>) => {
         setErr(null);
         try {
@@ -490,12 +505,17 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
         : api.post(`/turns/${turnId}/retry`));
 
     const rewind = (m: Message) => {
-        if (!s || !confirm("이 사용자 메시지와 이후 대화를 활성 이력에서 제외할까요?\n파일·Git 변경과 실행 기록은 되돌리지 않습니다.\n원문은 DB에 보관되지만 이 화면에서 자동 복원할 수 없습니다.")) return;
-        void act(() => api.post(`/sessions/${sessionId}/rewind`, {
-            message_id: m.id,
-            expected_revision: s.revision,
-            expected_last_message_seq: s.last_message_seq,
-        }));
+        if (!s || !confirm("이 메시지부터 뒤의 대화를 지울까요?\n쓴 글은 입력창으로 돌아와요.\n바뀐 파일은 되돌리지 않아요.")) return;
+        void act(async () => {
+            await api.post(`/sessions/${sessionId}/rewind`, {
+                message_id: m.id,
+                expected_revision: s.revision,
+                expected_last_message_seq: s.last_message_seq,
+            });
+            const { text = "", attachments, source } = m.content as { text?: string; attachments?: Attachment[]; source?: { kind?: string } };
+            // 예약·부모 에이전트처럼 사용자가 쓰지 않은 글은 되돌리지 않는다.
+            if (!source || source.kind === "steer") putBack(text, attachments);
+        });
     };
 
     // 선택한 응답까지의 대화와 모델 컨텍스트를 이어받는 새 대화를 연다. 원본 대화와 파일은 바꾸지 않는다.
@@ -628,8 +648,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                     value={project.data ? (path, line) => open({ kind: "file", project_id: projectId, resource_id: path, filePath: path, fileLine: line, title: line ? `${path}:${line}` : path }, "right") : null}
                 >
                     <FileLinkContext.Provider value={project.data ? { projectId, rootPath: project.data.root_path } : null}>
-                    <VirtualMessages key={`${tabId}:${latest.data?.timeline_revision ?? 0}`} messages={[...foldRows(transcript.rows).filter((m) => !isContinueRequest(m) &&
-                        !(failedTurn && m.turn_id === failedTurn.id && m.role === "note" && (m.content as { type?: string }).type === "turn_ended")), ...sendingRows]}
+                    <VirtualMessages key={`${tabId}:${latest.data?.timeline_revision ?? 0}`} messages={[...foldRows(shownRows), ...sendingRows]}
                         targetSeq={groupedSeq(focusSeq ?? position?.anchorSeq ?? null)} presentationKey={JSON.stringify([prefs.progressVisibility, prefs.timeStyle, prefs.clock, prefs.fontSize, prefs.theme])}
                         onTargetReached={(seq) => {
                             if (focusSeq == null) return;
@@ -663,6 +682,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                                     showCliActivity={showCliActivity}
                                     progressOpen={progressOpen(m.turn_id)} progressActive={isActiveTurn(m.turn_id)} />
                             </ChatMessage>}
+                            {answered.get(m.id)?.map((call) => <AnsweredQuestion key={call.id} call={call} />)}
                             {m.role === "assistant"
                                 ? <AssistantTurn row={transcript.assistants.get(m.id)!}
                                     showProgress={showProgress} showCliActivity={showCliActivity} progressOpen={progressOpen(m.turn_id)} progressActive={isActiveTurn(m.turn_id)}
@@ -688,6 +708,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                             )}
                         </Stack>
                     ); }} />
+                {!previewing && !!openTurn && answered.get(openTurn)?.map((call) => <AnsweredQuestion key={call.id} call={call} />)}
                 {transcript.liveTail && (
                     <ChatMessage sender="assistant" density="compact" data-testid="partial"
                         name={<LiveIdentity content={transcript.liveTail.content} />}>
@@ -713,7 +734,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                     </GroveButton>
                 </Stack>
             )}
-            {questions.map((c) => <QuestionCard key={c.id} call={c} act={act} onAnswered={calls.reload} />)}
+            {questions.map((c) => <QuestionCard key={c.id} copyId={tabId} call={c} act={act} onAnswered={calls.reload} />)}
             {pending.length > 0 && (
                 <Stack gap={2} width="100%" maxWidth={CHAT_COLUMN_WIDTH} xstyle={chatLayout.centered}>
                     {pending.map((c) => <ApprovalCard key={c.id} call={c} {...currentApprovalContract(c.name)}
@@ -771,7 +792,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
             )}
             {!active && !failedTurn && timedTurn && <Stack width="100%" maxWidth={CHAT_COLUMN_WIDTH} align="end" xstyle={chatLayout.centered}><TurnTiming sessionId={sessionId} turn={timedTurn} /></Stack>}
             <BudgetNote sessionId={sessionId} active={active} />
-            <FollowupsPanel sessionId={sessionId} running={!!active} onError={setErr} />
+            <FollowupsPanel sessionId={sessionId} running={!!active} onError={setErr} onEdit={putBack} />
                 </>}
                 lastModel={s.last_model}
                 statusAccessory={active && <Stack direction="horizontal" align="center" justify="between" gap={2} paddingInline={2} paddingBlock={1}
@@ -845,15 +866,25 @@ function ChatColumn({ children }: { children: ReactNode }) {
 const END_LABEL: Record<string, string> = { failed: "요청 실패", interrupted: "요청 중단", cancelled: "요청 취소" };
 const END_TONE = { failed: "error", interrupted: "warning", cancelled: "secondary" } as const;
 
-/// 끝난 요청의 종료 기록. 대화 흐름 안의 가운데 구분선 한 줄로 두고, 코드·시각·중단 전 응답은 상세에서 본다.
+/// 끝난 요청의 종료 기록. 대화 흐름 안의 가운데 구분선 한 줄로 두고, 코드·시각은 상세에서 본다.
+/// 끝나기 전까지 받은 답변은 확정된 답변과 구분해 바로 위에 남긴다.
 /// 파일 변경 가능성 경고는 마지막 요청일 때 숨기지 않고 바로 아래에 둔다.
-function TurnEndLine({ m, turn, latest }: { m: Message; turn?: Turn; latest: boolean }) {
+function TurnEndLine({ m, turn: recent, latest }: { m: Message; turn?: Turn; latest: boolean }) {
     const r = m.content as { status: string; error: EndErrorData };
     const e = r.error ?? {};
+    // 최근 실행 목록에서 밀려난 요청도 받은 답변을 계속 보인다.
+    const past = useQuery<Turn>(recent || !m.turn_id ? null : `turn:${m.turn_id}`, () => api.get(`/turns/${m.turn_id}`));
+    const turn = recent ?? past.data;
     const evidence = turn?.evidence ?? null;
     const executed = !!evidence && !("corrupt" in evidence) && evidence.cli_execution_attempted;
     const tone = END_TONE[r.status as keyof typeof END_TONE] ?? "secondary";
     return (
+        <Stack gap={4}>
+        {evidence && !("corrupt" in evidence) && !!evidence.text.trim() && <ChatMessage sender="assistant" density="compact" data-testid="partial-answer"
+            name={<GroveText type="inherit" color="secondary"><AssistantIdentity name="끝나지 않은 답변" detail={evidence.truncated ? "앞부분만 보존" : undefined} /></GroveText>}>
+            <AssistantResponse content={{ text: evidence.text }} />
+            <Stack direction="horizontal" align="center"><CopyButton text={evidence.text} /></Stack>
+        </ChatMessage>}
         <Stack gap={1} align="center" data-testid="msg-turn-ended">
             <Stack direction="horizontal" align="center" gap={2} width="100%">
                 <Stack gap={0} aria-hidden="true" xstyle={chatLayout.endRule} />
@@ -864,10 +895,11 @@ function TurnEndLine({ m, turn, latest }: { m: Message; turn?: Turn; latest: boo
                     <GroveText type="inherit" color={tone}>{END_LABEL[r.status] ?? r.status}</GroveText>
                     {e.message && ` · ${e.message}`} · <When at={m.created_at} absolute part="time" titlePart="datetime" />
                 </GroveText>
-                <TurnEndRecord status={r.status} error={e} evidence={evidence} />
+                <TurnEndRecord status={r.status} error={e} evidence={evidence && "corrupt" in evidence ? evidence : null} />
                 <Stack gap={0} aria-hidden="true" xstyle={chatLayout.endRule} />
             </Stack>
             {latest && executed && <TurnEvidenceWarning />}
+        </Stack>
         </Stack>
     );
 }
@@ -1033,7 +1065,9 @@ type Followup = { attachments?: Attachment[]; id: string; kind: FollowKind; text
 const FOLLOW_KIND: Record<FollowKind, string> = { queue: "대기열", steer: "합치기", interrupt: "중단 후 전송" };
 
 /// 실행 중 보낸 추가 메시지(UI-021). 실행 중이면 순서대로 기다리고, 실패·취소로 멈추면 직접 시작하거나 지운다.
-function FollowupsPanel({ sessionId, running, onError }: { sessionId: string; running: boolean; onError: (m: string) => void }) {
+function FollowupsPanel({ sessionId, running, onError, onEdit }: {
+    sessionId: string; running: boolean; onError: (m: string) => void; onEdit: (text: string, attachments?: Attachment[]) => void;
+}) {
     const q = useQuery<{ items: Followup[] }>(`followups:${sessionId}`, () => api.get(`/sessions/${sessionId}/followups`));
     const all = q.data?.items ?? [];
     // 전달을 시작한 항목은 대화에 보인다. 거절·결과 불명이 되면 이 목록으로 돌아와 확인하고 지울 수 있다.
@@ -1075,12 +1109,20 @@ function FollowupsPanel({ sessionId, running, onError }: { sessionId: string; ru
                                 지금 시작
                             </ServerActionButton>
                         )}
-                        <ServerActionButton variant="secondary" density="compact" aria-label={`대기 메시지 삭제: ${f.text.slice(0, 20)}`} onClick={() => {
+                        {/* 전달 결과를 모르는 메시지는 이미 갔을 수 있어 고쳐 보내지 않는다. */}
+                        {f.delivery_state !== "unknown" && <PendingServerActionButton variant="secondary" appearance="icon" density="compact" pendingLabel="…"
+                            aria-label={`대기 메시지 수정: ${f.text.slice(0, 20)}`} title="수정" action={() => run(async () => {
+                                // 서버에서 뺀 뒤에만 입력창으로 옮겨, 그사이 전달된 글을 두 번 보내지 않는다.
+                                await api.del(`/sessions/${sessionId}/followups/${f.id}`);
+                                patchData<{ items: Followup[] }>(`followups:${sessionId}`, (page) => ({ ...page, items: page.items.filter((item) => item.id !== f.id) }));
+                                onEdit(f.text, f.attachments);
+                            })}><Icon name="edit" size={16} /></PendingServerActionButton>}
+                        <ServerActionButton variant="secondary" appearance="icon" density="compact" title="삭제" aria-label={`대기 메시지 삭제: ${f.text.slice(0, 20)}`} onClick={() => {
                             // 누른 즉시 목록에서 빼고, 서버가 거절하면 다시 읽어 되돌린다.
                             patchData<{ items: Followup[] }>(`followups:${sessionId}`, (page) => ({ ...page, items: page.items.filter((item) => item.id !== f.id) }));
                             void run(() => api.del(`/sessions/${sessionId}/followups/${f.id}`));
                         }}>
-                            삭제
+                            <Icon name="close" size={16} />
                         </ServerActionButton>
                     </Stack>} />
                 ))}

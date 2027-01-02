@@ -154,7 +154,7 @@ test("두 실제 서버의 인증·지연 응답·이벤트·초안이 섞이지
         // 같은 hostname·다른 port에서도 양쪽 refresh 쿠키가 유지된다.
         await page.reload();
         await expect(page.getByTestId("conn")).toHaveText("연결됨", { timeout: 15_000 });
-        await expect(page.getByTestId("session-view").getByLabel("메시지 입력")).toHaveValue("");
+        await expect(page.getByTestId("session-view").getByLabel("메시지 입력")).toHaveValue("로컬 호스트에서만 보이는 초안");
         await other.reload();
         await expect(other.getByTestId("conn")).toHaveText("연결됨", { timeout: 15_000 });
         await expect(other.getByTestId("project-row")).toContainText("원격 전용 프로젝트");
@@ -167,7 +167,7 @@ test("두 실제 서버의 인증·지연 응답·이벤트·초안이 섞이지
         await expect(other.getByTestId("auth-recovery")).toBeVisible();
         await expect(other.getByRole("button", { name: "페어링 링크·QR로 등록", exact: true })).toHaveCount(0);
         await expect(page.getByTestId("conn")).toHaveText("연결됨");
-        await expect(page.getByTestId("session-view").getByLabel("메시지 입력")).toHaveValue("");
+        await expect(page.getByTestId("session-view").getByLabel("메시지 입력")).toHaveValue("로컬 호스트에서만 보이는 초안");
         await other.unrouteAll();
         await other.reload();
         await expect(other.getByTestId("conn")).toHaveText("연결됨", { timeout: 15_000 });
@@ -287,19 +287,15 @@ test("공개 웹 한 브라우저에 두 데몬을 등록하고 다시 페어링
     await expect(page.getByTestId("pairing-code")).toHaveCount(0);
     await other.close();
 
-    // 전환은 화면을 다시 로드하므로 보내지 않은 글이 있으면 먼저 묻고, 취소하면 그대로 둔다.
+    // 전환은 화면을 다시 로드하지만 쓰던 글은 이 데몬의 사본에 남으므로 묻지 않는다.
     await projects.filter({ hasText: a.name }).first().getByRole("button", { name: a.name, exact: true }).click();
     const view = page.getByTestId("project-view").filter({ visible: true });
     await startProjectConversation(view);
     const input = view.getByLabel("메시지 입력");
     await input.fill("전환 전에 쓰던 글");
-    page.once("dialog", (question) => void question.dismiss());
-    await choose(page, "데몬 2");
-    await expect(input).toHaveValue("전환 전에 쓰던 글");
-    await expect(page.getByRole("button", { name: "데몬 전환: 데몬 1", exact: true })).toBeVisible();
-    page.once("dialog", (question) => void question.accept());
     await open(page, "데몬 2");
     await expect(projects.filter({ hasText: "원격 전용 프로젝트" })).toBeVisible();
+    expect(await page.evaluate(() => Object.values(localStorage).filter((value) => value.includes("전환 전에 쓰던 글")).length)).toBe(1);
 
     // 접은 사이드바와 모바일 서랍에서도 같은 버튼을 쓰고, 긴 이름은 한 줄로 줄인다.
     await page.getByRole("button", { name: "사이드바", exact: true }).click();

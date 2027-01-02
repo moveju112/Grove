@@ -117,10 +117,6 @@ function EndRecordContent({ status, error: e, evidence, onClose }: {
             </Stack>}
             {e.scope && <EndScopeWarnings scope={e.scope} />}
             {evidence && "corrupt" in evidence && <Text>손상된 중단 시점 기록({evidence.kind})은 표시할 수 없으며 원본은 보존합니다.</Text>}
-            {evidence && !("corrupt" in evidence) && hasEvidenceText(evidence) && <Stack gap={1} data-testid="turn-evidence">
-                <Text weight="semibold">확정되지 않은 응답 · {evidence.text_chars}자</Text>
-                <EvidenceText e={evidence} />
-            </Stack>}
         </Stack>
         {e.scope && <Stack as="footer" gap={0} paddingBlock={4} xstyle={styles.footer}>
             <Text color="inherit">입력창에서 같은 요청이나 새 메시지를 보낼 수 있어요.</Text>

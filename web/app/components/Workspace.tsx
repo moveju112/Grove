@@ -58,6 +58,7 @@ import { Stack, StackItem } from "@astryxdesign/core/Stack";
 import { Select } from "../design/Select";
 import { Button } from "../design/Button";
 import { ErrorNotice } from "../design/TimedNotice";
+import { useScreenHistory } from "../state/screenHistory";
 import { MobileDrawer, useMobilePanels } from "./MobilePanels";
 import { MobileTerminals } from "./MobileTerminals";
 import { SettingsDialog } from "./SettingsDialog";
@@ -185,13 +186,18 @@ export function Workspace() {
     }, [narrow, mobile.setPanel]);
     const [notice, setNotice] = useState<string | null>(null);
     const baseKey = useMemo(() => layoutKey(), [narrow]); // eslint-disable-line react-hooks/exhaustive-deps
-    const { key, projectId: selectedProjectId, layouts: savedLayouts, updateAt, openAt: openProjectAt, flush, focusAt, projectAt, ensureProject, warmProject } = useProjectLayouts(baseKey, setNotice);
+    const { key, projectId: selectedProjectId, layouts: savedLayouts, updateAt, openAt: openProjectLayout, flush, focusAt, projectAt, ensureProject, warmProject } = useProjectLayouts(baseKey, setNotice);
     const recentHides = useRecentHides();
     const pendingTabs = useMemo(() => new Set(recentHides.entries.flatMap(op =>
         op.tabId && (!op.error || op.uncertain) ? [op.tabId] : [])), [recentHides.entries]);
     const layouts = useMemo(() => pendingTabs.size ? Object.fromEntries(Object.entries(savedLayouts).map(
         ([id, saved]) => [id, L.previewClosedTabs(saved, pendingTabs)])) : savedLayouts, [pendingTabs, savedLayouts]);
     const layout = layouts[key];
+    const trackScreen = useScreenHistory(narrow, layout, (target) => {
+        leaveUsage();
+        return openProjectLayout(baseKey, target);
+    });
+    const openProjectAt = useCallback((...args: Parameters<typeof openProjectLayout>) => trackScreen(openProjectLayout(...args)), [trackScreen, openProjectLayout]);
     const closing = useRef(new Set<string>());
     const [closingTabs, setClosingTabs] = useState<ReadonlySet<string>>(() => new Set());
     const [closeError, setCloseError] = useState<string | null>(null);

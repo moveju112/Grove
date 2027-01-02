@@ -169,7 +169,7 @@ export function ProtocolBanner() {
         <ErrorNotice key={server} data-testid="protocol-banner"
             isDismissable dismissLabel="호환성 경고 닫기"
             title={<>서버가 새 버전(protocol {server})으로 바뀌어 이 화면에서는 변경 요청을 보낼 수 없습니다.
-                새 UI가 준비되면 지금 업데이트를 선택하세요. 작성 중인 입력은 저장되지 않으므로 중요한 내용은 먼저 복사하세요.</>}
+                새 UI가 준비되면 지금 업데이트를 선택하세요.</>}
             endContent={<Button onClick={() => void checkForUpdate({ reportFailure: true })}>새 UI 확인</Button>} />
     );
 }

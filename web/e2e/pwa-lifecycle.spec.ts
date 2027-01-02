@@ -40,7 +40,6 @@ test("오프라인에서 화면 입력은 유지하고 버튼·단축키 전송�
         await view.getByLabel("백그라운드 명령").fill("fixture command must not execute");
         await expect(view.getByTestId("tasks-panel").getByRole("button", { name: "실행", exact: true })).toBeDisabled();
         await view.getByLabel("메시지 입력").press("Control+Enter");
-        expect(await page.evaluate(() => Object.values(localStorage).join("\n"))).not.toContain("오프라인에서 계속 쓴 초안");
         expect(mutations).toEqual([]);
     } finally {
         await page.context().setOffline(false);
@@ -114,7 +113,7 @@ test("다른 탭의 업데이트 후 유일하게 남은 구 문서의 lazy asse
         await banner(second).getByRole("button", { name: "업데이트", exact: true }).click();
         await expect(second.locator('meta[name="grove-shell-version"]')).toHaveAttribute("content", `${version}-multi-recovery`);
         await expect.poll(() => second!.evaluate(async (name) => (await caches.keys()).includes(name), asset.cache)).toBe(false);
-        await expect(sessionView(second, session.id).getByLabel("메시지 입력")).toHaveValue("");
+        await expect(sessionView(second, session.id).getByLabel("메시지 입력")).toHaveValue("전환 전 둘째 탭 입력");
     } finally {
         await second?.context().setOffline(false);
         await second?.close();
@@ -212,7 +211,7 @@ test("저장 데이터 유실은 알리고 없어진 앱 cache는 알림 없이 
     await expect(view.getByLabel("메시지 입력")).toHaveValue("초안 loss");
 });
 
-test("구 worker는 동의 전 입력을 유지하고 동의 후 한 번 전환하며 미전송 입력은 복원하지 않는다", async ({ page }) => {
+test("구 worker는 동의 전 입력을 유지하고 동의 후 한 번 전환하며 미전송 입력을 복원한다", async ({ page }) => {
     const path = join(state().work, "web/sw.js");
     const original = readFileSync(path, "utf8");
     try {
@@ -228,7 +227,7 @@ test("구 worker는 동의 전 입력을 유지하고 동의 후 한 번 전환�
         await banner.getByRole("button", { name: "업데이트", exact: true }).click();
         await page.waitForFunction(() => document.documentElement.dataset.pwaMarker === undefined);
         await expect(page.getByTestId("conn")).toHaveText("연결됨");
-        await expect(sessionView(page, session.id).getByLabel("메시지 입력")).toHaveValue("");
+        await expect(sessionView(page, session.id).getByLabel("메시지 입력")).toHaveValue("초안 update");
         await expect.poll(() => page.evaluate(async () => (await caches.keys())
             .filter((key) => key.startsWith("grove-shell-")))).toEqual([expect.stringMatching(/-lifecycle$/)]);
     } finally {
