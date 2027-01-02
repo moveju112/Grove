@@ -11,7 +11,7 @@ export const MAIN_TITLE = "Canopy";
 /// 메인 대화가 일을 맡긴 대화. 답변 머리줄과 이어서 말하기의 대상으로 쓴다.
 export type MainTarget = { project_id: string; project_name: string; session_id: string; title: string };
 export type MainAnswer = Omit<MainTarget, "session_id"> & {
-    type: "main_answer"; job_id: string; session_id: string | null; status: string; text: string; attachments?: Attachment[]; error?: string;
+    type: "main_answer"; job_id: string; session_id: string | null; status: string; text: string; attachments?: Attachment[]; error?: string; notice?: string;
 };
 
 export const targetLabel = (target: Pick<MainTarget, "project_name" | "title">) => `${target.project_name} · ${target.title}`;

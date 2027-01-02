@@ -84,6 +84,37 @@ fn emit(c: &Connection, now: &str, session_id: &str) -> ApiResult<()> {
     Ok(())
 }
 
+/// 메인 대화가 진행 중인 일에 합치는 말. 그 턴의 모델을 그대로 쓰며, 합칠 수 없으면 이유를 돌려주고 아무것도 남기지 않는다.
+pub(crate) fn add_steer(tx: &Connection, now: &str, id: &str, turn_id: &str, text: &str, attachments: &[String], owner: &str, data: &std::path::Path) -> ApiResult<()> {
+    let turn = crate::runner::get_turn(tx, turn_id)?;
+    if TERMINAL.contains(&turn.status.as_str()) { return Err(ApiError::conflict("already_finished", "이미 끝난 일입니다")); }
+    crate::sessions::validate_message(text, attachments)?;
+    let session = crate::sessions::get_active(tx, &turn.session_id)?;
+    let waiting: i64 = tx.query_row("SELECT COUNT(*) FROM followups WHERE session_id=?1", [&session.id], |r| r.get(0))?;
+    if waiting >= MAX_ITEMS { return Err(ApiError::conflict("followup_limit", format!("대기 메시지는 대화당 {MAX_ITEMS}개까지입니다"))); }
+    let profile = crate::models::get_enabled_profile(tx, turn.profile_id.as_deref().ok_or_else(|| ApiError::invalid("모델 프로필이 없습니다"))?)?;
+    let prepared = crate::attachments::prepare(tx, data, owner.strip_prefix("token:").unwrap_or(owner), &session.project_id, text, attachments)?;
+    profile.check_capabilities(false, None, prepared.model_input["images"].as_array().is_some_and(|v| !v.is_empty()))?;
+    tx.execute(
+        "INSERT INTO followups (id,session_id,kind,text,profile_id,tools,owner_key,created_at,attachments) VALUES (?1,?2,'steer',?3,?4,?5,?6,?7,?8)",
+        params![id, session.id, text, profile.id, profile.turn_tools(None), owner, now, json!(prepared.items).to_string()],
+    )?;
+    for item in attachments { tx.execute("INSERT INTO followup_attachment_refs(attachment_id,followup_id) VALUES (?1,?2)", params![item, id])?; }
+    emit(tx, now, &session.id)
+}
+
+pub(crate) enum Withdrawn { Delivered, Undelivered, Unknown }
+
+/// 턴이 끝났을 때 합치려던 말이 전달됐는지 확인하고, 전달되지 않은 것은 대기열에서 뺀다. 결과 불명은 그대로 둔다.
+pub(crate) fn withdraw(tx: &Connection, now: &str, id: &str) -> ApiResult<Withdrawn> {
+    let found: Option<(String, String)> = tx.query_row("SELECT session_id,delivery_state FROM followups WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+    let Some((session, state)) = found else { return Ok(Withdrawn::Delivered) };
+    if !["pending", "rejected"].contains(&state.as_str()) { return Ok(Withdrawn::Unknown); }
+    tx.execute("DELETE FROM followups WHERE id=?1", [id])?;
+    emit(tx, now, &session)?;
+    Ok(Withdrawn::Undelivered)
+}
+
 /// 실행 중인 턴의 모델 호출 직전에 steer를 user 메시지로 넣는다. 도구 호출이 하나라도 끝나지 않았으면
 /// (도구 호출과 결과 사이에 끼우면 짝이 깨진다) 다음 경계로 미룬다. 넣은 개수를 돌려준다.
 pub fn apply_steers(tx: &Connection, now: &str, turn_id: &str, data: &std::path::Path) -> ApiResult<usize> {

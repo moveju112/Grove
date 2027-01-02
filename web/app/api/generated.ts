@@ -177,11 +177,11 @@ status: string, unread: boolean,
  */
 completed_turn_id: string | null, completion_unread: boolean,
 /**
- * 대화의 마지막 사용자 메시지 시각(되돌린 메시지 제외). 다른 종류는 없음.
+ * 대화의 마지막 사용자 메시지 시각(되돌린 메시지와 Canopy가 보낸 요청 제외). 다른 종류는 없음.
  */
 last_user_message_at: string | null,
 /**
- * 정렬·시간 범위·경과 표시 기준: 대화는 마지막 사용자 메시지나 확정 답변 중 늦은 시각(없으면 생성 시각), 다른 자원은 마지막 접근 시각.
+ * 정렬·시간 범위·경과 표시 기준: 대화는 마지막 사용자 메시지나 확정 답변 중 늦은 시각(Canopy가 맡긴 턴 제외, 없으면 생성 시각), 다른 자원은 마지막 접근 시각.
  */
 last_activity_at: string, };
 
