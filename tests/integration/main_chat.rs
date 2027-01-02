@@ -192,6 +192,14 @@ async fn attachments_follow_the_work_and_unknown_targets_are_reported() {
     assert_eq!(m["items"][0]["content"]["attachments"][0]["project_id"], a.as_str());
     assert!(t.f.requests().last().unwrap().to_string().contains("첨부 본문"));
 
+    // Canopy가 쓴 글은 문장마다 줄을 바꾸고 배경은 할 일 아래에 따로 적는다.
+    t.f.push_for(MAIN, jobs("맡길게.", json!([{ "project": key(&a), "title": "아이콘", "task": "목록에서 고르게 해 줘. 가능해?", "background": "자동 인식은 v0.1.80에 있어. 새 기능이야." }])));
+    t.f.push_for("목록에서 고르게", fixture::text("돼"));
+    t.ask("그렇게 해 줘").await;
+    let answer = t.answers(2).await.remove(1);
+    let (_, m) = t.s.get(&format!("/api/v1/sessions/{}/messages", answer["session_id"].as_str().unwrap())).await;
+    assert_eq!(m["items"][0]["content"]["text"], "목록에서 고르게 해 줘.\n가능해?\n\n배경:\n자동 인식은 v0.1.80에 있어.\n새 기능이야.");
+
     t.f.push_for(MAIN, jobs("맡길게.", json!([{ "project": "없음", "title": "x", "task": "y" }])));
     t.ask("없는 곳에 맡겨").await;
     let text = t.messages().await.last().unwrap()["content"]["text"].as_str().unwrap().to_owned();

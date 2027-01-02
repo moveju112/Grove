@@ -158,11 +158,13 @@ const SYSTEM: &str = r#"You are Canopy, the main chat of Grove, a workspace that
 
 To hand work over, end the reply with exactly one block:
 ```grove-jobs
-[{"project":"PROJECT_KEY","chat":"CHAT_KEY","title":"short title","task":"instruction"}]
+[{"project":"PROJECT_KEY","chat":"CHAT_KEY","title":"short title","task":"what to do","background":"facts needed"}]
 ```
 - Give "chat" when the request continues that chat's subject. Otherwise leave it out and give "title" in the user's language; a new chat starts.
 - When the request adds to, corrects or answers work listed in <active>, give only "job":"JOB_KEY" instead of project, chat and title: it joins that unfinished work right away. Never join a separate piece of work, even in the same chat or project.
-- Leave out "task" when one job covers the whole request: the user's own words and attachments are forwarded as they are. Write "task" only when you split the request or it depends on the recent conversation. Make it self-contained and add no requirement the user did not state.
+- Leave out "task" when one job covers the whole request: the user's own words and attachments are forwarded as they are. Write "task" only when you split the request or it depends on the recent conversation.
+- "task" is the request itself, short and self-contained, in the user's language and terms, as if the user were speaking to that chat. A question stays a question. Do not narrate who said what, guess at reasons, causes or methods, or add a requirement the user did not state: that chat reads the code, you do not.
+- "background" holds only earlier facts or decisions that chat needs and cannot know, in one or two sentences. Leave it out when there are none.
 - Split into several jobs (at most 4) only when the parts are independent of each other. Different projects run at the same time.
 - Jobs in the same project wait for each other unless you add "parallel":true. Add it when the job only reads or edits files and does not depend on other unfinished work in that project; Grove then runs it at the same time in a temporary copy and merges the edits back. Leave it out when the job commits, pushes, releases, deploys, installs packages, runs a server or builds on unfinished work.
 - If it is unclear which project is meant, ask one short question instead.
@@ -318,6 +320,8 @@ struct Request {
     parallel: bool,
     title: Option<String>,
     task: Option<String>,
+    /// 맡은 대화가 모르는 배경. 할 일과 섞이지 않게 따로 받는다.
+    background: Option<String>,
 }
 
 /// 답에서 맡기기 블록을 떼어 낸다. 쓰는 중인 답에서는 블록이 시작되는 곳부터 숨긴다.
@@ -333,9 +337,56 @@ pub(crate) fn visible(text: &str) -> &str {
 fn requests(text: &str) -> Option<Result<Vec<Request>, ()>> {
     let (_, body) = text.split_once(FENCE)?;
     let body = body.rsplit_once("```").map_or(body, |(body, _)| body).trim();
-    let value: Value = match serde_json::from_str(body) { Ok(value) => value, Err(_) => return Some(Err(())) };
+    let Ok(value) = serde_json::from_str::<Value>(body).or_else(|_| serde_json::from_str(&escape_breaks(body))) else { return Some(Err(())) };
     let value = if value.is_object() { json!([value]) } else { value };
     Some(serde_json::from_value(value).map_err(|_| ()))
+}
+
+/// 모델이 JSON 문자열 안에서 줄을 그대로 바꿔 써도 읽을 수 있게 한다.
+fn escape_breaks(body: &str) -> String {
+    let (mut out, mut inside, mut escaped) = (String::with_capacity(body.len()), false, false);
+    for ch in body.chars() {
+        match ch {
+            '\n' if inside => out.push_str("\\n"),
+            '\r' if inside => {}
+            '\t' if inside => out.push_str("\\t"),
+            _ => out.push(ch),
+        }
+        if ch == '"' && !escaped { inside = !inside; }
+        escaped = ch == '\\' && !escaped;
+    }
+    out
+}
+
+/// Canopy가 쓴 글을 사용자가 읽기 쉽게 문장마다 줄을 바꾼다. 모델에 시키지 않아 출력이 늘지 않는다.
+/// 코드 블록·목록 줄과 `인라인 코드` 안은 그대로 둔다.
+fn by_sentence(text: &str) -> String {
+    let (mut out, mut fenced) = (vec![], false);
+    for line in text.trim().lines() {
+        let start = line.trim_start();
+        let fence = start.starts_with("```");
+        fenced ^= fence;
+        let numbered = start.trim_start_matches(|ch: char| ch.is_ascii_digit()).starts_with(['.', ')']) && start.starts_with(|ch: char| ch.is_ascii_digit());
+        if fence || fenced || numbered || start.starts_with(['-', '*', '>', '|', '#']) { out.push(line.to_owned()); continue; }
+        let (mut current, mut code) = (String::new(), false);
+        for word in line.split(' ') {
+            if !current.is_empty() { current.push(' '); }
+            current.push_str(word);
+            code ^= word.matches('`').count() % 2 == 1;
+            if !code && ends_sentence(word) { out.push(std::mem::take(&mut current)); }
+        }
+        if !current.is_empty() || line.is_empty() { out.push(current); }
+    }
+    out.join("\n")
+}
+
+fn ends_sentence(word: &str) -> bool {
+    let word = word.trim_end_matches(['"', '\'', ')', ']', '”', '’', '」', '`']);
+    if word.ends_with(['?', '!', '。', '？', '！']) { return true; }
+    // 말줄임표, `2027. 1. 2.` 같은 숫자, `e.g.` 같은 줄임말은 문장의 끝이 아니다.
+    let Some(word) = word.strip_suffix('.') else { return false };
+    let word = word.trim_start_matches(['"', '\'', '(', '[', '“', '‘']).to_lowercase();
+    !(word.is_empty() || word.ends_with('.') || word.chars().all(|ch| ch.is_ascii_digit()) || ["e.g", "i.e", "vs", "etc", "no"].contains(&word.as_str()))
 }
 
 fn find_project(c: &Connection, value: &str) -> ApiResult<Option<String>> {
@@ -477,7 +528,13 @@ pub(crate) fn accept(tx: &Connection, now: &str, data: &std::path::Path, turn: &
             (None, Some(job)) => Some(job.project_id.clone()),
             (None, None) => request.project.as_deref().map(|v| find_project(tx, v)).transpose()?.flatten(),
         };
-        let task = request.task.as_deref().map(str::trim).filter(|t| !t.is_empty()).unwrap_or(&said_text);
+        let written = |text: &Option<String>| text.as_deref().map(by_sentence).filter(|t| !t.is_empty());
+        // 사용자가 쓴 말은 고치지 않고 그대로 전한다.
+        let mut task = written(&request.task).unwrap_or_else(|| said_text.clone());
+        // 배경에 적힌 지난 릴리즈나 배포는 이번에 할 일이 아니다.
+        let parallel = request.parallel && !ships(&task);
+        if let Some(background) = written(&request.background) { task = [task, format!("배경:\n{background}")].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n\n"); }
+        let task = task.as_str();
         let Some(project) = project.filter(|_| !task.is_empty() || !attachments.is_empty()) else { missed = true; continue };
         let title = request.title.as_deref().map(|t| clip(t, 60)).filter(|t| !t.is_empty())
             .or(target.as_ref().map(|job| job.title.clone())).unwrap_or_else(|| headline(task, 40));
@@ -485,7 +542,7 @@ pub(crate) fn accept(tx: &Connection, now: &str, data: &std::path::Path, turn: &
             main: &turn.session_id, project: &project, session: chat.as_ref().map(|(id, _)| id.as_str()),
             title: if title.is_empty() { "새 대화" } else { &title }, text: task, attachments: &attachments,
             fallback: &fallback, owner: &owner, direct: false,
-            parallel: request.parallel && !ships(task),
+            parallel,
         };
         let (job, merged) = match target {
             Some(target) if merge(tx, now, data, &target, &new)? => (target, true),
@@ -926,6 +983,22 @@ mod tests {
         assert_eq!((jobs.len(), jobs[1].task.as_deref()), (2, Some("c")));
         assert_eq!(requests("```grove-jobs\n{\"project\":\"a\"}\n```").unwrap().unwrap().len(), 1);
         assert!(requests("```grove-jobs\n[oops\n```").unwrap().is_err());
+    }
+
+    #[test]
+    fn breaks_written_tasks_by_sentence() {
+        assert_eq!(by_sentence("v0.1.80. 아이콘을 고르게 해줘. (기존 프로젝트도.) 가능해? 확인해 줘."),
+            "v0.1.80.\n아이콘을 고르게 해줘.\n(기존 프로젝트도.)\n가능해?\n확인해 줘.");
+        let kept = "2027. 1. 2. 기준, src/main.rs 등 e.g. 이것... 그리고 `a. b` 확인";
+        assert_eq!(by_sentence(kept), kept);
+        let blocks = "할 일이야.\n\n1. 하나. 둘.\n- 셋. 넷.\n```\na. b\n```";
+        assert_eq!(by_sentence(blocks), blocks);
+    }
+
+    #[test]
+    fn reads_raw_line_breaks_inside_strings() {
+        let jobs = requests("```grove-jobs\n[{\"task\":\"첫 줄\n\\\"둘째\\\"\n셋째\",\n\"background\":\"b\"}]\n```").unwrap().unwrap();
+        assert_eq!((jobs[0].task.as_deref(), jobs[0].background.as_deref()), (Some("첫 줄\n\"둘째\"\n셋째"), Some("b")));
     }
 
     #[test]
