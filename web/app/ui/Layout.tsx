@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { type ElementProps, type SizeValue, elementProps } from "./element";
 
 const styles = stylex.create({
@@ -16,6 +16,6 @@ export function LayoutHeader({ height, xstyle, className, style, ...props }: Ele
 }
 
 /** 폭이 고정된 옆 영역. */
-export function LayoutPanel({ width, xstyle, className, style, ...props }: ElementProps & { width: SizeValue } & { children?: ReactNode }) {
+export function LayoutPanel({ width, xstyle, className, style, ...props }: ElementProps & { ref?: Ref<HTMLDivElement>; width: SizeValue } & { children?: ReactNode }) {
     return <div {...elementProps("layout-panel", {}, stylex.props(styles.panel, styles.width(width), xstyle), className, style)} {...props} />;
 }

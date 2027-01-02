@@ -1,6 +1,6 @@
 import { createContentCache } from "../state/contentCache";
-import { Tooltip } from "@astryxdesign/core/Tooltip";
-import { Popover } from "@astryxdesign/core/Popover";
+import { Tooltip } from "../ui/Tooltip";
+import { Popover } from "../ui/Popover";
 import { FileInput } from "../design/Fields";
 import { List, ListItem } from "../ui/List";
 import { Stack as GroveStack } from "../ui/Stack";
@@ -388,7 +388,7 @@ function AttachmentRow({ name, detail, actions }: {
     return <GroveStack {...CONTEXT_ROW} direction="horizontal" align="center" gap={2} xstyle={attachmentStyles.row}>
         <GroveStack xstyle={attachmentStyles.fileIcon}><Icon name="file" size={18} /></GroveStack>
         <GroveStack gap={0} xstyle={attachmentStyles.info}>
-            <Tooltip content={name} hasHoverIndication={false}>
+            <Tooltip content={name}>
                 <GroveText type="inherit" color="inherit" xstyle={attachmentStyles.name}>{name}</GroveText>
             </Tooltip>
             <GroveText type="supporting" color="secondary" xstyle={attachmentStyles.name}>{detail}</GroveText>
@@ -473,5 +473,5 @@ function AttachmentCard({ attachment: a, trailing }: { attachment: Attachment; t
         {preview?.kind === "media" && (a.mime.startsWith("video/")
             ? <video {...stylex.props(attachmentStyles.player)} aria-label={a.name} src={preview.value} controls playsInline preload="metadata" onError={playbackError} />
             : <audio {...stylex.props(attachmentStyles.player)} aria-label={a.name} src={preview.value} controls preload="metadata" onError={playbackError} />)}
-    </GroveStack><Tooltip anchorRef={hintAnchor} content={hint} hasHoverIndication={false} touchTrigger="none" focusTrigger="never" /></>;
+    </GroveStack><Tooltip anchorRef={hintAnchor} content={hint} touch="none" focus="none" /></>;
 }

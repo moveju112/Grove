@@ -1,5 +1,5 @@
 import { Stack, StackItem } from "../ui/Stack";
-import { Drawer } from "@astryxdesign/core/Drawer";
+import { Drawer } from "../ui/Modal";
 import { Divider } from "../ui/Divider";
 import { mobilePanelStyles } from "./mobile-panels.stylex";
 import { Text as GroveText } from "../ui/Text";
@@ -116,10 +116,10 @@ export function MobileDrawer({ enabled, side, open, drag, label, title, headerAc
         if (enabled && open) setVisited(true);
     }, [enabled, open]);
     if (!enabled) return children;
-    return <Drawer label={label} isOpen={open} side={side === "left" ? "start" : "end"}
+    return <Drawer aria-label={label} isOpen={open} side={side === "left" ? "start" : "end"}
         width="min(88vw, 320px)" padding={0} data-mobile-drawer="true" data-testid={`mobile-drawer-${side}`}
-        xstyle={[mobilePanelStyles.ease, drag?.side === side && mobilePanelStyles.dragging((side === "left" ? progress - 1 : 1 - progress) * 100, progress)]}
-        onOpenChange={(opened) => { if (!opened) onClose(); }}>
+        xstyle={drag?.side === side && mobilePanelStyles.dragging((side === "left" ? progress - 1 : 1 - progress) * 100, progress)}
+        onClose={onClose}>
         <Stack gap={0} height="100%">
         <Stack direction="horizontal" align="center" justify="between" gap={2} paddingInline={3} paddingBlock={1} minHeight={40} data-testid="mobile-drawer-header">{title ?? <GroveText type="label">{label}</GroveText>}
             <Stack direction="horizontal" align="center" gap={0}>

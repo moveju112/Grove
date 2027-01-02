@@ -1,4 +1,4 @@
-import { HoverCard } from "@astryxdesign/core/HoverCard";
+import { HoverCard } from "../ui/HoverCard";
 import { Stack } from "../ui/Stack";
 import { Text as GroveText } from "../ui/Text";
 import { useState } from "react";
@@ -72,7 +72,7 @@ export function ContextMeter({ sessionId, profileId, activeTurnId, busy, onError
         ["입출력 예약", u.reserve_tokens.toLocaleString()],
     ];
     return (
-        <HoverCard label="context 사용량" placement="above" alignment="end" touchTrigger="tap" xstyle={styles.card}
+        <HoverCard label="context 사용량" placement="above" alignment="end" xstyle={styles.card}
             content={<Stack xstyle={styles.content} data-testid="context-meter">
                 <Stack direction="horizontal" justify="between" align="center">
                     <GroveText xstyle={styles.title}>컨텍스트</GroveText>

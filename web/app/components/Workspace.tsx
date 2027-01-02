@@ -1,12 +1,11 @@
 import { SidebarLoading } from "./sidebar/SidebarLoading";
 import { HintText } from "../design/HintText";
 import { VisuallyHidden } from "../ui/VisuallyHidden";
-import { LayoutPanel } from "@astryxdesign/core/Layout";
+import { LayoutPanel } from "../ui/Layout";
 import { LayoutHeader } from "../ui/Layout";
-import { useResizable } from "@astryxdesign/core/Resizable";
 import { StatusDot } from "../ui/StatusDot";
 import { ScrollableArea } from "../ui/ScrollableArea";
-import { Popover } from "@astryxdesign/core/Popover";
+import { Popover } from "../ui/Popover";
 import { Banner } from "../ui/Banner";
 import { Center } from "../ui/Center";
 import { dockStyles } from "./sidebar/dock.stylex";
@@ -53,6 +52,7 @@ import { loadRecovery } from "../state/sendRecovery";
 import { requestNewConversation } from "../state/newConversation";
 import { CreationRequest, createTerminal, projectTarget } from "./create/creation";
 import { NavigationContext } from "./navigation/NavigationContext";
+import { useSidebarSlide } from "./navigation/useSidebarSlide";
 import { checkCompatibility, localRecoveryStorage, requireServerAction, useServerBlockReason } from "./pwa/lifecycle";
 import { Stack, StackItem } from "../ui/Stack";
 import { Select } from "../design/Select";
@@ -173,11 +173,10 @@ export function Workspace() {
         focusSidebarToggle.current = false;
         sidebarToggle.current?.focus({ preventScroll: true });
     }, [wideSidebar]);
-    const navigation = useResizable({
-        defaultSize: 280, minSize: 280, maxSize: 280, collapsible: true,
-        isCollapsed: !narrow && !wideSidebar,
-        onCollapseChange: (collapsed) => setWideSidebar(!collapsed),
-    });
+    // 접어도 목록의 펼침·스크롤 상태가 남도록 지우지 않고 폭만 없앤다.
+    const collapsed = !narrow && !wideSidebar;
+    const sidebarPanel = useRef<HTMLDivElement>(null);
+    useSidebarSlide(sidebarPanel, collapsed, !narrow && !portrait);
     const mobile = useMobilePanels(narrow);
     const sidebar = narrow ? mobile.panel === "left" : wideSidebar;
     const setSidebar = useCallback((value: SetStateAction<boolean>) => {
@@ -631,7 +630,7 @@ export function Workspace() {
                 <StackItem size="static">
                     <Popover label={`${p.name} 메뉴`} isOpen={menuFor === p.id}
                         onOpenChange={(value) => setMenuFor(value ? p.id : null)}
-                        placement="below" alignment="end" width={240} padding={2} isModal={false} hasCloseButton={false}
+                        placement="below" alignment="end" width={240} padding={2} isModal={false}
                         content={menuFor === p.id ? <ProjectMenu project={p} onClose={() => setMenuFor(null)} onHistory={() => setHistoryProject(p)}
                             onEdit={(field) => setEditingProject({ project: p, field })} /> : null}>
                         <Button type="button" variant="secondary" appearance="icon" width={portrait ? "auto" : 32} xstyle={portrait && dockStyles.projectMenu}
@@ -733,9 +732,8 @@ export function Workspace() {
             {!portrait && <MobileDrawer enabled={narrow} side="left" open={mobile.panel === "left"} drag={mobile.drag}
                 label="탐색 메뉴" title={navigationBrand}
                 headerActions={<>{usageControl}{settingsControl}</>} onClose={() => mobile.setPanel(null)}>
-                <LayoutPanel width={narrow ? "100%" : undefined} resizable={narrow ? undefined : navigation}
-                    hasDivider={!narrow} padding={0} isScrollable={false}
-                    role="complementary" label="탐색" data-testid="sidebar" xstyle={workspaceStyles.navigation}>
+                <LayoutPanel ref={sidebarPanel} width={narrow ? "100%" : collapsed ? 0 : 280} inert={collapsed} aria-hidden={collapsed || undefined}
+                    role="complementary" aria-label="탐색" data-testid="sidebar" xstyle={workspaceStyles.navigation}>
                     <Stack gap={0} height="100%" data-ui="navigation">
                     {drawer === "left" && closeNotices}
                     {!narrow && <Stack direction="horizontal" align="center" justify="between" gap={0} minHeight={40} paddingInline={4}>

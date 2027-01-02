@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { Tooltip } from "@astryxdesign/core/Tooltip";
+import { Tooltip } from "./Tooltip";
 import { useId, useRef } from "react";
 import { type SizeValue, elementProps } from "./element";
 import { FieldLabel, type FieldLabelProps } from "./Field";
@@ -59,6 +59,6 @@ export function Switch({ value, onChange, width, isSpread = false, disabledMessa
             </div>
         </div>
         {!isSpread && name}
-        {reason && <><VisuallyHidden id={`${id}-reason`}>{reason}</VisuallyHidden><Tooltip anchorRef={anchor} content={reason} hasHoverIndication={false} focusTrigger="always" /></>}
+        {reason && <><VisuallyHidden id={`${id}-reason`}>{reason}</VisuallyHidden><Tooltip anchorRef={anchor} content={reason} /></>}
     </div>;
 }

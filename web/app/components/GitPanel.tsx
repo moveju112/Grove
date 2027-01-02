@@ -3,7 +3,7 @@ import { StatusBadge } from "../design/StatusBadge";
 import { List as GroveList, ListItem as GroveListItem } from "../ui/List";
 import { Stack as GroveStack } from "../ui/Stack";
 import { Heading as GroveHeading, Text as GroveText } from "../ui/Text";
-import { Tooltip } from "@astryxdesign/core/Tooltip";
+import { Tooltip } from "../ui/Tooltip";
 import { Button as GroveButton } from "../design/Button";
 import { useEffect, useRef, useState } from "react";
 import { DetailDialog, Panel } from "./ui/Controls";
@@ -226,7 +226,7 @@ export function GitPanel({ projectId }: { projectId: string }) {
             </GroveStack>
             {stashes.error ? <GroveText as="p" display="block" type="inherit" color="error" role="alert">stash 목록 조회 실패</GroveText> : !stashes.data ? <GroveText as="p" display="block" type="inherit" color="inherit" role="status">stash 목록 조회 중…</GroveText> :
                 <GroveList density="compact">{stashes.data.stashes.map((stash) => <GroveListItem key={`${stash.reference}:${stash.oid}`}
-                    label={<Tooltip content={`${stash.reference} ${stash.subject}`} hasHoverIndication={false}>
+                    label={<Tooltip content={`${stash.reference} ${stash.subject}`}>
                         <GroveText maxLines={1} hasTruncateTooltip={false}><code>{stash.reference}</code> {stash.subject}</GroveText>
                     </Tooltip>}
                     endContent={<GroveStack direction="horizontal" align="center" gap={2} xstyle={gitPanelStyles.actions}>

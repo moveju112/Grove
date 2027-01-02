@@ -33,7 +33,9 @@ describe("실행 설정의 기존 범위별 편집기 연결", () => {
         expect(query).toHaveBeenCalledWith("settings:s", expect.any(Function));
         expect(html).toContain('data-selected-value="session"');
         expect(html).toContain("명령 실행 셸 도움말");
-        expect(html).not.toContain("fixture description");
+        // 도움말 글은 접힌 채로 단추의 설명에만 쓰인다.
+        expect(html.split("fixture description")).toHaveLength(2);
+        expect(html).toMatch(/<div id="[^"]+" hidden=""><[^>]+>(?:<[^>]+>)*fixture description/);
         expect(html).toContain('data-selected-value="sh"');
         expect(html).toContain("다음 실행부터 적용");
         expect(html).toContain("파일·네트워크 접근은 제한하지 않아요");

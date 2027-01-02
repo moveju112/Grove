@@ -607,16 +607,6 @@
     --astryx-section-padding: var(--spacing-3);
   }
 
-  .astryx-drawer {
-    border-width: 0;
-    transition-duration: 280ms;
-    transition-timing-function: var(--motion-ease);
-  }
-
-  .astryx-selector:focus-within {
-    box-shadow: none;
-  }
-
   .astryx-icon[data-size="xsm"] {
     --_icon-width: 12px;
     --_icon-height: 12px;

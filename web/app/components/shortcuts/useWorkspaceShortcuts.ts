@@ -8,7 +8,7 @@ export function shortcutWindow(): boolean {
     return window.matchMedia(APP_WINDOW).matches || !!(navigator as Navigator & { standalone?: boolean }).standalone;
 }
 
-/// 열린 모달이 키 입력을 가져야 하는지 본다. Astryx는 닫힌 dialog도 DOM에 남기므로 실제로 보이는 것만 센다.
+/// 열린 모달이 키 입력을 가져야 하는지 본다. 닫힌 dialog도 DOM에 남으므로 실제로 보이는 것만 센다.
 export function modalOpen(): boolean {
     return !!document.querySelector("dialog[open]") || [...document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]:not(dialog)')]
         .some((dialog) => dialog.getClientRects().length > 0);

@@ -1,6 +1,6 @@
 import { List as GroveList, ListItem as GroveListItem } from "../ui/List";
 import { Code } from "../ui/Code";
-import { DropdownMenu, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
+import { DropdownMenu, DropdownMenuItem } from "../ui/Menu";
 import { Stack as GroveStack, StackItem } from "../ui/Stack";
 import { Heading as GroveHeading, Text as GroveText } from "../ui/Text";
 import { Link } from "../ui/Link";

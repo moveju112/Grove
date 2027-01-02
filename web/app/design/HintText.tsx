@@ -1,5 +1,5 @@
 import { Text, type TextProps } from "../ui/Text";
-import { Tooltip } from "@astryxdesign/core/Tooltip";
+import { Tooltip } from "../ui/Tooltip";
 import { useRef } from "react";
 
 type Props = Omit<TextProps, "ref"> & { hint?: string | null };
@@ -9,7 +9,6 @@ export function HintText({ hint, type = "inherit", color = "inherit", ...props }
     const anchor = useRef<HTMLElement>(null);
     return <>
         <Text {...props} ref={anchor} type={type} color={color} />
-        <Tooltip anchorRef={anchor} content={hint ?? ""} isEnabled={Boolean(hint)}
-            hasHoverIndication={false} touchTrigger="none" focusTrigger="never" />
+        {hint && <Tooltip anchorRef={anchor} content={hint} touch="none" focus="none" />}
     </>;
 }

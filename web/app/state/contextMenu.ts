@@ -1,8 +1,8 @@
-import type { ContextMenuOption } from "@astryxdesign/core/ContextMenu";
+import type { MenuOption } from "../ui/Menu";
 import type { MouseEvent as ReactMouseEvent } from "react";
 
 /// 우클릭 규칙: 항목은 Grove 메뉴, 글·입력·링크·미디어는 브라우저 메뉴, 버튼과 빈 곳은 아무 메뉴도 열지 않는다.
-export type ContextMenuRequest = { label: string; items: ContextMenuOption[]; x: number; y: number };
+export type ContextMenuRequest = { label: string; items: MenuOption[]; x: number; y: number };
 
 // ⋯ 메뉴가 있는 행과 그 여는 버튼. 행을 우클릭하면 같은 메뉴를 연다.
 export const CONTEXT_ROW = { "data-context-menu-row": "" } as const;
@@ -17,7 +17,7 @@ const NAVIGATION = "nav, [role=navigation], [role=complementary], [role=banner],
 let show: ((request: ContextMenuRequest) => void) | null = null;
 
 /// 여는 버튼이 없는 항목(탭·최근 대화)의 우클릭 메뉴를 연다. 터치는 끌기·스와이프 동작을 그대로 쓴다.
-export function openContextMenu(event: ReactMouseEvent<HTMLElement>, label: string, items: ContextMenuOption[]) {
+export function openContextMenu(event: ReactMouseEvent<HTMLElement>, label: string, items: MenuOption[]) {
     if (event.defaultPrevented || isTouch(event.nativeEvent)) return;
     event.preventDefault();
     const box = event.currentTarget.getBoundingClientRect();

@@ -79,7 +79,7 @@ export function SplitView(p: Props) {
     return (
         <Stack gap={0} xstyle={splitStyles.fill} data-layout-mode={p.narrow ? "narrow" : "wide"} hidden={!p.visible} inert={!p.visible} onKeyDownCapture={(e) => {
             if (zoom && e.key === "Escape") {
-                // 열린 모달의 Escape는 Astryx가 처리한다.
+                // 열린 모달의 Escape는 그 모달이 처리한다.
                 if (e.currentTarget.ownerDocument.querySelector("dialog:modal")) return;
                 e.preventDefault();
                 e.stopPropagation();

@@ -1,4 +1,4 @@
-import { useHoverCard } from "@astryxdesign/core/HoverCard";
+import { useHoverCard } from "../../ui/HoverCard";
 import { Stack } from "../../ui/Stack";
 import { StatusDot } from "../../ui/StatusDot";
 import { Text } from "../../ui/Text";
@@ -58,7 +58,7 @@ function ignoreUnmovedMouse(node: HTMLElement | null) {
 type CheckRequest = { revision: number; key: string };
 
 export function HeaderUpdates({ connected, online }: { connected: boolean; online: boolean }) {
-    const card = useHoverCard({ label, placement: "below", alignment: "end", touchTrigger: "tap" });
+    const card = useHoverCard({ label, placement: "below", alignment: "end" });
     const query = useQuery<ServerUpdateStatus>(connected && card.isOpen ? updateStatusKey : null, () => api.get("/updates/settings"));
     const [pending, setPending] = useState<CheckRequest | null>(null);
     const [checkingDaemon, setCheckingDaemon] = useState(false);

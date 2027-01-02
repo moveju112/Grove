@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { InfoTip } from "@astryxdesign/core/InfoTip";
+import { InfoTip } from "./Tooltip";
 import type { ReactNode } from "react";
 import { type SizeValue, elementProps } from "./element";
 
