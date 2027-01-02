@@ -6,13 +6,15 @@ import { watchOverflow } from "./overflow";
 const styles = stylex.create({
     // 감싼 카드의 끝까지 펼쳐 가로로 넘겨도 여백에서 잘리지 않게 한다.
     scroller: {
-        overflowX: "auto", overscrollBehaviorX: "contain",
+        overflowX: "auto",
         marginInline: "calc(-1 * var(--container-padding-inline-start, 0px))",
         width: "calc(100% + var(--container-padding-inline-start, 0px) + var(--container-padding-inline-end, 0px))",
         marginTop: { default: null, ":first-child": "calc(-1 * var(--container-padding-block-start, 0px))" },
         marginBottom: { default: null, ":last-child": "calc(-1 * var(--container-padding-block-end, 0px))" },
         outlineOffset: { default: null, ":focus-visible": -3 },
     },
+    // 넘치지 않을 때도 막으면 감싼 스크롤 영역이 손가락으로 밀리지 않는다.
+    contained: { overscrollBehaviorX: "contain" },
     table: { width: "100%", borderCollapse: "collapse", borderSpacing: 0, tableLayout: "auto", color: "var(--color-text-primary)" },
     row: { "--row-line": { default: "1px", ":last-child": "0px" } },
     cell: {
@@ -41,7 +43,7 @@ export function Table({ dividers = "rows", textOverflow = "wrap", xstyle, classN
     const watch = useCallback((node: HTMLDivElement | null) => node ? watchOverflow(node, setOverflows) : undefined, []);
     return <TableStyle value={{ dividers, textOverflow }}>
         <div ref={watch} role="group" aria-label={props["aria-label"] ?? "표"} tabIndex={overflows ? 0 : undefined} data-scrollable-inline={overflows || undefined}
-            {...elementProps("table-scroll-wrapper", {}, stylex.props(styles.scroller))}>
+            {...elementProps("table-scroll-wrapper", {}, stylex.props(styles.scroller, overflows && styles.contained))}>
             <table {...elementProps("table", {}, stylex.props(styles.table, xstyle), className, style)} {...props} />
         </div>
     </TableStyle>;
