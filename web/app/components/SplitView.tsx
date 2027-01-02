@@ -4,10 +4,11 @@ import { Divider } from "@astryxdesign/core/Divider";
 import { Text as GroveText } from "@astryxdesign/core/Text";
 import { Button as GroveButton } from "../design/Button";
 import * as stylex from "@stylexjs/stylex";
-import { Suspense, lazy, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useContext, useEffect, useRef, useState, type ComponentType } from "react";
 import type { Project, RecentPage } from "../api/generated";
 import { api } from "../api/client";
 import { useQuery } from "../state/store";
+import { startupTab } from "../state/workspaceStartup";
 import * as L from "../state/layout";
 import { requestNewConversation } from "../state/newConversation";
 import { PaneVisibility, usePageVisible } from "../state/paneVisibility";
@@ -24,10 +25,30 @@ import { shortcutWindow } from "./shortcuts/useWorkspaceShortcuts";
 import { ServerActionButton } from "./pwa/ServerActionButton";
 import { openContextMenu } from "../state/contextMenu";
 
-const TerminalView = lazy(async () => ({ default: (await import("./TerminalView")).TerminalView }));
-const SessionView = lazy(async () => ({ default: (await import("./SessionView")).SessionView }));
-const ProjectView = lazy(async () => ({ default: (await import("./ProjectView")).ProjectView }));
-const FilesView = lazy(async () => ({ default: (await import("./FilesView")).FilesView }));
+/// 미리 받아 둔 화면은 바로 그린다. 불러오는 중 화면을 잠깐이라도 거치면 React가 다음 전환을 300ms 늦춘다.
+function pane<P extends object>(load: () => Promise<ComponentType<P>>) {
+    let ready: ComponentType<P> | undefined;
+    const get = () => load().then((view) => ready = view);
+    const Later = lazy(async () => ({ default: await get() })) as unknown as ComponentType<P>;
+    function View(props: P) {
+        // 그리는 중에 코드가 도착해도 같은 화면을 유지한다.
+        const [Current] = useState<ComponentType<P>>(() => ready ?? Later);
+        return <Current {...props} />;
+    }
+    return Object.assign(View, { preload: () => void get().catch(() => undefined) });
+}
+
+const TerminalView = pane(async () => (await import("./TerminalView")).TerminalView);
+const SessionView = pane(async () => (await import("./SessionView")).SessionView);
+const ProjectView = pane(async () => (await import("./ProjectView")).ProjectView);
+const FilesView = pane(async () => (await import("./FilesView")).FilesView);
+const views = { terminal: TerminalView, session: SessionView, project: ProjectView, file: FilesView };
+
+// 로그인을 확인하는 동안 처음 열릴 화면의 코드를 받아 둔다.
+if (typeof window !== "undefined") {
+    const kind = startupTab()?.kind;
+    if (kind && kind in views) views[kind as keyof typeof views].preload();
+}
 
 export type RecentPaneReveal = { leafId: string; tabId: string; request: number };
 type Props = { layout: L.Layout; update: (f: (l: L.Layout) => L.Layout) => void; open: Opener; narrow: boolean; visible: boolean; projects: Project[];

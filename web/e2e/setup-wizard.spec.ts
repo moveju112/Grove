@@ -85,6 +85,23 @@ test("새 데몬의 5단계, 재접속, 추가 브라우저의 로컬 전용 설
         await page.reload();
         await expect(workspace).toHaveText("연결됨");
         await expect(page.locator("html")).toHaveAttribute("data-theme", "soft");
+        // 완료를 확인한 기기는 새로고침에서 응답을 기다리지 않는다. 데몬 데이터가 새로 만들어졌으면 응답을 받고 설정 화면으로 바꾼다.
+        let release!: () => void;
+        const held = new Promise<void>((resolve) => { release = resolve; });
+        await page.route("**/api/v1/daemon-setup", async (route) => {
+            await held;
+            await route.fulfill({ json: { required: true, preferences: { output_style: "default", output_style_revision: 0, output_style_options: ["default", "simple"] } } });
+        });
+        await page.reload();
+        await expect(workspace).toHaveText("연결됨");
+        await expect(wizard).toHaveCount(0);
+        release();
+        await expect(wizard).toBeVisible();
+        await expect(workspace).toHaveCount(0);
+        // 기록도 지워져 다음에는 다시 응답을 기다린다.
+        await page.unroute("**/api/v1/daemon-setup");
+        await page.reload();
+        await expect(workspace).toHaveText("연결됨");
         expect(await page.evaluate(() => JSON.parse(localStorage.getItem("grove.device.prefs")!).enterToSend)).toBe(true);
 
         const second = await other.newPage();

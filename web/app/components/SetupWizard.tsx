@@ -12,6 +12,7 @@ import { GroveTheme } from "../design/DesignProvider";
 import { Select } from "../design/Select";
 import { useCapability } from "../state/capabilities";
 import { applyPrefs, hasLocalSetup, loadPrefs, savePrefs, themeOptions, type Prefs } from "../state/device";
+import { serverStorage } from "../state/serverStorage";
 import { setData, useQuery } from "../state/store";
 import { AgentLogin } from "./AgentLogin";
 import { BooleanSelect } from "./BooleanSelect";
@@ -30,6 +31,19 @@ const styleLabels: Record<string, string> = {
 const label = { theme: "테마", enter: "Enter로 보내기", accounts: "계정 로그인", output: "출력 스타일" };
 type Step = keyof typeof label;
 
+// 완료한 데몬의 초기 설정은 되돌아가지 않는다. 이 기기가 완료를 확인했으면 새로고침마다 응답을 기다리지 않는다.
+const DONE_KEY = "grove.setup.done";
+function setupSeen(): boolean {
+    try { return serverStorage().getItem(DONE_KEY) === "1"; }
+    catch { return false; }
+}
+function rememberSetup(done: boolean) {
+    try {
+        if (done) serverStorage().setItem(DONE_KEY, "1");
+        else serverStorage().removeItem(DONE_KEY);
+    } catch { /* 기록하지 못하면 다음에도 응답을 기다린다. */ }
+}
+
 async function getStatus() {
     try { return await api.getContract("SetupStatus", PATH, { requires }); }
     catch (cause) {
@@ -45,7 +59,13 @@ export function SetupGate({ children }: { children: ReactNode }) {
     const [done, setDone] = useState(false);
     const [conflict, setConflict] = useState(false);
     const query = useQuery<SetupStatus>(supported === false || done ? null : "daemon-setup", getStatus);
-    const status = supported === false ? readyStatus : query.data;
+    // 데이터를 새로 만든 데몬처럼 기록과 다른 응답이 오면 그때 설정 화면으로 바꾼다.
+    const [seen] = useState(setupSeen);
+    const status = supported === false ? readyStatus : query.data ?? (seen ? readyStatus : undefined);
+    const required = query.data?.required;
+    useEffect(() => {
+        if (required !== undefined) rememberSetup(!required);
+    }, [required]);
     const waiting = status?.required && !status.preferences;
     const reload = useRef(query.reload);
     reload.current = query.reload;

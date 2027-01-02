@@ -29,7 +29,7 @@ import { activeProjectSplits, placeProject, projectGeometry } from "../state/pro
 import { projectLayoutKey } from "../state/projectLayout";
 import { readStoredLayout } from "../state/layoutPersistence";
 import { DRAG_PROJECT, PROJECT_ORDER, PROJECT_SORT, loadProjectOrder, moveProject, orderProjects, parseProjectDrag, projectDropFraction, projectFolderDropAt, readProjectSort, type ProjectDrop, type ProjectSort } from "../state/projectOrder";
-import { getWorkspaceProjects } from "../state/workspaceStartup";
+import { getWorkspaceProjects, rememberProjectName } from "../state/workspaceStartup";
 import { applyEvent, batchEventQueries, queuePartial, resetStreamPartials, resyncAll, retryWaiting, setLive, useLive, useQuery } from "../state/store";
 import { AddProjectDialog } from "./AddProject";
 import { ArchivedProjects } from "./ArchivedProjects";
@@ -558,6 +558,10 @@ export function Workspace() {
         }
     });
     const selectedProject = projects.data?.find((p) => p.id === selectedProjectId);
+    const selectedName = selectedProject?.name;
+    useEffect(() => {
+        if (selectedProjectId && selectedName) rememberProjectName(selectedProjectId, selectedName);
+    }, [selectedProjectId, selectedName]);
     const mobileTabs = narrow && layout ? L.allTabs(layout).filter((tab) => tab.project_id === selectedProjectId) : [];
     // 좁은 화면의 상단 바에서는 대화 탭만 바로 닫는다. 빈 새 대화 화면은 조작 예산을 지키고, 터미널은 종료를 겸하므로 서랍에서 닫는다.
     const mobileSession = narrow && layout ? L.mobileView(layout).tab : undefined;

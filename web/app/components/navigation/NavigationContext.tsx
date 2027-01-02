@@ -7,6 +7,7 @@ import { api } from "../../api/client";
 import type { Project, Session } from "../../api/generated";
 import type { Layout } from "../../state/layout";
 import { useQuery } from "../../state/store";
+import { rememberedProjectName } from "../../state/workspaceStartup";
 import type { Opener } from "../Workspace";
 import { usePrefs } from "../../state/device";
 import { Icon } from "../icons";
@@ -31,7 +32,7 @@ export function NavigationContext({ layout, projects, splitProject, open, onBrow
     // 빈 탭 영역도 포커스된 프로젝트 분할에 속한다.
     const context = splitProject ? { ...tabContext, projectId: splitProject.id, project: splitProject } : tabContext;
     const parentProject = projectTarget(context);
-    const projectName = context.project?.name ?? `프로젝트 ${context.projectId}`;
+    const projectName = context.project?.name ?? rememberedProjectName(context.projectId) ?? `프로젝트 ${context.projectId}`;
     const projectLabel = `프로젝트: ${projectName} (${context.projectId})`;
     const sessionName = context.session?.title ?? `세션 ${context.sessionId}`;
     const sessionLabel = `세션: ${sessionName} (${context.sessionId})${session.error ? " · 조회 실패" : ""}`;

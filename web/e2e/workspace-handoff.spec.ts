@@ -8,7 +8,7 @@ import { apiCall, ensureProjects, login, sessionView, state } from "./helpers";
 test("다른 브라우저 탭에서 프로젝트를 바꿔도 새로고침은 이 탭의 대화로 돌아온다", async ({ page, context }) => {
     const { a, b } = await ensureProjects();
     const createSession = async (project: typeof a) => {
-        const title = `탭별 복원 ${project.id}`;
+        const title = `탭별 복원 ${crypto.randomUUID()}`;
         const { id } = await apiCall<{ id: string }>("POST", `/projects/${project.id}/sessions`, { title });
         await apiCall("POST", "/recent/touch", { kind: "session", project_id: project.id, resource_id: id });
         return { id, title };
@@ -36,8 +36,9 @@ test("다른 브라우저 탭에서 프로젝트를 바꿔도 새로고침은 �
 
 test("폰에서 열어 둔 대화 다섯 개를 PC가 시작할 때 이어가고 닫기는 열린 기기들에 반영된다", async ({ page, browser, baseURL }, info) => {
     const project = await apiCall<{ id: string }>("POST", "/projects", { root_path: mkdtempSync(join(dirname(state().projA), "handoff-")) });
+    const run = crypto.randomUUID().slice(0, 8);
     const sessions = await Promise.all(Array.from({ length: 5 }, async (_, i) => {
-        const title = `기기 전환 대화 ${i + 1}`;
+        const title = `기기 전환 ${run} 대화 ${i + 1}`;
         const session = await apiCall<{ id: string }>("POST", `/projects/${project.id}/sessions`, { title });
         await apiCall("POST", "/recent/touch", { kind: "session", project_id: project.id, resource_id: session.id });
         return { ...session, title };

@@ -1,4 +1,4 @@
-import { Suspense, use, useEffect, useState } from "react";
+import { Suspense, use, useEffect, useLayoutEffect, useState } from "react";
 import { needsAuthRecovery, onAuthChange, refresh } from "../api/client";
 import { Login } from "../components/Login";
 import { registerServiceWorker } from "../components/pwa";
@@ -30,7 +30,8 @@ function ConnectedApp() {
     const lifecycle = useLifecycle();
     const [deferredAuth, setDeferredAuth] = useState(false);
     const [pairing, setPairing] = useState<string | null>(() => location.hash.startsWith("#pairing=") ? location.href : null);
-    useEffect(() => {
+    // 작업 공간이 같은 commit에서 열려도 그 조회보다 먼저 시작해 요청을 함께 쓴다.
+    useLayoutEffect(() => {
         if (state === "in" && !pairing && hasLocalSetup() && !document.hidden) return primeWorkspaceStartup();
     }, [state, pairing]);
     useEffect(() => {

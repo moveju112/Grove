@@ -1,8 +1,8 @@
 import { api, authGeneration, isLoggedIn } from "../api/client";
 import type { Message, MessagePage, Project, Session, ToolCallRow, Turn } from "../api/generated";
 import { CONVERSATION_CALLS, conversationPagePath } from "./conversationPages";
-import { layoutKey, loadPrefs } from "./device";
-import { focusedLeaf } from "./layout";
+import { hasLocalSetup, layoutKey, loadPrefs } from "./device";
+import { focusedLeaf, type Tab } from "./layout";
 import { readStoredLayout, type RemoteLayout } from "./layoutPersistence";
 import { projectLayoutKey } from "./projectLayout";
 import { readProjectSort, type ProjectSort } from "./projectOrder";
@@ -27,6 +27,29 @@ export function startupSelection(base: string) {
     // 같은 탭의 새로고침과 새 기기에서의 이어보기를 구분한다. 이전 버전에는 기기 사본만 있다.
     const project = (reload ? savedProject(base, "sessionStorage") : null) ?? savedProject(base, "localStorage");
     return { project, resumeShared: !(reload && project) };
+}
+
+const projectNameKey = (id: string) => `grove.layout.project-name.${id}`;
+/// 상단의 현재 위치가 프로젝트 목록을 기다리는 동안 보일 이름. 목록이 오면 그 값으로 바꾼다.
+export function rememberProjectName(id: string, name: string) {
+    try { if (rememberedProjectName(id) !== name) serverStorage().setItem(projectNameKey(id), name); }
+    catch { /* 기록하지 못하면 목록을 받은 뒤 이름을 보인다. */ }
+}
+export function rememberedProjectName(id: string | undefined): string | null {
+    try { return id ? serverStorage().getItem(projectNameKey(id)) : null; }
+    catch { return null; }
+}
+
+/// 이 기기의 배치 사본에서 처음 열릴 탭. 작업 공간을 연 적 없는 기기에서는 기기 ID를 만들지 않도록 읽지 않는다.
+export function startupTab(): Tab | undefined {
+    try {
+        if (!hasLocalSetup()) return undefined;
+        const base = layoutKey();
+        const { project } = startupSelection(base);
+        const layout = project && readStoredLayout(serverStorage(), projectLayoutKey(base, project));
+        const leaf = layout ? focusedLeaf(layout) : undefined;
+        return leaf?.tabs.find((tab) => tab.id === leaf.active_tab);
+    } catch { return undefined; }
 }
 
 export const getWorkspaceProjects = (sort: ProjectSort, signal?: AbortSignal) =>

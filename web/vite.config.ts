@@ -30,6 +30,8 @@ export default defineConfig(({ mode, isSsrBuild }) => ({
                     if (isSsrBuild) return;
                     if (/\/node_modules\/(?:@formatjs|intl-messageformat)\//.test(id)) return "intl";
                     if (/\/app\/design\/grove(?:-soft|-comfort)?\.js$|\/node_modules\/(?:@astryxdesign\/theme-neutral|lucide-react)\//.test(id)) return "themes";
+                    // Astryx의 공용 기반만 묶는다. 컴포넌트는 쓰는 화면을 따라 나뉘게 둔다.
+                    if (/\/node_modules\/@astryxdesign\/core\/dist\/(?:motion|keyboard|privateAttributes)\//.test(id)) return "astryx-base";
                     if (id.endsWith("/app/api/generated.metadata.ts")) return "api-contract";
                 },
             },
