@@ -12,7 +12,7 @@ const edges = (target: Locator) => target.evaluate((node) => {
 });
 const same = (a: number, b: number, name: string) => expect(Math.abs(a - b), `${name}: ${a} / ${b}`).toBeLessThanOrEqual(1);
 
-test("입력창의 안내 글·첨부·모델은 같은 선에서 시작한다", async ({ page }, info) => {
+test("입력창의 안내 글과 첨부는 같은 선에서 시작하고 모델은 첨부와 한 줄에 있다", async ({ page }, info) => {
     await ensureProfile();
     const main = await apiCall<{ session_id: string }>("GET", "/main");
     await page.route("**/available-models", async (route) => {
@@ -24,12 +24,11 @@ test("입력창의 안내 글·첨부·모델은 같은 선에서 시작한다",
     await page.getByTestId("main-chat-entry").filter({ visible: true }).click();
     const view = sessionView(page, main.session_id), bar = view.getByTestId("composer-bar");
     const input = view.getByLabel("메시지 입력", { exact: true });
-    for (const [width, expanded] of [[390, "false"], [300, "true"]] as const) {
+    for (const width of [390, 300]) {
         await page.setViewportSize({ width, height: 844 });
-        await expect(bar).toHaveAttribute("data-model-expanded", expanded);
+        await expect(bar).toHaveAttribute("data-model-expanded", "false");
         const start = (await edges(input)).left;
         same(start, (await edges(view.getByRole("button", { name: "파일 첨부", exact: true }).locator("svg"))).left, `${width}px 첨부`);
-        if (expanded === "true") same(start, (await edges(view.getByTestId("model-label").locator("svg"))).left, `${width}px 모델`);
         await page.screenshot({ path: info.outputPath(`composer-${width}.png`) });
     }
 });

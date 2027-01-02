@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { frames } from "./fixture";
-import { apiCall, ensureProfile, freshProject, login, openSettings, releaseScript, script, selectChoice, sessionView, state } from "./helpers";
+import { apiCall, ensureProfile, freshProject, login, openSettings, releaseScript, script, selectChoice, sessionView, setVoice, state } from "./helpers";
 
 // 메인 대화: 한 번 말하면 여러 프로젝트의 대화가 나눠 일하고, 진행·질문·답변 전체를 메인에서 보고 바로 이어서 말한다.
 const MAIN = "main chat of Grove";
@@ -16,13 +16,16 @@ async function requestCount(): Promise<number> {
 
 const git = (root: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: root });
 
-// 이름표는 좁으면 먼저 짧아지고, 그래도 좁으면 모델이 윗줄로 올라간다. 어느 폭에서도 잘리거나 겹치지 않는다.
+// 첨부·모델·음성·보내기는 어느 폭에서도 한 줄이다. 좁으면 이름표가 먼저 짧아지고, 그래도 넘치는 모델 이름은 끝을 생략한다.
 for (const [width, name, text] of [
     [1280, "Sonnet 5.6", "Canopy 모델"], [390, "Sonnet 5.6", "Canopy 모델"], [320, "Sonnet 5.6", "Canopy"],
-    [390, "GPT-5.6 Codex Max", "Canopy"], [390, "Claude Sonnet 5.6 Extended Context", "Canopy"],
+    [390, "GPT-6.1 Terra", "Canopy 모델"], [390, "GPT-5.6 Codex Max", "Canopy 모델"], [320, "GPT-6.1 Terra", "Canopy"], [390, "Claude Sonnet 5.6 Extended Context", "Canopy"],
 ] as const) {
     test.describe(`이름표 ${width}px · ${name}`, () => {
         test.use({ viewport: { width, height: width < 760 ? 844 : 900 }, isMobile: width < 760, hasTouch: width < 760 });
+        // 음성 버튼까지 있는 가장 좁은 줄로 잰다.
+        test.beforeEach(() => setVoice(true));
+        test.afterEach(() => setVoice(null));
         test("입력창이 Canopy에만 쓰는 모델임을 이름표로 보인다", async ({ page }) => {
             await ensureProfile();
             const project = await freshProject("이름표-");
@@ -35,12 +38,16 @@ for (const [width, name, text] of [
             if (width < 760) await page.getByRole("button", { name: "사이드바", exact: true }).click();
             await page.getByTestId("main-chat-entry").filter({ visible: true }).click();
             const view = sessionView(page, main.session_id);
-            const trigger = view.getByRole("button", { name: "Canopy 모델 설정", exact: true }), effort = view.getByTestId("model-effort");
+            const trigger = view.getByRole("button", { name: "Canopy 모델 설정", exact: true });
             await expect(trigger.getByTestId("model-summary")).toHaveText(name);
-            await effort.click();
-            await page.getByTestId("effort-slider").press("ArrowRight");
+            // 추론 강도는 줄에 없고 모델 설정 안에서 바꾼다.
+            await expect(view.getByTestId("model-effort")).toHaveCount(0);
+            await trigger.click();
+            await page.getByTestId("effort-scale").press("ArrowRight");
             await page.keyboard.press("Escape");
-            await expect(effort).toHaveText("LOW");
+            await expect(trigger).toHaveAttribute("title", `Canopy 모델 · ${name} · low`);
+            const voice = view.getByRole("button", { name: "음성 입력", exact: true });
+            await expect(voice).toBeVisible();
             if (SHOTS) {
                 mkdirSync(SHOTS, { recursive: true });
                 await page.screenshot({ path: `${SHOTS}/label-${width}-${name.replaceAll(" ", "_")}.png` });
@@ -48,13 +55,16 @@ for (const [width, name, text] of [
             const label = trigger.getByTestId("model-label");
             await expect(label).toHaveText(text);
             const box = async (target: typeof label) => (await target.boundingBox())!;
-            const [l, m, e, send] = [await box(label), await box(trigger.getByTestId("model-summary")), await box(effort), await box(view.getByRole("button", { name: "보내기", exact: true }))];
+            const [l, m, t, attach, mic, send] = [await box(label), await box(trigger.getByTestId("model-summary")), await box(trigger), await box(view.getByRole("button", { name: "파일 첨부", exact: true })), await box(voice), await box(view.getByRole("button", { name: "보내기", exact: true }))];
             expect(l.height).toBeLessThan(26);
             expect(m.height).toBeLessThan(26);
             expect(Math.abs(l.y + l.height / 2 - m.y - m.height / 2)).toBeLessThan(3);
             expect(l.x + l.width).toBeLessThanOrEqual(m.x);
-            expect(m.x + m.width).toBeLessThanOrEqual(e.x + 1);
-            expect(e.x + e.width <= send.x || e.y + e.height <= send.y + 1).toBe(true);
+            expect(m.x + m.width).toBeLessThanOrEqual(t.x + t.width);
+            expect(attach.x + attach.width).toBeLessThanOrEqual(t.x + 1);
+            expect(t.x + t.width).toBeLessThanOrEqual(mic.x);
+            expect(mic.x + mic.width).toBeLessThanOrEqual(send.x);
+            for (const item of [t, attach, mic]) expect(Math.abs(item.y + item.height / 2 - send.y - send.height / 2)).toBeLessThan(3);
             expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
             if (width >= 760) return;
             // Canopy에서 고른 값은 새 대화로 넘어가지 않는다.
@@ -88,7 +98,7 @@ test("한 번도 고르지 않은 Canopy는 최신 Sonnet·LOW로 시작한다",
     await page.getByTestId("main-chat-entry").filter({ visible: true }).click();
     const view = sessionView(page, main.session_id);
     await expect(view.getByTestId("model-summary")).toHaveText("Sonnet 5.6");
-    await expect(view.getByTestId("model-effort")).toHaveText("LOW");
+    await expect(view.getByRole("button", { name: "Canopy 모델 설정", exact: true })).toHaveAttribute("title", "Canopy 모델 · Sonnet 5.6 · low");
 });
 
 for (const width of [390, 1280]) {

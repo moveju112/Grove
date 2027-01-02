@@ -658,3 +658,11 @@ export async function removeProfiles(match: (name: string) => boolean): Promise<
     const list = await apiCall<{ id: string; name: string }[]>("GET", "/model-profiles");
     for (const p of list.filter((x) => match(x.name))) await apiCall("DELETE", `/model-profiles/${p.id}`);
 }
+
+type EffectiveLayers = { items: { key: string; layers: { server?: { revision: number } } }[] };
+
+/// 음성 입력 설정을 켜거나 끄고, null이면 기본값으로 되돌린다.
+export async function setVoice(value: boolean | null) {
+    const item = (await apiCall<EffectiveLayers>("GET", "/settings/effective")).items.find((entry) => entry.key === "voice.enabled")!;
+    await apiCall("PUT", "/settings/server/-/voice.enabled", { expected_revision: item.layers.server?.revision ?? 0, value });
+}
