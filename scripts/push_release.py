@@ -74,11 +74,6 @@ def version_files(root, old, new):
 
 
 ARM64 = "linux-arm64"
-# Cargo가 쓰는 내용과 같아야 호스트 정리 도구가 Cargo 캐시로 인식한다.
-CACHE_TAG = """Signature: 8a477f597d28d172789f06886806bc55
-# This file is a cache directory tag created by cargo.
-# For information about cache directory tags see https://bford.info/cachedir/
-"""
 
 
 def artifact_names(version):
@@ -152,12 +147,8 @@ def release_build_env(source, parent):
     else:
         # 호스트의 유휴 캐시 정리가 이 릴리즈 캐시를 다른 캐시보다 나중에 회수하게 표시한다(~/.agents 규칙).
         external = Path(meta["build_directory"])
-        external.mkdir(parents=True, exist_ok=True)
+        build.cargo_cache_dir(external)
         (external / ".prune-last").touch()
-        # Cargo는 직접 만든 디렉터리에만 이 표식을 남긴다. 없으면 정리 대상에서 빠져 캐시가 무한히 커지고 개발 캐시만 지워진다.
-        tag = external / "CACHEDIR.TAG"
-        if not tag.exists():
-            tag.write_text(CACHE_TAG)
     return env
 
 
