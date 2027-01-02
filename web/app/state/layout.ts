@@ -256,6 +256,16 @@ export function closeTab(l: Layout, tabId: string): Layout {
     return collapseEmpty({ ...l, root: mapLeaf(l.root, leaf.id, (x) => removeFromLeaf(x as Leaf, tabId)) }, { rebalance: true });
 }
 
+/// 지워지거나 옮겨진 파일의 탭은 대화가 없는 프로젝트를 오류 화면으로 막지 않게 닫는다.
+/// 남은 탭이 없으면 프로젝트를 처음 열 때처럼 새 대화를 보인다. 대화가 있으면 오류를 그대로 둔다.
+export function closeMissingFile(l: Layout, tabId: string): Layout {
+    const tabs = allTabs(l);
+    const tab = tabs.find((t) => t.id === tabId);
+    if (!tab?.project_id || tab.kind !== "file" || tabs.some((t) => t.kind === "session")) return l;
+    const next = closeTab(l, tabId);
+    return allTabs(next).length ? next : openTab(next, next.focused_leaf, newConversationTab(tab.project_id));
+}
+
 /// 설정은 별도 창에서 연다. 이전 배치의 설정 탭만 제거하고 작업 탭과 ID는 유지한다.
 export function withoutSettingsTabs(l: Layout): Layout {
     return allTabs(l).filter((tab) => tab.kind === "settings").reduce((next, tab) => closeTab(next, tab.id), l);

@@ -442,3 +442,40 @@ async fn a_first_time_project_works_with_the_connection_default_not_the_light_ca
     assert_ne!(answer["model"]["model"], "light-model", "{answer}");
     assert_ne!(answer["model"]["effort"], "low", "{answer}");
 }
+
+#[tokio::test]
+async fn a_first_time_project_works_with_the_model_the_user_last_used_elsewhere() {
+    let t = setup().await;
+    let (used, first, second, third) = (id(&t.s.create_project("쓰던곳").await), id(&t.s.create_project("첫곳").await),
+        id(&t.s.create_project("둘째곳").await), id(&t.s.create_project("셋째곳").await));
+    let chat = id(&t.s.create_session(&used).await);
+    let speak = async |model: &str, effort: &str| {
+        t.f.push_for("직접 한 말", fixture::text("응"));
+        let (status, v) = t.s.post(&format!("/api/v1/sessions/{chat}/turns"),
+            json!({ "text": "직접 한 말", "profile_id": t.profile, "model": model, "effort": effort })).await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{v}");
+        t.s.wait_status(v["turn"]["id"].as_str().unwrap(), "completed").await;
+    };
+    let hand = async |project: &str, count: usize| {
+        t.f.push_for(MAIN, jobs("맡길게.", json!([{ "project": key(project), "title": "일", "task": format!("작업-{count}") }])));
+        t.f.push_for(&format!("작업-{count}"), fixture::text("끝"));
+        let (status, v) = t.s.post(&format!("/api/v1/sessions/{}/turns", t.main),
+            json!({ "text": "해줘", "profile_id": t.profile, "model": "light-model", "effort": "low" })).await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{v}");
+        let model = t.answers(count).await.remove(count - 1)["model"].clone();
+        (model["model"].as_str().unwrap_or_default().to_owned(), model["effort"].as_str().unwrap_or_default().to_owned())
+    };
+    let pair = |model: &str, effort: &str| (model.to_owned(), effort.to_owned());
+
+    speak("heavy-model", "high").await;
+    assert_eq!(hand(&first, 1).await, pair("heavy-model", "high"));
+    // 맡긴 일이 쓴 모델은 사용자가 마지막에 쓴 모델을 바꾸지 않는다.
+    speak("first-model", "high").await;
+    assert_eq!(hand(&first, 2).await, pair("heavy-model", "high"));
+    assert_eq!(hand(&second, 3).await, pair("first-model", "high"));
+    // 프로젝트 기본 모델을 정했으면 그것이 먼저다.
+    let (status, v) = t.s.send(reqwest::Method::PUT, &format!("/api/v1/settings/project/{third}/model.default_profile"),
+        json!({ "expected_revision": 0, "value": t.profile })).await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    assert_eq!(hand(&third, 4).await.0, "fixture-model");
+}

@@ -407,7 +407,7 @@ function PaneView(p: ViewProps & { leaf: L.Leaf }) {
                         else p.open(target, how);
                     } : p.open} />}
                 {active?.kind === "file" && active.project_id && <FilesView key={active.id} tabId={active.id} projectId={active.project_id}
-                    initial={L.fileTarget(active)} />}
+                    initial={L.fileTarget(active)} onMissing={() => p.update((l) => L.closeMissingFile(l, active.id))} />}
                 {active?.kind === "terminal" && active.project_id && active.resource_id && (
                     <TerminalView key={active.id} projectId={active.project_id} terminalId={active.resource_id} focused={focused && visible} />
                 )}
