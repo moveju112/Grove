@@ -103,7 +103,7 @@ export function Button({ children, disabled, type = "submit", variant = "primary
         size === "lg" && (look === "navigation" || look === "choice") && touch[look],
         current && fill && quiet.selected,
         pressed && (look === "icon" ? quiet.selectedIcon : look === "choice" && quiet.selectedChoice),
-        disabled && styles.disabled, fixedWidth != null && styles.width(fixedWidth), xstyle,
+        (disabled || props["aria-disabled"] === true) && styles.disabled, fixedWidth != null && styles.width(fixedWidth), xstyle,
     );
     return <button {...props} type={type} disabled={disabled} aria-disabled={disabled || props["aria-disabled"] || undefined}
         {...elementProps("button", { variant: look ?? variant, size }, styled, className, style)}>

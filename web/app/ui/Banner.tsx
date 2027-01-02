@@ -15,6 +15,8 @@ const styles = stylex.create({
     icon: { display: "flex", alignItems: "center", flexShrink: 0 },
     words: { display: "flex", flexDirection: "column", flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 },
     wordsWithAction: { flexBasis: "8rem" },
+    // 휴대폰 폭에서는 버튼이 다음 줄로 내려가 문구가 한 줄 폭을 다 쓴다.
+    wordsFirst: { flexBasis: "17rem" },
     title: {
         fontSize: "var(--text-label-size)", lineHeight: "var(--text-label-leading)", fontWeight: "var(--font-weight-semibold)",
         overflowWrap: "anywhere", "--text-overflow-wrap": "anywhere",
@@ -51,12 +53,14 @@ export type BannerProps = ElementProps & {
     description?: ReactNode;
     icon?: ReactNode;
     endContent?: ReactNode;
+    /** 버튼이 둘 이상이라 좁은 화면에서 문구를 밀어낼 때 쓴다. */
+    wrapActions?: boolean;
     isDismissable?: boolean;
     dismissLabel?: string;
     onDismiss?: () => void;
 };
 
-export function Banner({ status, title, description, icon, endContent, isDismissable = false, dismissLabel = "닫기", onDismiss, role, xstyle, className, style, ...props }: BannerProps) {
+export function Banner({ status, title, description, icon, endContent, wrapActions = false, isDismissable = false, dismissLabel = "닫기", onDismiss, role, xstyle, className, style, ...props }: BannerProps) {
     const [dismissed, setDismissed] = useState(false);
     const cameFrom = useRef<HTMLElement | null>(null);
     if (dismissed) return null;
@@ -76,7 +80,7 @@ export function Banner({ status, title, description, icon, endContent, isDismiss
         {...elementProps("banner-frame", {}, stylex.props(styles.frame, xstyle), className, style)} role={urgent ? undefined : role} {...props}>
         <div {...elementProps("banner", { status }, stylex.props(styles.banner, !description && (!!endContent || isDismissable) && styles.oneLine, tones[status]))}>
             <div aria-hidden="true" {...stylex.props(styles.icon)}>{icon ?? <DrawnIcon glyph={signs[status]} />}</div>
-            <div role={urgent ? "alert" : undefined} {...stylex.props(styles.words, !!endContent && styles.wordsWithAction)}>
+            <div role={urgent ? "alert" : undefined} {...stylex.props(styles.words, !!endContent && styles.wordsWithAction, wrapActions && styles.wordsFirst)}>
                 <div {...stylex.props(styles.title)}>{title}</div>
                 {urgent && description && " "}
                 {description && <div {...stylex.props(styles.description)}>{description}</div>}

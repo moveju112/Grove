@@ -52,7 +52,11 @@ export function useHint({ delay, hideDelay, touch, focus, hidesOnPress = false }
             // 안에 있던 초점을 닫히면서 돌려받은 것으로 다시 열지 않는다.
             if (performance.now() - now.returnedAt > 100) show();
         };
-        const blurred = () => { if (focus !== "none") { now.pinned = false; leave(); } };
+        const blurred = (event: FocusEvent) => {
+            // 눌러 연 카드 안으로 초점이 옮겨 간 동안에는 고정을 풀지 않는다.
+            if (now.pinned && event.relatedTarget instanceof Element && event.relatedTarget.closest("[data-hint]")) return;
+            if (focus !== "none") { now.pinned = false; leave(); }
+        };
         node.addEventListener("pointerenter", entered);
         node.addEventListener("mouseenter", over);
         node.addEventListener("mouseleave", out);

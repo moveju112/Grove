@@ -49,6 +49,7 @@ pub async fn readiness(State(app): State<App>, _p: Principal) -> ApiResult<Json<
 pub async fn update_settings(State(app): State<App>, _p: Principal) -> ApiResult<Json<Value>> {
     let now = app.now();
     let managed = crate::update::managed_install(&app.cfg).is_some();
+    let apply = app.update_apply.phase();
     let value = app.db.call(move |c| {
         let b = busy(c, &now)?;
         let idle = b.as_object().is_some_and(|o| o.values().all(|v| v.as_i64() == Some(0)));
@@ -59,6 +60,7 @@ pub async fn update_settings(State(app): State<App>, _p: Principal) -> ApiResult
             "can_manage": true,
             "readiness": { "idle": idle, "busy": b },
             "automatic_application": if managed { "enabled" } else { "external" },
+            "apply": apply,
         }))
     }).await?;
     Ok(Json(value))
@@ -97,6 +99,33 @@ pub async fn check_update(
         let result = crate::update::check_settings(tx, revision, now, release)?;
         Ok((StatusCode::OK, json!({ "last_check": result })))
     }).await
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateApplyRequest {
+    pub expected_revision: i64,
+}
+
+/// 자동 업데이트를 다음 주기까지 기다리지 않고 바로 시작한다. 대상·서명·유휴 판정은 자동 업데이트와 같아 실행 중인 작업을 끊지 않는다.
+pub async fn apply_update(
+    State(app): State<App>, p: Principal, headers: axum::http::HeaderMap,
+    Json(request): Json<UpdateApplyRequest>,
+) -> ApiResult<Response> {
+    let hash = crate::idem::body_hash("server_update.apply", &serde_json::to_value(&request)?);
+    // 응답만 유실된 재전송이 업데이트를 마친 새 서버에서 다시 시작하지 않게 한다.
+    if let Some(prior) = crate::idem::replay(&app, &p, &headers, &hash).await? { return Ok(prior); }
+    if crate::update::managed_install(&app.cfg).is_none() {
+        return Err(ApiError::conflict("update_unsupported", "이 실행 방식은 앱에서 업데이트할 수 없습니다"));
+    }
+    let actor = p.clone();
+    let response = crate::idem::run(&app, &p, &headers, &hash, move |tx, now| {
+        crate::update::require_revision(tx, request.expected_revision)?;
+        crate::audit::record(tx, now, &actor, "server_update.apply", "server", json!({}))?;
+        Ok((StatusCode::ACCEPTED, json!({ "accepted": true })))
+    }).await?;
+    app.update_apply.request();
+    Ok(response)
 }
 
 /// PWA의 자동·수동 조회는 서버 설정이나 마지막 수동 확인 기록을 변경하지 않는다.
