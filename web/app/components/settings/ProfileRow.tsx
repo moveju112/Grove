@@ -1,6 +1,6 @@
-import { Card } from "@astryxdesign/core/Card";
+import { Card } from "../../ui/Card";
 import { Grid } from "../../ui/Grid";
-import { StatusDot } from "@astryxdesign/core/StatusDot";
+import { StatusDot } from "../../ui/StatusDot";
 import { Stack } from "../../ui/Stack";
 import { Text } from "../../ui/Text";
 import * as stylex from "@stylexjs/stylex";

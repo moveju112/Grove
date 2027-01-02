@@ -5,9 +5,9 @@ import { textColors } from "./text.stylex";
 
 const styles = stylex.create({
     code: {
-        fontFamily: "var(--font-family-code, monospace)", fontSize: "var(--text-code-size, 1em)", lineHeight: "inherit",
-        backgroundColor: "var(--color-background-muted, transparent)", paddingInline: "var(--spacing-1, 4px)", paddingBlock: "var(--spacing-0, 0px)",
-        borderRadius: "var(--radius-inner, 4px)", overflowWrap: "break-word", wordBreak: "break-word",
+        fontFamily: "var(--font-family-code)", fontSize: "var(--text-code-size)", lineHeight: "inherit",
+        backgroundColor: "var(--color-background-muted)", paddingInline: "var(--spacing-1)", paddingBlock: "var(--spacing-0)",
+        borderRadius: "var(--radius-inner)", overflowWrap: "break-word", wordBreak: "break-word",
     },
     inherit: { fontSize: "inherit", lineHeight: "inherit" },
 });

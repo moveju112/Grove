@@ -29,10 +29,10 @@ declare module '@astryxdesign/core/Button' {
     'inline-link': true;
     'navigation': true;
     'choice': true;
+    'menu': true;
     'icon': true;
     'send': true;
     'settings-menu': true;
-    'menu': true;
     'disclosure': true;
   }
 }

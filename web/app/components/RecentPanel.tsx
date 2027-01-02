@@ -1,7 +1,7 @@
 import { SidebarLoading } from "./sidebar/SidebarLoading";
 import { StatusBadge } from "../design/StatusBadge";
-import { Card } from "@astryxdesign/core/Card";
-import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
+import { Card } from "../ui/Card";
+import { List as GroveList, ListItem as GroveListItem } from "../ui/List";
 import { Heading, Text as GroveText } from "../ui/Text";
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
@@ -197,11 +197,11 @@ export function RecentPanel({ hides, open, warmProject, splitGroups = NO_SPLITS,
                 {recent.error instanceof ApiError ? recent.error.message : "최근 목록을 불러오지 못했습니다."}
             </GroveText>}
             {!recent.data && recent.loading && <SidebarLoading label="최근 목록 불러오는 중" compact />}
-            <GroveList density="compact" edge="flush" xstyle={compact && workspaceStyles.recentList} data-testid="recent-list" aria-busy={recent.loading}>
+            <GroveList density="compact" xstyle={compact && workspaceStyles.recentList} data-testid="recent-list" aria-busy={recent.loading}>
                 {groupBySplit(items ?? [], splitGroups).map(({ item, linked: members }) => members.length === 0 ? row(item) : (
                     <GroveListItem key={item.id} xstyle={[compact && workspaceStyles.recentRow, dock && dockStyles.recentRow]} data-testid="recent-split-group" aria-label="분할로 함께 연 대화" label={
                         <Card variant="muted" padding={0} xstyle={workspaceStyles.recentGroup} data-testid="recent-split-surface">
-                        <GroveList density="compact" edge="flush" xstyle={compact && workspaceStyles.recentList}>
+                        <GroveList density="compact" xstyle={compact && workspaceStyles.recentList}>
                             {row(item, members.map((m) => m.title).join(", "))}
                             {members.map((m) => row(m, [item, ...members].filter((other) => other !== m).map((other) => other.title).join(", ")))}
                         </GroveList>

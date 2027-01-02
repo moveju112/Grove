@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Stack } from "../ui/Stack";
-import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
+import { List as GroveList, ListItem as GroveListItem } from "../ui/List";
 import { Text as GroveText } from "../ui/Text";
 import { Button as GroveButton } from "../design/Button";
 import { TextInput } from "../design/Fields";
@@ -22,7 +22,7 @@ export function SessionFind({ sessionId, onPick }: { sessionId: string; onPick: 
     return <Stack gap={2} data-testid="session-find">
         <TextInput type="search" size="sm" startIcon={searchGlyph} label="이 대화에서 찾기" isLabelHidden
             placeholder="이 대화에서 찾기" maxLength={200} value={query} onChange={setQuery} />
-        <GroveList density="compact" edge="flush" hasDividers aria-label={q ? "찾은 메시지" : "내가 보낸 메시지"}>
+        <GroveList density="compact" hasDividers aria-label={q ? "찾은 메시지" : "내가 보낸 메시지"}>
             <FindPage sessionId={sessionId} q={q} offset={0} onPick={onPick} />
         </GroveList>
     </Stack>;

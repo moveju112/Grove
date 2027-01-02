@@ -1,5 +1,5 @@
 import { Heading, Text } from "../../ui/Text";
-import { List } from "@astryxdesign/core/List";
+import { List } from "../../ui/List";
 import { ScrollableArea } from "@astryxdesign/core/ScrollableArea";
 import { Stack } from "../../ui/Stack";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -60,7 +60,7 @@ export function GitChangeList({ title, projectId, snapshot, staged, initial, ren
         </>}
         {result.error instanceof Error && <Text type="supporting" color="error" role="alert">{result.error.message}</Text>}
         {!!data?.entries.length ? <ScrollableArea ref={scroll} label={`${title} 파일 목록`} xstyle={gitPanelStyles.viewport}>
-            <List density="compact" edge="flush" hasDividers>{data.entries.map((entry) => renderRow(entry, data.fingerprint))}</List>
+            <List density="compact" hasDividers>{data.entries.map((entry) => renderRow(entry, data.fingerprint))}</List>
         </ScrollableArea> : !result.loading && <Text type="supporting" color="secondary">{query ? "일치하는 파일이 없어요." : "변경 없음"}</Text>}
     </Stack>;
 }

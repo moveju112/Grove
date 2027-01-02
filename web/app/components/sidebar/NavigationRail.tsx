@@ -1,4 +1,4 @@
-import { LayoutPanel } from "@astryxdesign/core/Layout";
+import { LayoutPanel } from "../../ui/Layout";
 import { Stack } from "../../ui/Stack";
 import type { ReactNode } from "react";
 import type { Project, ProjectFolder } from "../../api/generated";
@@ -20,8 +20,8 @@ export function NavigationRail({ toggle, projects, folders, selectedProjectId, o
 }) {
     const icons = useCapability("project_icons_v1");
     const blocked = Boolean(useServerBlockReason());
-    return <LayoutPanel width={48} padding={0} isScrollable={false}
-        role="navigation" label="빠른 탐색" data-testid="sidebar-rail" xstyle={[workspaceStyles.navigation, workspaceStyles.rail]}>
+    return <LayoutPanel width={48}
+        role="navigation" aria-label="빠른 탐색" data-testid="sidebar-rail" xstyle={[workspaceStyles.navigation, workspaceStyles.rail]}>
         <Stack align="center" gap={0} height="100%" xstyle={railStyles.frame}>
             <Stack align="center" justify="center" minHeight={40}>{toggle}</Stack>
             <Stack gap={0} align="center" role="group" aria-label="프로젝트" xstyle={railStyles.projects} data-testid="rail-projects">

@@ -1,6 +1,6 @@
-import { Divider } from "@astryxdesign/core/Divider";
+import { Divider } from "../ui/Divider";
 import { Grid } from "../ui/Grid";
-import { Card } from "@astryxdesign/core/Card";
+import { Card } from "../ui/Card";
 import { Notice } from "../design/Notice";
 import { CHAT_COLUMN_WIDTH, chatLayout } from "./chat-layout.stylex";
 import { Select } from "../design/Select";

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Stack } from "../ui/Stack";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { List, ListItem } from "../ui/List";
 import { Heading, Text } from "../ui/Text";
 import { Button } from "../design/Button";
 import { CreationDialog } from "./create/CreationDialog";

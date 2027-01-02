@@ -1,4 +1,4 @@
-import { Banner } from "@astryxdesign/core/Banner";
+import { Banner } from "../ui/Banner";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { api } from "../api/client";
 import type { AgentAuthAlert } from "../api/generated";

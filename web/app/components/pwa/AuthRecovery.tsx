@@ -1,6 +1,6 @@
 import { Stack as GroveStack } from "../../ui/Stack";
 import { Center } from "../../ui/Center";
-import { Card } from "@astryxdesign/core/Card";
+import { Card } from "../../ui/Card";
 import { Heading as GroveHeading, Text as GroveText } from "../../ui/Text";
 import { Button as GroveButton } from "../../design/Button";
 import { useState } from "react";

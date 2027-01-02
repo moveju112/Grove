@@ -1,6 +1,6 @@
 import { useState } from "react";
 import * as stylex from "@stylexjs/stylex";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { List, ListItem } from "../ui/List";
 import { Stack } from "../ui/Stack";
 import { Text } from "../ui/Text";
 import { api } from "../api/client";
@@ -79,7 +79,7 @@ function CliFileChange({ change }: { change: FileChangeRef }) {
 export function CliFileChanges({ changes }: { changes: readonly FileChangeRef[] }) {
     return <Stack gap={1} width="100%" maxWidth="100%">
         <Text type="supporting" color="secondary">턴 종료 시 파일 변경</Text>
-        <List density="compact" edge="flush" aria-label="파일 변경 결과">
+        <List density="compact" aria-label="파일 변경 결과">
             {changes.map((change) => <CliFileChange change={change} key={change.id} />)}
         </List>
     </Stack>;

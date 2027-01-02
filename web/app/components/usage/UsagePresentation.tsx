@@ -1,10 +1,10 @@
 import { Stack as GroveStack } from "../../ui/Stack";
 import { Select } from "../../design/Select";
-import { Card } from "@astryxdesign/core/Card";
+import { Card } from "../../ui/Card";
 import { Grid, GridSpan } from "../../ui/Grid";
-import { ProgressBar } from "@astryxdesign/core/ProgressBar";
+import { ProgressBar } from "../../ui/ProgressBar";
 import { Text as GroveText } from "../../ui/Text";
-import { Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@astryxdesign/core/Table";
+import { Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "../../ui/Table";
 import { useState } from "react";
 import {
     costCurrencies, formatCost, formatNumber as fmt, formatShare, sortRows, tokenShare, totalTokens,
@@ -97,10 +97,10 @@ export function UsagePresentation({ report, groupLabel }: { report: UsageReport;
                         <Select label="정렬 방향" value={direction} onChange={(value) => setDirection(value as SortDirection)}
                             options={[{ value: "desc", label: "내림차순" }, { value: "asc", label: "오름차순" }]} />
                     </GroveStack>
-                        <Table density="compact" aria-label="사용량 비교 표" data-testid="usage-table">
+                        <Table aria-label="사용량 비교 표" data-testid="usage-table">
                             <caption>{groupLabel}별 사용량 · 비율 분모: 이 기간의 입력+출력 {fmt(tokens)} tokens</caption>
                             <TableHeader>
-                                <TableRow isHeaderRow>
+                                <TableRow>
                                     <TableHeaderCell scope="col">{groupLabel}</TableHeaderCell><TableHeaderCell scope="col">입력</TableHeaderCell><TableHeaderCell scope="col">출력</TableHeaderCell>
                                     <TableHeaderCell scope="col">총 token · 비율</TableHeaderCell><TableHeaderCell scope="col">응답</TableHeaderCell>
                                     <TableHeaderCell scope="col">세부 token</TableHeaderCell><TableHeaderCell scope="col">추정 비용</TableHeaderCell>

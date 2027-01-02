@@ -33,10 +33,6 @@ body > [data-astryx-theme] { min-height: 100%; }
 [data-testid="sidebar-usage"] [data-testid="account-usage-model"] .astryx-progress-bar-track { height: 3px; }
 [data-usage-quota-bar] .astryx-progress-bar-track { height: 6px; background-color: var(--raised); }
 [data-usage-quota-bar="model"] .astryx-progress-bar-track { height: 4px; }
-/* Astryx가 터치 화면에 인라인으로 지정하는 최소 길이를 없애 실제 사용률만 표시한다. */
-:is([data-testid="sidebar-usage"], [data-usage-quota-bar]) .astryx-progress-bar-fill {
-    --_progress-bar-min: 0px !important;
-}
 [data-usage-quota-bar] .astryx-progress-bar-fill[data-variant="warning"] { background-color: var(--warn); }
 [data-usage-quota-bar] .astryx-progress-bar-fill[data-variant="error"] { background-color: var(--err); }
 /* 도구 패널 탭은 Tab의 좌우 여백과 선택 밑줄이 함께 읽는 간격을 줄인다. 넓은 화면은 8개와 진행 중 배지를 한 줄에 담고,

@@ -1,4 +1,4 @@
-import { Card } from "@astryxdesign/core/Card";
+import { Card } from "../../ui/Card";
 import { Stack } from "../../ui/Stack";
 import { Switch } from "@astryxdesign/core/Switch";
 import { Tab, TabList } from "@astryxdesign/core/TabList";

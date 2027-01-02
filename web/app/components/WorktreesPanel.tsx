@@ -2,7 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import { BranchRow, PanelHeading } from "./PanelOverview";
 import { progressStyles as styles } from "./panel-progress.stylex";
 import { Icon } from "./icons";
-import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
+import { List as GroveList, ListItem as GroveListItem } from "../ui/List";
 import { Stack as GroveStack } from "../ui/Stack";
 import { Text as GroveText } from "../ui/Text";
 import { Button as GroveButton } from "../design/Button";
@@ -254,7 +254,7 @@ function WorktreesPanelBody({ projectId, mode }: { projectId: string; mode: "sin
             {(data?.unowned.length ?? 0) > 0 && (
                 <>
                     <GroveText as="p" display="block" type="supporting" color="secondary">Grove가 만들지 않은 worktree(표시만 하고 변경하지 않음)</GroveText>
-                    <GroveList density="compact" edge="flush" hasDividers>
+                    <GroveList density="compact" hasDividers>
                         {data!.unowned.map((u) => (
                             <GroveListItem key={u.path} data-testid="worktree-unowned" label={<><Code>{u.path}</Code> {u.branch && <Code color="secondary">{u.branch}</Code>}</>} />
                         ))}
@@ -264,7 +264,7 @@ function WorktreesPanelBody({ projectId, mode }: { projectId: string; mode: "sin
             {(data?.removed?.length ?? 0) > 0 && (
                 <>
                     <GroveText as="p" display="block" type="supporting" color="secondary">제거한 worktree(브랜치가 남아 있으면 같은 경로에 다시 만들 수 있음)</GroveText>
-                    <GroveList density="compact" edge="flush" hasDividers>
+                    <GroveList density="compact" hasDividers>
                         {data!.removed!.map((w) => <RemovedRow key={w.id} w={w} disabled={busy || attempt !== null}
                             restore={() => void act({ label: "복원", target: w.path, key: newKey(), run: (key) => api.post(`/worktrees/${w.id}/restore`, {}, { key, requires: WT }) })} />)}
                     </GroveList>

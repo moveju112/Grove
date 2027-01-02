@@ -8,7 +8,7 @@ import {
     approvalExpired, approvalKey, displayText, effectLabels, projectApproval, record, sameApproval, statusLabels,
     type ApprovalDecision, type ApprovalEffect, type ApprovalFailure, type ApprovalIdentity, type ApprovalRequest,
 } from "./projection";
-import { Card } from "@astryxdesign/core/Card";
+import { Card } from "../../ui/Card";
 import { KeyValues } from "../../design/KeyValues";
 import { SentenceText } from "../HelpTip";
 

@@ -1,4 +1,4 @@
-import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
+import { List as GroveList, ListItem as GroveListItem } from "../ui/List";
 import { Stack as GroveStack } from "../ui/Stack";
 import { Heading as GroveHeading, Text as GroveText } from "../ui/Text";
 import { Button as GroveButton } from "../design/Button";
@@ -121,7 +121,7 @@ export function ProjectScripts({ projectId, projectName, open }: { projectId: st
         <GroveText as="p" display="block" type="supporting" color="warning">명령에 비밀정보를 넣지 마세요.</GroveText>
         {Boolean(list.error) && <GroveText as="p" display="block" type="inherit" color="error" role="alert">script 목록을 읽지 못했습니다. <GroveButton onClick={list.reload}>다시 읽기</GroveButton></GroveText>}
         {error && <GroveText as="p" display="block" type="inherit" color="error" role="alert">{error}</GroveText>}
-        <GroveList density="compact" edge="flush" hasDividers>
+        <GroveList density="compact" hasDividers>
             {(list.data?.scripts ?? []).map((script) => <GroveListItem key={script.id} data-testid="script-row" label={<>
                 <strong>{script.name}</strong><GroveText type="supporting" color="secondary">revision {script.revision}</GroveText><code>{script.command}</code>
                 <GroveButton variant="secondary" density="compact" disabled={locked || editor !== null || !list.data?.execution} onClick={() =>
@@ -140,7 +140,7 @@ export function ProjectScripts({ projectId, projectName, open }: { projectId: st
         {!list.data?.execution && list.data && <GroveText as="p" display="block" type="supporting" color="warning">프로젝트를 사용할 수 없어 실행할 수 없습니다. 정의는 편집할 수 있습니다.</GroveText>}
         <GroveStack gap={0} role="group" aria-label="초기 설정" data-testid="project-setup">
             <GroveHeading level={3} color="inherit">초기 설정 {setup.data?.script ? <>· <strong>{setup.data.script.name}</strong></> : <GroveText type="inherit" color="secondary">· 지정 안 함</GroveText>}</GroveHeading>
-            {setup.data?.script && <GroveList density="compact" edge="flush" hasDividers>
+            {setup.data?.script && <GroveList density="compact" hasDividers>
                 {setup.data.targets.map((t) => <GroveListItem key={t.worktree_id ?? "root"} data-testid="setup-target" data-status={t.status} label={<>
                     <GroveText type="inherit" color="inherit">{t.name}</GroveText>
                     <GroveText type="supporting" color={t.status === "completed" ? "secondary" : t.status === "not_run" || t.status === "running" ? "inherit" : "warning"}>

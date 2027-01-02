@@ -2,7 +2,7 @@ import { createContentCache } from "../state/contentCache";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { Popover } from "@astryxdesign/core/Popover";
 import { FileInput } from "../design/Fields";
-import { List, ListItem } from "@astryxdesign/core/List";
+import { List, ListItem } from "../ui/List";
 import { Stack as GroveStack } from "../ui/Stack";
 import { contentStyles } from "../design/content.stylex";
 import { ImagePreviewDialog, type PreviewSource } from "./ImagePreviewDialog";
@@ -234,7 +234,7 @@ export function AttachmentSelection({ draft, disabled }: { draft: ReturnType<typ
             {images.map((i) => <ImageAttachment key={i.key} name={i.attachment?.name ?? i.file!.name}
                 file={i.file} attachment={i.attachment} trailing={remove(i, true)} />)}
         </GroveStack>}
-        {!!files.length && <List density="compact" edge="flush" aria-label="선택한 첨부파일">
+        {!!files.length && <List density="compact" aria-label="선택한 첨부파일">
             {files.map((i) => <ListItem key={i.key} label={i.attachment
                 ? <AttachmentCard attachment={i.attachment} trailing={remove(i)} />
                 : <AttachmentRow name={i.file?.name ?? i.missing?.name ?? ""} detail={i.error ? "업로드되지 않음" : "업로드 중…"} actions={remove(i)} />} />)}
@@ -254,7 +254,7 @@ export function AttachmentList({ attachments, gallery = false }: { attachments: 
             {gallery && images.length > 1 ? <AnswerImageGallery images={images} />
                 : images.map((a) => <ImageAttachment key={a.id} name={a.name} attachment={a} />)}
         </GroveStack>}
-        {!!files.length && <List density="compact" edge="flush">{files.map((a) => <ListItem key={a.id} label={<AttachmentCard attachment={a} />} />)}</List>}
+        {!!files.length && <List density="compact">{files.map((a) => <ListItem key={a.id} label={<AttachmentCard attachment={a} />} />)}</List>}
     </GroveStack>;
 }
 
@@ -267,7 +267,7 @@ export function OutgoingAttachments({ files }: { files: DraftFile[] }) {
         {!!images.length && <GroveStack direction="horizontal" gap={2} xstyle={attachmentStyles.strip} role="list" aria-label="첨부 이미지" data-swipe-blocked>
             {images.map((i) => <ImageAttachment key={i.key} name={i.attachment?.name ?? i.file!.name} file={i.file} attachment={i.attachment} />)}
         </GroveStack>}
-        {!!rest.length && <List density="compact" edge="flush">{rest.map((i) => <ListItem key={i.key} label={
+        {!!rest.length && <List density="compact">{rest.map((i) => <ListItem key={i.key} label={
             <AttachmentRow name={i.attachment?.name ?? i.file?.name ?? i.missing?.name ?? ""}
                 detail={`${((i.attachment?.size ?? i.file?.size ?? 0) / 1024).toFixed(1)}KiB`} actions={null} />} />)}</List>}
     </GroveStack>;

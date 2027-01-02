@@ -1,6 +1,6 @@
 import { Stack, StackItem } from "../ui/Stack";
 import { SPLIT_DIVIDER_SIZE, splitStyles } from "./split-layout.stylex";
-import { Divider } from "@astryxdesign/core/Divider";
+import { Divider } from "../ui/Divider";
 import { Text as GroveText } from "../ui/Text";
 import { Button as GroveButton } from "../design/Button";
 import * as stylex from "@stylexjs/stylex";
@@ -18,7 +18,7 @@ import { Icon } from "./icons";
 import { DRAG_PROJECT, parseProjectDrag } from "../state/projectOrder";
 import { SessionActivityIndicator } from "./session-activity/SessionActivityIndicator";
 import { PaneToolsTarget } from "./ui/Controls";
-import { Kbd } from "@astryxdesign/core/Kbd";
+import { Kbd } from "../ui/Kbd";
 import { isActivityAnimated, usePrefs, type Prefs } from "../state/device";
 import { kbdKeys, macShortcuts, shortcutBinding } from "../state/shortcuts";
 import { shortcutWindow } from "./shortcuts/useWorkspaceShortcuts";

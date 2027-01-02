@@ -79,7 +79,7 @@ test("같은 대화의 두 승인 카드가 동시에 눌려도 도구와 모델
     }
 });
 
-test("같은 대화의 분할 입력은 화면별 메모리에만 남고 서로 덮어쓰지 않는다", async ({ page }) => {
+test("같은 대화의 분할 입력은 화면별 기기 사본으로 따로 남고 서로 덮어쓰지 않는다", async ({ page }) => {
     const { left, right } = await shared(page);
     const first = "left independent input";
     const second = "right independent input";
@@ -87,6 +87,9 @@ test("같은 대화의 분할 입력은 화면별 메모리에만 남고 서로 
     await right.getByLabel("메시지 입력").fill(second);
     await expect(left.getByLabel("메시지 입력")).toHaveValue(first);
     await expect(right.getByLabel("메시지 입력")).toHaveValue(second);
-    expect(await page.evaluate(() => JSON.stringify(Object.values(localStorage)))).not.toContain(first);
-    expect(await page.evaluate(() => JSON.stringify(Object.values(localStorage)))).not.toContain(second);
+    await expect.poll(() => page.evaluate((texts) => {
+        const saved = Object.values(localStorage);
+        return texts.map((text) => saved.filter((value) => value.includes(text)).length);
+    }, [first, second])).toEqual([1, 1]);
+    expect(await page.evaluate(([a, b]) => Object.values(localStorage).some((value) => value.includes(a) && value.includes(b)), [first, second])).toBe(false);
 });

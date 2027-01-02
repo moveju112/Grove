@@ -1,4 +1,4 @@
-import { Badge, type BadgeProps } from "@astryxdesign/core/Badge";
+import { Badge, type BadgeProps } from "../ui/Badge";
 import type { ReactNode } from "react";
 
 type Props = Omit<BadgeProps, "label" | "variant"> & { status?: string; children: ReactNode };

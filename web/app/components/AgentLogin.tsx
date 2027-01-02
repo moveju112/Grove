@@ -1,6 +1,6 @@
 import { Stack as GroveStack } from "../ui/Stack";
 import { Heading, Text as GroveText } from "../ui/Text";
-import { Link } from "@astryxdesign/core/Link";
+import { Link } from "../ui/Link";
 import { VisuallyHidden } from "../ui/VisuallyHidden";
 import { Button as GroveButton } from "../design/Button";
 import { useEffect, useRef, useState } from "react";
@@ -267,7 +267,7 @@ function LoginStep({ number, label, children }: { number: number; label: string;
 
 function AuthLink({ url, provider }: { url: string; provider: string }) {
     return <Link xstyle={styles.external} type="label" weight="semibold" href={url} isExternalLink
-        newTabLabel="(새 탭에서 열기)" referrerPolicy="no-referrer">{provider} 인증 페이지 열기</Link>;
+        referrerPolicy="no-referrer">{provider} 인증 페이지 열기</Link>;
 }
 
 function DeviceCode({ code }: { code: string }) {

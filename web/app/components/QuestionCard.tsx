@@ -1,4 +1,4 @@
-import { Card } from "@astryxdesign/core/Card";
+import { Card } from "../ui/Card";
 import { Stack } from "../ui/Stack";
 import { Text } from "../ui/Text";
 import { useId, useRef, useState, type KeyboardEvent } from "react";

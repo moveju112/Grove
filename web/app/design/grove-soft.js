@@ -424,7 +424,6 @@ export const groveSoftTheme = {
         ":hover": {
           "backgroundColor": "var(--hover)"
         },
-        "width": "100%",
         "height": "32px",
         "minHeight": "32px",
         "padding": "0 var(--spacing-2)",
@@ -437,13 +436,21 @@ export const groveSoftTheme = {
           "color": "var(--text)"
         }
       },
+      "variant:navigation+size:md": {
+        "paddingInline": "var(--spacing-3)"
+      },
+      "variant:choice+size:md": {
+        "paddingInline": "var(--spacing-3)"
+      },
+      "variant:menu+size:md": {
+        "paddingInline": "var(--spacing-3)"
+      },
       "variant:navigation+size:lg": {
         "minHeight": "40px",
         "height": "40px",
         "fontSize": "var(--font-size)"
       },
       "variant:choice+size:lg": {
-        "minWidth": "44px",
         "minHeight": "44px",
         "height": "44px"
       },
@@ -456,9 +463,7 @@ export const groveSoftTheme = {
         ":hover": {
           "backgroundColor": "var(--hover)"
         },
-        "width": "32px",
         "height": "32px",
-        "minWidth": "32px",
         "minHeight": "32px",
         "padding": "0",
         ":is([aria-pressed=\"true\"])": {
@@ -469,7 +474,6 @@ export const groveSoftTheme = {
       "variant:send": {
         "width": "36px",
         "height": "36px",
-        "minWidth": "36px",
         "minHeight": "36px",
         "padding": "0",
         "borderRadius": "50%",
@@ -522,7 +526,6 @@ export const groveSoftTheme = {
         ":hover": {
           "backgroundColor": "var(--hover)"
         },
-        "minWidth": "32px",
         "minHeight": "32px",
         "height": "32px",
         "padding": "0 var(--spacing-2)"
@@ -645,8 +648,30 @@ export const groveSoftTheme = {
     },
     "drawer": {
       "base": {
+        "borderWidth": "0",
         "transitionDuration": "280ms",
         "transitionTimingFunction": "var(--motion-ease)"
+      }
+    },
+    "text-input": {
+      "base": {
+        ":focus-within": {
+          "boxShadow": "none"
+        }
+      }
+    },
+    "text-area": {
+      "base": {
+        ":focus-within": {
+          "boxShadow": "none"
+        }
+      }
+    },
+    "selector": {
+      "base": {
+        ":focus-within": {
+          "boxShadow": "none"
+        }
       }
     },
     "icon": {

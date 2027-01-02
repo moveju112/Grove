@@ -1,4 +1,4 @@
-import { Divider } from "@astryxdesign/core/Divider";
+import { Divider } from "../ui/Divider";
 import { useRef, type RefObject } from "react";
 import * as L from "../state/layout";
 import { projectGeometry, type ProjectDivider } from "../state/projectSplits";

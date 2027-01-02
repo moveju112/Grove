@@ -1,7 +1,7 @@
 import { usePendingAction } from "../state/usePendingAction";
 import { StatusBadge } from "../design/StatusBadge";
 import { chatLayout } from "./chat-layout.stylex";
-import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
+import { List as GroveList, ListItem as GroveListItem } from "../ui/List";
 import { Heading, Text as GroveText } from "../ui/Text";
 import { Button as GroveButton } from "../design/Button";
 import { useEffect, useState } from "react";
@@ -105,7 +105,7 @@ function TerminalList({ projectId, open }: { projectId: string; open: Opener }) 
         <Panel data-testid="terminal-list" title={`터미널${terms.length > 0 ? ` · ${terms.length}` : ""}`}>
             <ServerActionButton variant="secondary" density="compact" disabled={creation.busy} onClick={() => void creation.run(create)}>{creation.busy ? "터미널 여는 중…" : "새 터미널"}</ServerActionButton>
             {err && <GroveText as="p" display="block" type="inherit" color="error" role="alert">{err}</GroveText>}
-            <GroveList density="compact" edge="flush" hasDividers>
+            <GroveList density="compact" hasDividers>
                 {terms.map((t) => (
                     <GroveListItem key={t.id} label={<Stack direction="horizontal" align="center" gap={1}>
                         <GroveButton appearance="link" onClick={() => openTerm(t)}>{t.name}</GroveButton>

@@ -10,7 +10,7 @@ const apiTarget = env.GROVE_DEV_API ?? "http://127.0.0.1:7740";
 export default defineConfig(({ mode, isSsrBuild }) => ({
     base: normalizeBasePath(env.GROVE_WEB_BASE),
     plugins: [
-        stylex.vite({ useCSSLayers: true, runtimeInjection: false }),
+        stylex.vite({ useCSSLayers: true, runtimeInjection: false, classNamePrefix: "g" }),
         ...(mode === "test" ? [] : [reactRouter()]),
     ],
     server: {

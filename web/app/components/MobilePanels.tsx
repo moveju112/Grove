@@ -1,6 +1,6 @@
 import { Stack, StackItem } from "../ui/Stack";
 import { Drawer } from "@astryxdesign/core/Drawer";
-import { Divider } from "@astryxdesign/core/Divider";
+import { Divider } from "../ui/Divider";
 import { mobilePanelStyles } from "./mobile-panels.stylex";
 import { Text as GroveText } from "../ui/Text";
 import { Button as GroveButton } from "../design/Button";

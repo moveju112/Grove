@@ -1,5 +1,5 @@
 import { Skeleton } from "../design/Skeleton";
-import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
+import { List as GroveList, ListItem as GroveListItem } from "../ui/List";
 import { Stack as GroveStack } from "../ui/Stack";
 import { Heading as GroveHeading, Text as GroveText } from "../ui/Text";
 import { Button as GroveButton } from "../design/Button";
@@ -59,7 +59,7 @@ function CapacitySection() {
             {c.requests.length === 0 ? (
                 <GroveText as="p" display="block" type="inherit" color="secondary">이 기기에서 실행·대기 중인 요청이 없습니다.</GroveText>
             ) : (
-                <GroveList density="compact" edge="flush" hasDividers>
+                <GroveList density="compact" hasDividers>
                     {c.requests.map((r) => (
                         <GroveListItem key={r.turn_id} data-testid="capacity-request" label={<>
                             <GroveText type="inherit" color="inherit">{r.session_title || "제목 없는 대화"}</GroveText>{" "}

@@ -1,11 +1,11 @@
 import { usePendingAction } from "../state/usePendingAction";
 import { VisuallyHidden } from "../ui/VisuallyHidden";
 import { ChatMessage, ChatMessageBubble } from "@astryxdesign/core/Chat";
-import { Card } from "@astryxdesign/core/Card";
+import { Card } from "../ui/Card";
 import { contentStyles } from "../design/content.stylex";
 import { Select } from "../design/Select";
 import { StatusBadge } from "../design/StatusBadge";
-import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
+import { List as GroveList, ListItem as GroveListItem } from "../ui/List";
 import { Text as GroveText } from "../ui/Text";
 import { Button as GroveButton } from "../design/Button";
 import { AttachmentList, OutgoingAttachments, type Attachment } from "./Attachments";
@@ -53,7 +53,7 @@ import { MessageCopyButton as CopyButton } from "./capabilities/MessageCopyButto
 import { CompactionDetails, CompactionFold, type CompactionRecord } from "./compaction/CompactionDetails";
 import { PendingServerActionButton, ServerActionButton } from "./pwa/ServerActionButton";
 import { Stack } from "../ui/Stack";
-import { Spinner } from "@astryxdesign/core/Spinner";
+import { Spinner } from "../ui/Spinner";
 import { CHAT_COLUMN_WIDTH, chatLayout } from "./chat-layout.stylex";
 import { LoadingBar } from "./LoadingScreen";
 import { AnsweredQuestion, answeredQuestions, QuestionCard } from "./QuestionCard";
@@ -799,7 +799,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                     xstyle={chatLayout.turnStatus} data-testid="turn-status">
                     <Stack direction="horizontal" align="center" gap={2} xstyle={chatLayout.turnStatusSummary}>
                         <Stack gap={0} aria-hidden="true" xstyle={chatLayout.turnStatusIndicator}>
-                            {active.status === "running" ? <Spinner size="md" shade="inherit" /> : <Icon name="clock" size={16} />}
+                            {active.status === "running" ? <Spinner /> : <Icon name="clock" size={16} />}
                         </Stack>
                         <Stack direction="horizontal" align="center" wrap="wrap" gap={2} xstyle={chatLayout.turnStatusSummary}>
                             <GroveText type="supporting" role="status">{active.status === "awaiting_approval"
@@ -1094,7 +1094,7 @@ function FollowupsPanel({ sessionId, running, onError, onEdit }: {
                     : kinds.every((kind) => kind === "queue") ? "실행이 끝나면 순서대로 보냅니다"
                     : "선택한 방식으로 추가 메시지를 보냅니다"}
             </GroveText>
-            <GroveList density="compact" edge="flush" listStyle="decimal">
+            <GroveList density="compact" listStyle="decimal">
                 {items.map((f, i) => (
                     <GroveListItem key={f.id} data-testid="followup" label={<Stack gap={1}>
                         <Stack direction="horizontal" align="start" gap={1.5} xstyle={chatLayout.bar}>

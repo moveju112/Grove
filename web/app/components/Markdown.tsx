@@ -1,9 +1,9 @@
 import { Stack } from "../ui/Stack";
 import { Heading, Text as GroveText } from "../ui/Text";
-import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
-import { Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@astryxdesign/core/Table";
-import { Link } from "@astryxdesign/core/Link";
-import { Divider } from "@astryxdesign/core/Divider";
+import { List as GroveList, ListItem as GroveListItem } from "../ui/List";
+import { Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "../ui/Table";
+import { Link } from "../ui/Link";
+import { Divider } from "../ui/Divider";
 import { Code } from "../ui/Code";
 import { ScrollableArea } from "@astryxdesign/core/ScrollableArea";
 import { contentStyles } from "../design/content.stylex";
@@ -191,7 +191,7 @@ function block(b: Block, k: number): ReactNode {
             return <CodeBlock key={k} lang={b.lang} text={b.text} />;
         case "ul":
             return (
-                <GroveList density="compact" edge="flush" listStyle="disc" key={k}>
+                <GroveList density="compact" listStyle="disc" key={k}>
                     {b.items.map((it, j) => (
                         <GroveListItem key={j} align="first-line" label={inl(it)} />
                     ))}
@@ -199,7 +199,7 @@ function block(b: Block, k: number): ReactNode {
             );
         case "ol":
             return (
-                <GroveList density="compact" edge="flush" listStyle="decimal" start={b.start} key={k}>
+                <GroveList density="compact" listStyle="decimal" start={b.start} key={k}>
                     {b.items.map((it, j) => (
                         <GroveListItem key={j} align="first-line" label={inl(it)} />
                     ))}
@@ -210,9 +210,9 @@ function block(b: Block, k: number): ReactNode {
         case "table":
             return (
                 <ScrollableArea axis="inline" label="답변 표" maxWidth="100%" key={k} data-testid="md-table" xstyle={contentStyles.markdownTableArea}>
-                    <Table density="compact" xstyle={contentStyles.markdownTable(b.head.length)}>
+                    <Table xstyle={contentStyles.markdownTable(b.head.length)}>
                         <TableHeader>
-                            <TableRow isHeaderRow>
+                            <TableRow>
                                 {b.head.map((h, j) => (
                                     <TableHeaderCell scope="col" key={j} xstyle={contentStyles.markdownCell}>{inl(h, true)}</TableHeaderCell>
                                 ))}
