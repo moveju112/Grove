@@ -10,7 +10,6 @@ import { api, isTransportError } from "../../api/client";
 import type { AccountUsageReport } from "../../api/generated";
 import { HintText } from "../../design/HintText";
 import { Button } from "../../design/Button";
-import { usePrefs } from "../../state/device";
 import { absoluteTime } from "../../state/time";
 import { revalidateQuery, subscribeQuery, useQuery } from "../../state/store";
 import { usePageVisible, usePaneVisible } from "../../state/paneVisibility";
@@ -98,7 +97,6 @@ function UsageSummaryPlaceholder({ dock = false }: { dock?: boolean }) {
 export function UsageSummary({ report, failed = false, now = Date.now(), dock = false, onAuthenticate, onOpen }: {
     report: AccountUsageReport; failed?: boolean; now?: number; dock?: boolean; onAuthenticate?: (protocol: string) => void; onOpen?: () => void;
 }) {
-    const prefs = usePrefs();
     const connected = connectedAccounts(report);
     if (connected.length === 0) return null;
     return <Stack as="section" gap={0.5}
@@ -126,7 +124,7 @@ export function UsageSummary({ report, failed = false, now = Date.now(), dock = 
                     const { limit, used, expired } = use;
                     const value = expired ? "갱신 대기" : usedText(used);
                     const label = `${account.name} ${period}`;
-                    const reset = limit.resets_at ? ` · 초기화 ${absoluteTime(limit.resets_at, prefs)}` : "";
+                    const reset = limit.resets_at ? ` · 초기화 ${absoluteTime(limit.resets_at)}` : "";
                     // 모델 전용 주간 한도(예: Fable)는 이름·숫자 없이 주간 막대 아래 같은 폭의 얇은 막대로만 표시하고, 값은 툴팁에 둔다.
                     const models = period === "주간" && !expired ? account.limits.flatMap((item) => {
                         const ended = item.resets_at != null && Date.parse(item.resets_at) <= now;
@@ -143,7 +141,7 @@ export function UsageSummary({ report, failed = false, now = Date.now(), dock = 
                             <HintText type="inherit" color="secondary" hint={`${label} 사용${reset}${detail}`} xstyle={usageStyles.label}>
                                 <ProviderMark protocol={account.protocol} /><VisuallyHidden>{account.name} </VisuallyHidden>{period}
                             </HintText>
-                            <HintText type="inherit" hasTabularNumbers hint={`조회 ${absoluteTime(account.checked_at, prefs)}${reset}`}
+                            <HintText type="inherit" hasTabularNumbers hint={`조회 ${absoluteTime(account.checked_at)}${reset}`}
                                 color={expired ? "secondary" : "primary"}
                                 aria-label={`${label} 사용 ${value}${reset}`} xstyle={usageStyles.value}>
                                 {value}
@@ -204,7 +202,6 @@ export function UsageRail({ report, failed = false, now = Date.now(), expanded, 
 function UsageQuotaCards({ report, failed, now, onAuthenticate }: {
     report: AccountUsageReport; failed: boolean; now: number; onAuthenticate: (protocol: string) => void;
 }) {
-    const prefs = usePrefs();
     const connected = accounts.flatMap(({ protocol }) => report.accounts.filter((account) => account.protocol === protocol));
     return <Stack direction="horizontal" wrap="wrap" xstyle={dashboardStyles.quotaCards} aria-label="OAuth 한도">
         {failed && <GroveText color="warning" xstyle={dashboardStyles.small}>갱신 실패 · 이전 값</GroveText>}
@@ -235,7 +232,7 @@ function UsageQuotaCards({ report, failed, now, onAuthenticate }: {
                     </Stack>
                     {used !== null && <ProgressBar label={`${providerName(account.protocol)} ${limit.label} 사용`} isLabelHidden
                         value={used} variant={severity} data-usage-quota-bar={model ? "model" : "shared"} />}
-                    {limit.resets_at && <GroveText color="secondary" xstyle={model ? dashboardStyles.quotaModelHint : dashboardStyles.hint}>초기화 {absoluteTime(limit.resets_at, prefs)}</GroveText>}
+                    {limit.resets_at && <GroveText color="secondary" xstyle={model ? dashboardStyles.quotaModelHint : dashboardStyles.hint}>초기화 {absoluteTime(limit.resets_at)}</GroveText>}
                 </Stack>;
             }) : account.status === "authentication_required" && <Button type="button" appearance="link" xstyle={usageStyles.authAction} aria-label={`${providerName(account.protocol)} 인증 설정 열기`} onClick={() => onAuthenticate(account.protocol)}>인증 설정 열기</Button>}
             {account.limits.length === 0 && account.protocol !== "claude_code" && <GroveText color="secondary" xstyle={dashboardStyles.small}>현재 사용량 결과 없음</GroveText>}
@@ -244,7 +241,7 @@ function UsageQuotaCards({ report, failed, now, onAuthenticate }: {
                     && (failed || account.status !== "available" || periods.some((period) => !account.limits.some((limit) =>
                         limit.label === period && limit.remaining_percent !== null && (!limit.resets_at || Date.parse(limit.resets_at) > now))))
                     && <Link type="inherit" href="https://claude.ai/settings/usage" target="_blank" rel="noopener noreferrer">Claude에서 확인</Link>}
-                <GroveText color="secondary" xstyle={dashboardStyles.hint}>마지막 조회 {absoluteTime(account.checked_at, prefs)}</GroveText>
+                <GroveText color="secondary" xstyle={dashboardStyles.hint}>마지막 조회 {absoluteTime(account.checked_at)}</GroveText>
             </Stack>
         </Stack>)}
         {connected.length === 0 && <GroveText xstyle={dashboardStyles.small} color="secondary">연결된 OAuth 계정 없음</GroveText>}

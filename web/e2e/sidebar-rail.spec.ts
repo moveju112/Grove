@@ -211,19 +211,14 @@ for (const theme of ["soft", "light-gray", "charcoal"]) {
     });
 }
 
-test("진행 중 표시를 정지로 두면 실행 중인 고리도 돌지 않고, 사용 한도 표시를 끄면 사용량은 아이콘 버튼으로 남는다", async ({ page }) => {
+test("진행 중 표시를 정지로 두면 실행 중인 고리도 돌지 않는다", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await controlVisibility(page, { activityDisplay: "static", showSidebarUsage: false });
+    await controlVisibility(page, { activityDisplay: "static" });
     const queries = await mockNavigation(page);
     await login(page);
     await collapse(page);
     await expect(rail(page).getByTestId("rail-recent-item")).toHaveCount(recent.length);
     expect(await ringOf(page, 0)).toMatchObject({ spinning: false, lines: 1, trackOpacity: "1", width: "2px" });
-    const usageButton = rail(page).getByRole("button", { name: "사용량", exact: true });
-    await expect(usageButton).toBeVisible();
-    await expect(usageButton).toHaveText("");
-    await expect(usageButton.locator("svg")).toHaveCount(1);
-    expect(queries.usage).toBe(0);
 });
 
 for (const theme of ["light", "dark"] as const) {

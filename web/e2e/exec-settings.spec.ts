@@ -1,10 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { join } from "node:path";
-import { apiCall, ensureProfile, login, openProjectSettings, requireToolApproval, script, selectChoice, state } from "./helpers";
+import { apiCall, ensureProfile, login, openProjectSettings, requireToolApproval, script, state } from "./helpers";
 import { frames } from "./fixture";
-
-type Effective = { items: { key: string; effective: unknown; source: string; layers: Record<string, { value: unknown; revision: number }> }[] };
 
 async function setup(page: Page) {
     const root = mkdtempSync(join(state().projA, "exec-settings-"));
@@ -15,54 +13,35 @@ async function setup(page: Page) {
     await login(page);
     await page.getByTestId("project-row").getByRole("button", { name: project.name, exact: true }).click();
     await openProjectSettings(page);
-    await page.getByTestId("settings-menu").getByRole("button", { name: "실행·한도", exact: true }).click();
-    return { project, session, panel: page.getByTestId("exec-settings") };
+    await page.getByTestId("settings-menu").getByRole("button", { name: "원본 설정", exact: true }).click();
+    return { project, session, panel: page.getByTestId("settings") };
 }
 
-test("범위별 셸은 선택 즉시 저장하고 제거된 한도·작업 위치 항목은 표시하지 않는다", async ({ page }) => {
-    const { session, panel } = await setup(page);
-    for (const key of ["exec.max_memory_mb", "exec.max_cpu_seconds", "exec.default_cwd"]) {
+test("셸·한도·대기 시간은 기본값으로 고정하고 화면과 목록에서 묻지 않는다", async ({ page }, info) => {
+    const { panel } = await setup(page);
+    await expect(panel.getByTestId("source-settings")).toBeVisible();
+    const registry = (await apiCall<{ key: string }[]>("GET", "/settings/registry")).map((def) => def.key);
+    const fixed = {
+        "exec.shell": "명령 실행 셸", "runs.max_active": "동시", "runs.provider_max_active": "동시", "runs.account_max_active": "동시",
+        "runs.budget.max_minutes": "시간 예산", "runs.claude_activity_limit": "도구 활동", "approval.ttl_secs": "승인",
+        "memory.interval_minutes": "메모리", "context.input_reserve_tokens": "여유분", "context.compaction_checks": "압축",
+        "context.compact_min_tokens": "압축", "context.auto_compact_max_failures": "압축",
+    };
+    for (const [key, query] of Object.entries(fixed)) {
+        expect(registry).not.toContain(key);
+        await page.getByLabel("설정 검색", { exact: true }).fill(query);
         await expect(panel.getByTestId(`setting-${key}`)).toHaveCount(0);
     }
-    const row = panel.getByTestId("setting-exec.shell");
-    const saved = page.waitForResponse((response) => response.request().method() === "PUT" && response.url().endsWith("/exec.shell"));
-    await selectChoice(row.getByLabel("명령 실행 셸", { exact: true }), "sh");
-    expect((await saved).ok()).toBe(true);
-    await expect(row.getByRole("status").filter({ hasText: /\S/ })).toContainText("저장됨");
-    await expect(panel).toContainText("다음 실행부터 적용");
-    const sessionQuery = `/settings/effective?session_id=${session.id}`;
-    const shell = async () => (await apiCall<Effective>("GET", sessionQuery)).items.find((item) => item.key === "exec.shell")!;
-    expect(await shell()).toMatchObject({ effective: "sh", source: "project" });
-    await apiCall("PUT", `/settings/session/${session.id}/exec.shell`, { expected_revision: 0, value: "bash" });
-    expect((await shell()).effective).toBe("bash");
-    await apiCall("PUT", `/settings/session/${session.id}/exec.shell`, { expected_revision: 1, value: null });
-    expect(await shell()).toMatchObject({ effective: "sh", source: "project" });
-    await expect(row.getByRole("button", { name: "이 범위 값 지우기", exact: true })).toHaveCount(0);
-});
-
-test("격리 선택과 미지원 셸 설명은 없고 지원하는 셸만 표시한다", async ({ page }, info) => {
-    const { panel } = await setup(page);
-    await expect(panel.getByTestId("setting-exec.isolation")).toHaveCount(0);
-    await expect(panel.getByText(/미지원 선택지/)).toHaveCount(0);
-    const registry = await apiCall<{ key: string; options: string[]; unavailable_options?: unknown }[]>("GET", "/settings/registry");
-    expect(registry.some((def) => def.key === "exec.isolation")).toBe(false);
-    expect(registry.find((def) => def.key === "exec.shell")!.unavailable_options).toBeUndefined();
-    await expect(panel.getByRole("combobox", { name: "명령 실행 셸", exact: true })).toContainText("기본 셸");
-    await expect(panel).toContainText("다음 실행부터 적용");
-    await expect(panel).toContainText("파일·네트워크 접근은 제한하지 않아요");
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.screenshot({ path: info.outputPath("exec-settings-390.png") });
+    await page.screenshot({ path: info.outputPath("context-settings-390.png") });
 });
 
-test("화면에서 셸을 바꿔도 승인 대상은 고정되고 다음 계획만 새 값을 사용한다", async ({ page }) => {
-    const { session, panel } = await setup(page);
+test("셸을 바꿔도 승인 대상은 고정되고 다음 계획만 새 값을 사용한다", async ({ page }) => {
+    const { project, session } = await setup(page);
     const profile = await ensureProfile();
+    let revision = 0;
     const save = async (value: string) => {
-        const row = panel.getByTestId("setting-exec.shell");
-        const saved = page.waitForResponse((response) => response.request().method() === "PUT" && response.url().endsWith("/exec.shell"));
-        await selectChoice(row.getByLabel("명령 실행 셸", { exact: true }), value);
-        expect((await saved).ok()).toBe(true);
-        await expect(row.getByRole("status").filter({ hasText: /\S/ })).toContainText("저장됨");
+        await apiCall("PUT", `/settings/project/${project.id}/exec.shell`, { expected_revision: revision++, value });
     };
     type Call = { id: string; revision: number; target: { shell: string; limits?: unknown }; result: { stdout: string } };
     type Turn = { status: string; tool_calls: Call[] };
@@ -84,8 +63,6 @@ test("화면에서 셸을 바꿔도 승인 대상은 고정되고 다음 계획�
     const old = await plan();
     expect(old.call.target.shell).toBe("sh");
     expect(old.call.target.limits).toBeUndefined();
-    await page.mouse.move(0, 0);
-    await expect(page.getByRole("tooltip")).toHaveCount(0);
     await save("bash");
     const completed = await approve(old);
     expect(completed.target).toEqual(old.call.target);

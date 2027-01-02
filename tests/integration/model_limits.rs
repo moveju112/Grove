@@ -38,11 +38,11 @@ async fn cancel(s: &TestServer, turn: &str) {
 #[tokio::test]
 async fn defaults_allow_ten_concurrent_calls_and_queue_the_eleventh() {
     let s = TestServer::start().await;
-    let (status, registry) = s.get("/api/v1/settings/registry").await;
+    let (status, settings) = s.get("/api/v1/settings/effective").await;
     assert_eq!(status, StatusCode::OK);
     for key in ["runs.max_active", "runs.provider_max_active", "runs.account_max_active"] {
-        let setting = registry.as_array().unwrap().iter().find(|setting| setting["key"] == key).unwrap();
-        assert_eq!(setting["default"], 10, "{key}");
+        let setting = settings["items"].as_array().unwrap().iter().find(|setting| setting["key"] == key).unwrap();
+        assert_eq!(setting["effective"], 10, "{key}");
     }
     let f = Fixture::start().await;
     let p = profile(&s, &f, "synthetic-default-account").await;

@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { apiCall, ensureProfile, login, openSettings, selectChoice } from "./helpers";
 
 type Effective = { items: { key: string; effective: unknown; layers: Record<string, { value: unknown; revision: number }> }[] };
-const timeBudget = async () => (await apiCall<Effective>("GET", "/settings/effective")).items.find((item) => item.key === "runs.budget.max_minutes")!;
+const idleSummary = async () => (await apiCall<Effective>("GET", "/settings/effective")).items.find((item) => item.key === "context.auto_clear_minutes")!;
 
 for (const width of [390, 1280]) {
     test.describe(`${width}px 설정 구분`, () => {
@@ -119,7 +119,7 @@ for (const width of [390, 1280]) {
 
         test("로컬 환경과 데몬 설정은 목록·검색·저장 대상이 섞이지 않는다", async ({ page }, info) => {
             await ensureProfile();
-            const before = await timeBudget();
+            const before = await idleSummary();
             const writes: string[] = [];
             page.on("request", (request) => {
                 if (request.method() === "PUT" && new URL(request.url()).pathname.startsWith("/api/v1/settings/")) writes.push(request.url());
@@ -156,22 +156,22 @@ for (const width of [390, 1280]) {
                 await expect(settings.getByTestId(`setting-${id}`)).toHaveCount(0);
             }
             try {
-                await settings.getByLabel("설정 검색", { exact: true }).fill("요청당 시간 예산");
-                const row = settings.getByTestId("setting-runs.budget.max_minutes");
+                await settings.getByLabel("설정 검색", { exact: true }).fill("idle 뒤 이전 대화");
+                const row = settings.getByTestId("setting-context.auto_clear_minutes");
                 await expect(row).toContainText("서버 전체");
                 const value = width;
-                await row.getByLabel("요청당 시간 예산(분)", { exact: true }).fill(String(value));
-                await row.getByLabel("요청당 시간 예산(분)", { exact: true }).blur();
-                await expect.poll(async () => (await timeBudget()).effective).toBe(value);
+                await row.getByLabel("idle 뒤 이전 대화 요약(분)", { exact: true }).fill(String(value));
+                await row.getByLabel("idle 뒤 이전 대화 요약(분)", { exact: true }).blur();
+                await expect.poll(async () => (await idleSummary()).effective).toBe(value);
                 await page.screenshot({ path: info.outputPath(`daemon-settings-${width}.png`) });
                 await local.click();
                 await expect(settings.getByRole("combobox", { name: "테마", exact: true })).toHaveAttribute("data-selected-value", "dark");
-                await settings.getByLabel("설정 검색", { exact: true }).fill("요청당 시간 예산");
-                await expect(settings.getByTestId("setting-runs.budget.max_minutes")).toHaveCount(0);
-                expect((await timeBudget()).effective).toBe(value);
+                await settings.getByLabel("설정 검색", { exact: true }).fill("idle 뒤 이전 대화");
+                await expect(settings.getByTestId("setting-context.auto_clear_minutes")).toHaveCount(0);
+                expect((await idleSummary()).effective).toBe(value);
             } finally {
-                const current = await timeBudget();
-                await apiCall("PUT", "/settings/server/-/runs.budget.max_minutes", {
+                const current = await idleSummary();
+                await apiCall("PUT", "/settings/server/-/context.auto_clear_minutes", {
                     expected_revision: current.layers.server?.revision ?? 0, value: before.layers.server?.value ?? null,
                 });
             }

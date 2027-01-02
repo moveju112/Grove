@@ -3,7 +3,6 @@ import { Text } from "../../ui/Text";
 import { useEffect, useRef, useState } from "react";
 import * as stylex from "@stylexjs/stylex";
 import type { UsageDashboard } from "../../api/generated";
-import { usePrefs } from "../../state/device";
 import { absoluteTime } from "../../state/time";
 import { compact, freshInput, number, speed, tokens } from "./dashboardModel";
 import { dashboardStyles as styles } from "./dashboard.stylex";
@@ -13,7 +12,6 @@ export function UsageCharts({ report }: { report: UsageDashboard }) {
     const [selection, setSelection] = useState<{ from: string; index: number } | null>(null);
     const [width, setWidth] = useState(400);
     const plot = useRef<SVGSVGElement>(null);
-    const prefs = usePrefs();
     useEffect(() => {
         const element = plot.current;
         if (!element) return;
@@ -31,7 +29,7 @@ export function UsageCharts({ report }: { report: UsageDashboard }) {
     const labelStep = Math.max(1, Math.ceil(series.length / 8));
     const groups = series.filter((_, i) => i % labelStep === 0);
     const label = (at: string) => new Date(at).toLocaleString(undefined, report.interval === "hour"
-        ? { hour: "numeric", minute: "2-digit", hour12: prefs.clock === "system" ? undefined : prefs.clock === "12h" }
+        ? { hour: "numeric", minute: "2-digit" }
         : { month: "numeric", day: "numeric" });
     const choose = (index: number) => setSelection({ from: report.from, index });
     const m = report.total;
@@ -65,7 +63,7 @@ export function UsageCharts({ report }: { report: UsageDashboard }) {
                         {bucket && <line x1={(selected + 0.5) * step} x2={(selected + 0.5) * step} y1={0} y2={140} stroke="var(--muted)" strokeDasharray="2 3" />}
                         {series.map((point, i) => <rect key={point.start} x={i * step} y={0} width={step} height={140}
                             {...stylex.props(styles.bucket)} role="button" tabIndex={i === selected ? 0 : -1}
-                            aria-label={`${absoluteTime(point.start, prefs)} · ${number(tokens(point.total))} 토큰 · ${speed(point.total.tok_per_second)} tok/s`}
+                            aria-label={`${absoluteTime(point.start)} · ${number(tokens(point.total))} 토큰 · ${speed(point.total.tok_per_second)} tok/s`}
                             onClick={() => choose(i)} onFocus={() => choose(i)} onKeyDown={(event) => {
                                 if (!["ArrowLeft", "ArrowRight", "Home", "End", "Enter", " "].includes(event.key)) return;
                                 event.preventDefault();
@@ -80,7 +78,7 @@ export function UsageCharts({ report }: { report: UsageDashboard }) {
                 </Stack>
             </Stack>
             {bucket && <Stack as="output" xstyle={styles.selected} aria-live="polite" paddingBlockStart={2}>
-                {absoluteTime(bucket.start, prefs)} · {number(tokens(bucket.total))} 토큰 · {speed(bucket.total.tok_per_second)} tok/s
+                {absoluteTime(bucket.start)} · {number(tokens(bucket.total))} 토큰 · {speed(bucket.total.tok_per_second)} tok/s
             </Stack>}
         </Stack>
         <Stack xstyle={styles.composition}>

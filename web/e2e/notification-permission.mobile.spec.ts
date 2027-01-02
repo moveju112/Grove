@@ -55,9 +55,9 @@ test.describe("Android 앱 알림 권한 안내", () => {
                 .subscriptions.find((item) => item.endpoint === endpoint)?.revision ?? 0;
             await expect.poll(revision).toBeGreaterThan(0);
             const previousRevision = await revision();
-            await selectChoice(panel.getByRole("combobox", { name: "알림 진동", exact: true }), "false");
+            await selectChoice(panel.getByRole("combobox", { name: "알림 소리", exact: true }), "off");
             await expect(panel.getByRole("combobox", { name: "앱을 닫아도 완료 알림", exact: true })).toHaveAttribute("data-selected-value", "true");
-            await expect.poll(revision).toBeGreaterThan(previousRevision);
+            expect(await revision()).toBe(previousRevision);
             await expect(guide).toHaveCount(0);
         } finally {
             await apiCall("DELETE", `/web-push?endpoint=${encodeURIComponent(endpoint)}`, undefined, token);

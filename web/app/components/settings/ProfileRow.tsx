@@ -143,7 +143,7 @@ export function ProfileRow({ profile: p, profiles, secrets, run }: {
                     <DetailDialog label={`${p.name} 상세 설정`} title={`${p.name} 상세 설정`} trigger="상세 설정" showExpand={false} appearance="plain">
                         <CheckDetail profile={p} />
                         <Stack gap={5} paddingBlockStart={2}>
-                            <ProfileCapabilities profile={p} />
+                            {!ACCOUNT_PROTOCOLS.has(p.protocol) && <ProfileCapabilities profile={p} />}
                             <ProfileContextPolicy profile={p} />
                             <ProfileFallback profile={p} profiles={profiles} />
                         </Stack>

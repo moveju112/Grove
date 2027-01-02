@@ -6,7 +6,6 @@ import type { Turn } from "../api/generated";
 import { Button } from "../design/Button";
 import { CodeBlock } from "../design/CodeBlock";
 import { contentStyles } from "../design/content.stylex";
-import { usePrefs } from "../state/device";
 import { useLive } from "../state/store";
 import { timelineTime } from "../state/time";
 import { CreationDialog } from "./create/CreationDialog";
@@ -55,10 +54,9 @@ export function TurnEndRecord({ status, error, compact = false, evidence }: {
 function EndRecordContent({ status, error: e, evidence, onClose }: {
     status: string; error: EndErrorData; evidence?: Turn["evidence"]; onClose: () => void;
 }) {
-    const prefs = usePrefs("clock", "timeStyle");
     const timeZone = useLive((live) => live.serverTimeZone ?? "UTC");
-    const progress = e.last_progress_at ? timelineTime(e.last_progress_at, prefs, timeZone) : null;
-    const ended = e.at ? timelineTime(e.at, prefs, timeZone) : null;
+    const progress = e.last_progress_at ? timelineTime(e.last_progress_at, timeZone) : null;
+    const ended = e.at ? timelineTime(e.at, timeZone) : null;
     const day = progress?.day && ended?.day && progress.day !== ended.day ? "" : ended?.day || progress?.day;
     const userStopped = status === "cancelled" && e.code === "user_stop";
     const title = userStopped ? "사용자가 요청을 중지했어요" : titles[status] ?? "요청이 종료됐어요";
@@ -113,7 +111,7 @@ function EndRecordContent({ status, error: e, evidence, onClose }: {
                 {e.provider_stream && <Text>Codex 이벤트: <code>{e.provider_stream.event}</code></Text>}
                 {e.provider_stream?.code && <Text>Codex 오류 코드: <code>{e.provider_stream.code}</code></Text>}
                 {e.provider_stream?.incomplete_reason && <Text>미완료 사유: <code>{e.provider_stream.incomplete_reason}</code></Text>}
-                {e.settings?.provider_timeout_secs != null && <Text>모델 응답 대기 한도: {e.settings.provider_timeout_secs}초 (설정 › 모델·키 › 모델 프로필 › 상세 설정에서 변경)</Text>}
+                {e.settings?.provider_timeout_secs != null && <Text>모델 응답 대기 한도: {e.settings.provider_timeout_secs}초 (API로 연결한 모델은 설정 › 모델·키 › 모델 프로필 › 상세 설정에서 변경)</Text>}
             </Stack>}
             {e.scope && <EndScopeWarnings scope={e.scope} />}
             {evidence && "corrupt" in evidence && <Text>손상된 중단 시점 기록({evidence.kind})은 표시할 수 없으며 원본은 보존합니다.</Text>}

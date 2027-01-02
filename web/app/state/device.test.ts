@@ -20,16 +20,13 @@ describe("터미널 여러 줄 붙여넣기 확인의 기기 설정", () => {
     });
 });
 
-describe("탐색 영역 사용량 표시의 기기 설정", () => {
-    it("기존 기기와 잘못된 저장값은 표시하고 명시적인 숨김만 보존한다", () => {
-        saved({ theme: "dark" });
-        expect(loadPrefs()).toMatchObject({ showSidebarUsage: true, theme: "dark" });
-        saved({ showSidebarUsage: false });
-        expect(loadPrefs().showSidebarUsage).toBe(false);
-        for (const showSidebarUsage of [null, 0, "false", {}]) {
-            saved({ showSidebarUsage });
-            expect(loadPrefs().showSidebarUsage).toBe(true);
-        }
+describe("없애거나 기본값으로 고정한 설정", () => {
+    it("예전 저장값을 읽지도 다시 저장하지도 않는다", () => {
+        const removed = { clock: "12h", timeStyle: "relative", notifyVibrate: false, showSidebarUsage: false, noticeErrorSeconds: 0 };
+        saved({ theme: "dark", ...removed });
+        const prefs = loadPrefs();
+        expect(prefs.theme).toBe("dark");
+        for (const key of Object.keys(removed)) expect(prefs).not.toHaveProperty(key);
     });
 });
 
@@ -100,7 +97,7 @@ describe("실행 중 보내기 방식의 기기 설정", () => {
 describe("알림의 기기 설정", () => {
     it("저장된 선택이 없는 알림은 모두 켜고 저장된 끄기는 보존한다", () => {
         vi.stubGlobal("localStorage", { getItem: () => null });
-        const enabled = { notifyDone: true, notifyApproval: true, notifyServer: true, notifyVibrate: true, notifyPush: true };
+        const enabled = { notifyDone: true, notifyApproval: true, notifyServer: true, notifyPush: true };
         expect(loadPrefs()).toMatchObject({ ...enabled, notifySound: "chime" });
         for (const key of Object.keys(enabled)) {
             saved({ theme: "dark", [key]: false });
@@ -121,12 +118,21 @@ describe("알림 소리의 기기 설정", () => {
 describe("상단 알림의 기기 설정", () => {
     it("저장값이 없거나 잘못되면 20초로 읽고 표시 안 함과 고른 시간은 보존한다", () => {
         vi.stubGlobal("localStorage", { getItem: () => null });
-        const base = { noticeErrorSeconds: 20, noticeQuestionSeconds: 20, noticeDoneSeconds: 20 };
-        expect(loadPrefs()).toMatchObject(base);
-        saved({ theme: "dark", noticeErrorSeconds: 0, noticeQuestionSeconds: 60, noticeDoneSeconds: 5 });
-        expect(loadPrefs()).toMatchObject({ theme: "dark", noticeErrorSeconds: 0, noticeQuestionSeconds: 60, noticeDoneSeconds: 5 });
-        saved({ noticeErrorSeconds: 7, noticeQuestionSeconds: "20", noticeDoneSeconds: null });
-        expect(loadPrefs()).toMatchObject(base);
+        expect(loadPrefs().noticeSeconds).toBe(20);
+        for (const [noticeSeconds, expected] of [[0, 0], [60, 60], [7, 20], ["20", 20], [null, 20]]) {
+            saved({ noticeSeconds, noticeErrorSeconds: 5 });
+            expect(loadPrefs().noticeSeconds).toBe(expected);
+        }
+    });
+    it("종류마다 따로 두던 시간은 가장 긴 값으로 합치고 모두 껐을 때만 끈다", () => {
+        saved({ noticeErrorSeconds: 0, noticeQuestionSeconds: 60, noticeDoneSeconds: 5 });
+        expect(loadPrefs().noticeSeconds).toBe(60);
+        saved({ noticeErrorSeconds: 10, noticeQuestionSeconds: 10, noticeDoneSeconds: 10 });
+        expect(loadPrefs().noticeSeconds).toBe(10);
+        saved({ noticeErrorSeconds: 0, noticeQuestionSeconds: 0, noticeDoneSeconds: 0 });
+        expect(loadPrefs().noticeSeconds).toBe(0);
+        saved({ noticeErrorSeconds: 0 });
+        expect(loadPrefs().noticeSeconds).toBe(20);
     });
 });
 

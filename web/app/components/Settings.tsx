@@ -10,7 +10,7 @@ import { HelpTip } from "./HelpTip";
 import { ApiError, PROTOCOL, api, logout } from "../api/client";
 import { ServerActionButton } from "./pwa/ServerActionButton";
 import type { Definition, DefinitionDetail, ModelProfile, SecretInfo } from "../api/generated";
-import { activityDisplayOptions, isActivityAnimated, vineSizeOptions, vineStyleOptions, NOTICE_SECONDS, type NoticeSeconds, type Prefs, loadPrefs, navigationLayoutOptions, progressVisibilityOptions, savePrefs, themeOptions, topNoticeKinds, usePrefs, VINE_GROUPS } from "../state/device";
+import { activityDisplayOptions, isActivityAnimated, vineSizeOptions, vineStyleOptions, NOTICE_SECONDS, type NoticeSeconds, type Prefs, loadPrefs, navigationLayoutOptions, progressVisibilityOptions, savePrefs, themeOptions, usePrefs, VINE_GROUPS } from "../state/device";
 import { PushNotifications, PushStatusContext } from "./PushNotifications";
 import { AppNotificationPermission } from "./AppNotificationPermission";
 import { NotificationTests } from "./NotificationTests";
@@ -21,6 +21,7 @@ import { invalidate, useLive, useQuery } from "../state/store";
 import { type SettingDef, type SettingsTarget, ScopedSettings, isRoleProfile, useEffectiveSettings, useModelProfiles } from "./ScopedSettings";
 import { RoleModelChoice } from "./settings/RoleModelChoice";
 import { isWorkflowSetting, WorkflowSettings } from "./settings/WorkflowSettings";
+import { settingShown } from "./settings/visibility";
 import { DeviceConnections } from "./Pairing";
 import { HostSettings } from "./Hosts";
 import { ProfileRow } from "./settings/ProfileRow";
@@ -30,9 +31,6 @@ import { useAutosave } from "./settings/useAutosave";
 import { AutosaveStatus } from "./settings/AutosaveStatus";
 import { DiagnosticsBundle } from "./DiagnosticsBundle";
 import { SourceSettings } from "./source-settings/SourceSettings";
-import { TurnTimingSetting } from "./turn-timing/TurnTimingSetting";
-import { ExecSettings } from "./exec-settings/ExecSettings";
-import { isExecSetting } from "../api/execSettings";
 import { BrowserCapabilitiesSettings, currentNotificationIssue, useBrowserCapabilities } from "./capabilities/BrowserCapabilities";
 import { requestNotificationAccess } from "./capabilities/browser";
 import { UpdateSettings } from "./update/UpdateSettings";
@@ -66,7 +64,7 @@ const MENUS: [Menu, string][] = [
     ["workflow", "워크플로우·메모리"],
     ["agents", "위임 에이전트"],
     ["permissions", "도구·권한"],
-    ["execution", "실행·한도"],
+    ["execution", "원본 설정"],
     ["display", "화면·입력"],
     ["notifications", "알림"],
     ["shortcuts", "단축키"],
@@ -91,7 +89,6 @@ export const ITEMS: Item[] = [
     { id: "profiles", menu: "model", label: "모델 프로필", keywords: "model provider endpoint url 모델 timeout temperature max_tokens", scope: "서버 전체" },
     { id: "definitions", menu: "agents", label: "위임 에이전트", keywords: "agent workflow prompt 지침", scope: "서버 전체" },
     { id: "source-settings", menu: "execution", label: "원본 Claude/Codex 설정", keywords: "원본 출처 읽기 전용 claude codex source settings 스킬 skill hook", scope: "전역·프로젝트" },
-    { id: "exec-settings", menu: "execution", label: "명령 실행", keywords: "exec shell bash sh 셸 대화", scope: "전역·프로젝트" },
     { id: "theme", menu: "display", label: "테마", keywords: `dark light 다크 라이트 색 ${themeOptions.map(({ label }) => label).join(" ")}`, scope: "이 기기" },
     { id: "navigation-layout", menu: "display", label: "화면 배치", keywords: "layout landscape portrait monitor 가로 세로 모드 모니터 사이드바 하단 패널 탐색", scope: "이 기기" },
     { id: "font", menu: "display", label: "글자 크기", keywords: "font size 글꼴", scope: "이 기기" },
@@ -100,10 +97,8 @@ export const ITEMS: Item[] = [
     { id: "shortcuts", menu: "shortcuts", label: "키보드 단축키", keywords: "keyboard shortcut preset ctrl cmd control 단축키 프리셋 키보드 새 세션 탭 닫기", scope: "이 기기" },
     { id: "running-send", menu: "display", label: "실행 중 보내기 방식", keywords: "followup queue steer interrupt 채팅 추가 메시지 대기열 합치기 반영 중단", scope: "이 기기" },
     { id: "recent", menu: "display", label: "최근 항목 시간 범위", keywords: "recent window 최근 범위 분 시간 오늘", scope: "이 기기" },
-    { id: "sidebar-usage", menu: "display", label: "탐색 영역 사용량", keywords: "usage limit quota 사용량 한도 5시간 주간 사이드바 탐색 좌측 하단 claude codex", scope: "이 기기" },
     { id: "notify", menu: "notifications", label: "알림·소리", keywords: "notification alert sound 알림 소리 완료 승인 예약 업데이트", scope: "이 기기" },
     { id: "top-notice", menu: "notifications", label: "상단 알림", keywords: "top banner toast notice 상단 알림 배너 카드 오류 에러 질문 답변 완료 표시 시간 초 끄기 자동 닫힘", scope: "이 기기" },
-    { id: "time", menu: "display", label: "시간 표시", keywords: "time clock 24 12 시계 시각 상대 날짜 턴 경과 소요 대기", scope: "이 기기" },
     { id: "transcript", menu: "display", label: "대화 표시", keywords: "진행사항 보기 진행 설명 완료 시 접기 도구 작업 CLI progress", scope: "이 기기" },
     { id: "leaves", menu: "display", label: "진행 중 효과", keywords: "대기 중 새싹 표시 잎 애니메이션 정지 표시 숨김 상단 탭 링 효과 모양 자라는 줄기 잎 무리 수 잎 무리 길이 잎 크기 잎 회전 속도", scope: "이 기기" },
     { id: "devices", menu: "devices", label: "기기·등록 링크", keywords: "device token pair 등록 기기 토큰 QR 링크 페어링 폐기 분실", scope: "서버 전체" },
@@ -128,7 +123,7 @@ export function Settings({ projectId, projectName, sessionId, initialMenu }: {
     const target: SettingsTarget = { projectId, projectName, sessionId, sessionTitle: session.data?.title };
     // 서버 설정 값과 모델 목록은 항목 정의에 의존하지 않는다. 정의를 받은 뒤 각 행이 요청하지 않도록 화면 진입 시 함께 시작하고,
     // 같은 cache key를 각 행이 공유한다.
-    useEffectiveSettings(target, area === "daemon");
+    const effective = useEffectiveSettings(target, area === "daemon");
     useModelProfiles(area === "daemon");
 
     // 직접 링크(#setting-<key>): 해당 메뉴를 열고 그 항목으로 이동한다(SETTINGS-021).
@@ -146,13 +141,13 @@ export function Settings({ projectId, projectName, sessionId, initialMenu }: {
     const matchesArea = (item: Item) => (item.scope === "이 기기" ? "local" : "daemon") === area;
     const results = useMemo(() => (needle ? ITEMS.filter((i) => (i.scope === "이 기기" ? "local" : "daemon") === area
         && (i.label + " " + i.keywords).toLowerCase().includes(needle)) : null), [area, needle]);
-    const serverDefs = area === "daemon" ? (registry.data ?? []).filter((d) =>
+    const serverDefs = area === "daemon" ? (registry.data ?? []).filter((d) => (d.key === link.key || settingShown(d.key, effective.data?.items))).filter((d) =>
         needle ? (d.label + " " + d.keywords + " " + d.description).toLowerCase().includes(needle) : settingMenu(d) === menu,
     ) : [];
     const roleModels = serverDefs.filter((d) => isRoleProfile(d.key));
     const agentModelMatches = roleModels.some((d) => settingMenu(d) === "agents");
     const workflowKeys = serverDefs.filter((d) => isWorkflowSetting(d.key)).map((d) => d.key);
-    const standaloneDefs = serverDefs.filter((d) => !isWorkflowSetting(d.key) && !isRoleProfile(d.key) && !isExecSetting(d));
+    const standaloneDefs = serverDefs.filter((d) => !isWorkflowSetting(d.key) && !isRoleProfile(d.key));
     const visible = (id: string) => results ? results.some((r) => r.id === id)
         : ITEMS.some((i) => i.id === id && matchesArea(i) && i.menu === menu);
     const total = (results?.length ?? 0) + (needle ? serverDefs.length : 0);
@@ -206,17 +201,14 @@ export function Settings({ projectId, projectName, sessionId, initialMenu }: {
                         <Heading level={4} color="inherit">워크플로우 정의</Heading>
                         <Definitions target={target} kind="workflow" defs={[]} onLinkReady={onLinkReady} />
                     </Stack>} /></Section>}
-                {standaloneDefs.length > 0 && <ScopedSettings grouped defs={standaloneDefs} target={target}
+                {standaloneDefs.length > 0 && <ScopedSettings grouped defs={standaloneDefs} registry={registry.data} target={target}
                     linkedKey={link.key} onLinkReady={onLinkReady} />}
                 {visible("secrets") && <Section item="secrets"><Secrets /></Section>}
                 {visible("profiles") && <Section item="profiles"><Profiles /></Section>}
                 {(visible("definitions") || agentModelMatches) && <Section item="definitions"><Definitions target={target} kind="agent"
                     defs={registry.data ?? []} modelSearch={needle && agentModelMatches ? needle : undefined} linkedKey={link.key} hasLinkError={Boolean(link.error)} onLinkReady={onLinkReady} /></Section>}
-                {(visible("exec-settings") || serverDefs.some(isExecSetting)) && <Section item="exec-settings"><ExecSettings
-                    linkedKey={link.key} onLinkReady={onLinkReady}
-                    defs={(needle && visible("exec-settings") ? registry.data ?? [] : serverDefs).filter(isExecSetting)} target={target} /></Section>}
                 {visible("source-settings") && <Section item="source-settings"><SourceSettings projectId={projectId} /></Section>}
-                {(["theme", "design", "navigation-layout", "font", "enter", "terminal-paste", "shortcuts", "running-send", "recent", "sidebar-usage", "notify", "top-notice", "time", "transcript", "leaves"] as const).some(visible)
+                {(["theme", "design", "navigation-layout", "font", "enter", "terminal-paste", "shortcuts", "running-send", "recent", "notify", "top-notice", "transcript", "leaves"] as const).some(visible)
                     && <DisplayPrefs show={visible} />}
                 {visible("devices") && <Section item="devices"><DeviceConnections /></Section>}
                 {visible("hosts") && <Section item="hosts"><HostSettings /></Section>}
@@ -364,12 +356,6 @@ function DisplayPrefs({ show }: {
                     </fieldset>
                 </Section>
             )}
-            {show("sidebar-usage") && (
-                <Section item="sidebar-usage">
-                    <BooleanSelect label="사용량 표시" hideLabel trueLabel="표시" falseLabel="숨김"
-                        value={p.showSidebarUsage} onChange={(value) => set({ ...p, showSidebarUsage: value })} />
-                </Section>
-            )}
             {show("notify") && (
                 <Section item="notify">
                     <NotifyPrefs prefs={p} set={set} />
@@ -377,24 +363,10 @@ function DisplayPrefs({ show }: {
             )}
             {show("top-notice") && (
                 <Section item="top-notice">
-                    {topNoticeKinds.map(([key, label]) => (
-                        <Select key={key} label={label} value={String(p[key])}
-                            onChange={(value) => set({ ...p, [key]: Number(value) as NoticeSeconds })}
-                            options={NOTICE_SECONDS.map((seconds) => ({ value: String(seconds),
-                                label: seconds === 0 ? "표시 안 함" : seconds === 60 ? "1분 표시" : `${seconds}초 표시` }))} />
-                    ))}
-                </Section>
-            )}
-            {show("time") && (
-                <Section item="time">
-                    <Select label="시계 형식" value={p.clock}
-                        onChange={(value) => set({ ...p, clock: value as Prefs["clock"] })}
-                        options={[{ value: "system", label: "시스템" }, { value: "24h", label: "24시간" },
-                            { value: "12h", label: "12시간(오전/오후)" }]} />
-                    <Select label="지난 시각 표시" value={p.timeStyle}
-                        onChange={(value) => set({ ...p, timeStyle: value as Prefs["timeStyle"] })}
-                        options={[{ value: "absolute", label: "날짜·시각" }, { value: "relative", label: "상대 시간(7일 이내)" }]} />
-                    <TurnTimingSetting />
+                    <Select label="상단 알림" hideLabel value={String(p.noticeSeconds)}
+                        onChange={(value) => set({ ...p, noticeSeconds: Number(value) as NoticeSeconds })}
+                        options={NOTICE_SECONDS.map((seconds) => ({ value: String(seconds),
+                            label: seconds === 0 ? "표시 안 함" : seconds === 60 ? "1분 표시" : `${seconds}초 표시` }))} />
                 </Section>
             )}
             {show("transcript") && (
@@ -482,7 +454,6 @@ function NotifyPrefs({ prefs: p, set }: { prefs: Prefs; set: (n: Prefs) => void 
                     set({ ...p, notifySound });
                     if (notifySound !== "off") { try { playAttentionSound(notifySound); } catch { /* 미리 듣기가 막혀도 선택은 저장한다. */ } }
                 }} />
-            <BooleanSelect label="알림 진동" value={p.notifyVibrate} onChange={(value) => set({ ...p, notifyVibrate: value })} />
             <PushNotifications enabled={p.notifyPush} onChange={(on) => void toggle("notifyPush", on)} />
             <Text as="p" display="block" type="supporting" color="inherit" data-testid="notify-permission">브라우저 알림 권한: {capabilities && !capabilities.secureContext ? "보안 컨텍스트 필요(HTTPS·localhost)" : PERMISSION_LABEL[permission]}</Text>
             <AppNotificationPermission request={appPermissionRequest} />

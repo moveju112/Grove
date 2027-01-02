@@ -12,12 +12,11 @@ export const PushStatusContext = createContext<PushStatus | null>(null);
 
 let pending = Promise.resolve();
 
-export function usePushSync(enabled: boolean, vibrate: boolean, blocked: boolean): PushStatus {
+export function usePushSync(enabled: boolean, blocked: boolean): PushStatus {
     const [permission, setPermission] = useState(notificationPermission);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [attempt, setAttempt] = useState(0);
-    const syncedVibration = useRef<boolean | undefined>(undefined);
     const handledAttempt = useRef(0);
     const refreshPermission = () => setPermission(notificationPermission());
 
@@ -48,23 +47,17 @@ export function usePushSync(enabled: boolean, vibrate: boolean, blocked: boolean
         let disposed = false;
         const current = () => {
             if (disposed || !isLoggedIn() || authGeneration() !== epoch) return false;
-            const prefs = loadPrefs();
-            return prefs.notifyPush === enabled && (!enabled || prefs.notifyVibrate === vibrate);
+            return loadPrefs().notifyPush === enabled;
         };
         void navigator.serviceWorker.ready.then((registration) => {
             if (!current()) return;
             setBusy(true);
             const reconcile = async () => {
                 if (!current()) return;
-                const updateVibration = handledAttempt.current !== attempt
-                    || (syncedVibration.current !== undefined && syncedVibration.current !== vibrate);
-                if (await syncPush(registration, enabled, vibrate, updateVibration, current)) {
+                if (await syncPush(registration, enabled, handledAttempt.current !== attempt, current)) {
                     if (current()) setError("최근 푸시 전달에 실패했습니다.");
                 }
-                if (current()) {
-                    syncedVibration.current = enabled ? vibrate : undefined;
-                    handledAttempt.current = attempt;
-                }
+                if (current()) handledAttempt.current = attempt;
             };
             const run = pending.then(async () => {
                 if (navigator.locks) await navigator.locks.request("grove-web-push", reconcile);
@@ -76,7 +69,7 @@ export function usePushSync(enabled: boolean, vibrate: boolean, blocked: boolean
             if (current()) setError(e instanceof Error ? e.message : "푸시 설정을 적용하지 못했습니다.");
         }).finally(() => { if (current()) setBusy(false); });
         return () => { disposed = true; };
-    }, [enabled, vibrate, blocked, permission, attempt]);
+    }, [enabled, blocked, permission, attempt]);
 
     return { busy, error, refreshPermission, retry: () => setAttempt((n) => n + 1) };
 }

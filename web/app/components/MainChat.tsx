@@ -64,7 +64,7 @@ export function MainAnswerMessage({ answer, at, open, onReply }: { answer: MainA
     const ended = ENDED[answer.status];
     return <ChatMessage sender="assistant" data-testid="main-answer" data-job={answer.job_id} xstyle={[mainStyles.card, !!shown && shown === answer.session_id && mainStyles.shown]}
         name={<JobHead target={{ project_id: answer.project_id, project_name: answer.project_name, title: answer.title }} sessionId={answer.session_id} open={open}
-            tone={answer.status === "failed" ? "failed" : undefined} state={<>{ended && `${ended} · `}<When at={at} absolute part="minute" titlePart="datetime" /></>} />}>
+            tone={answer.status === "failed" ? "failed" : undefined} state={<>{ended && `${ended} · `}<When at={at} part="minute" titlePart="datetime" /></>} />}>
         {answer.text && <FileRefContext.Provider value={root ? (path, line) => open({ kind: "file", project_id: answer.project_id, resource_id: path, filePath: path, fileLine: line,
             title: line ? `${path}:${line}` : path }, "right") : null}>
             <FileLinkContext.Provider value={root ? { projectId: answer.project_id, rootPath: root } : null}>
@@ -138,7 +138,7 @@ function LiveJob({ job, waiting, copyId, open, act }: {
 
 /// Canopy가 일을 맡기며 남긴 한마디. 맡은 곳은 바로 아래 카드가 보이므로 반복하지 않는다.
 export function HandedOver({ children, at }: { children: ReactNode; at: string }) {
-    return <ChatMessage sender="assistant" data-testid="msg-assistant" name={<VisuallyHidden>{MAIN_TITLE} · <When at={at} absolute part="minute" /></VisuallyHidden>}>
+    return <ChatMessage sender="assistant" data-testid="msg-assistant" name={<VisuallyHidden>{MAIN_TITLE} · <When at={at} part="minute" /></VisuallyHidden>}>
         <Stack direction="horizontal" gap={2} xstyle={mainStyles.handed} data-testid="main-handed">
             <Stack as="span" gap={0} xstyle={mainStyles.handedIcon}><Icon name="canopy" size={18} /></Stack>
             <Stack gap={0} xstyle={sidePanelStyles.main}>{children}</Stack>

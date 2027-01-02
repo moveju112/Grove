@@ -75,12 +75,11 @@ test("CLI 예약이 허용 목록, 사용자 승인, 토큰 한도를 Grove에�
     }
 });
 
-test("Claude Code 도구 활동 상한을 설정에서 저장하고 0이면 건수로 중단하지 않는다", async ({ page }, info) => {
+test("Claude Code 도구 활동 상한은 화면에서 묻지 않고, 직접 저장한 상한을 지키며 0이면 건수로 중단하지 않는다", async ({ page }) => {
     test.skip(process.env.GROVE_E2E_FAKE_CLI !== "1", "격리된 CLI fixture 필요");
     await page.setViewportSize({ width: 390, height: 844 });
     const { a } = await ensureProjects();
     const key = "runs.claude_activity_limit";
-    const label = "Claude Code 도구 활동 상한(건)";
     const serverSetting = async () => (await apiCall<{ items: { key: string; effective: number;
         layers: { server: { revision: number; value: number | null } } }[] }>("GET", "/settings/effective"))
         .items.find((item) => item.key === key)!;
@@ -88,20 +87,14 @@ test("Claude Code 도구 활동 상한을 설정에서 저장하고 0이면 건�
     const profile = await apiCall<{ id: string }>("POST", "/model-profiles", {
         name: "claude-activity-limit-fixture", protocol: "claude_code", base_url: "", model: "default",
     });
-    const openLimit = async () => {
-        await openSettings(page);
-        await page.getByRole("button", { name: "실행·한도", exact: true }).click();
-    };
-    const input = page.getByLabel(label, { exact: true });
     try {
         await login(page);
-        await openLimit();
-        await expect(input).toHaveValue("10000");
-        await input.scrollIntoViewIfNeeded();
-        await page.screenshot({ path: info.outputPath("claude-activity-limit-390.png") });
+        await openSettings(page);
+        await page.getByLabel("설정 검색").fill("도구 활동");
+        await expect(page.getByTestId(`setting-${key}`)).toHaveCount(0);
+        expect(initial.effective).toBe(10000);
         for (const [value, status, error] of [[1, "failed", "output_too_large"], [0, "completed", undefined]] as const) {
-            await input.fill(String(value));
-            await input.blur();
+            await apiCall("PUT", `/settings/server/-/${key}`, { expected_revision: (await serverSetting()).layers.server.revision, value });
             await expect.poll(async () => (await serverSetting()).effective).toBe(value);
             const session = await apiCall<{ id: string }>("POST", `/projects/${a.id}/sessions`, { title: `Claude 활동 한도 ${value}` });
             const { turn } = await apiCall<{ turn: { id: string } }>("POST", `/sessions/${session.id}/turns`, {
@@ -112,10 +105,6 @@ test("Claude Code 도구 활동 상한을 설정에서 저장하고 0이면 건�
                 return [current.status, current.error?.code, current.definition.claude_activity_limit];
             }).toEqual([status, error, value]);
         }
-        await page.reload();
-        await expect(page.getByTestId("conn")).toHaveText("연결됨");
-        await openLimit();
-        await expect(input).toHaveValue("0");
     } finally {
         const current = await serverSetting();
         if (current.layers.server.revision !== initial.layers.server.revision) {

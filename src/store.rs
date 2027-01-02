@@ -1391,6 +1391,15 @@ pub const MIGRATIONS: &[&str] = &[
     UPDATE projects SET name='Canopy' WHERE id='main' AND name='메인';
     UPDATE sessions SET title='Canopy' WHERE project_id='main' AND title='메인';
     "#,
+    // 기본값으로 고정한 설정(settings::FIXED)의 저장값을 지우고, 알림 진동도 모두 켠다.
+    r#"
+    UPDATE settings SET value = NULL, revision = revision + 1 WHERE value IS NOT NULL AND key IN (
+        'context.input_reserve_tokens','context.compaction_checks','context.compact_min_tokens','context.auto_compact_max_failures',
+        'runs.max_active','runs.provider_max_active','runs.account_max_active','runs.budget.max_minutes','runs.claude_activity_limit',
+        'approval.ttl_secs','memory.interval_minutes','exec.shell'
+    );
+    UPDATE web_push_subscriptions SET vibrate = 1;
+    "#,
 ];
 
 #[cfg(test)]
@@ -1412,6 +1421,27 @@ mod tests {
             assert_eq!(mode(&created), after, "{before:o}");
         }
         std::fs::set_permissions(&created, std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
+
+    #[test]
+    fn fixed_settings_migration_clears_only_fixed_overrides() {
+        let c = rusqlite::Connection::open_in_memory().unwrap();
+        let index = super::MIGRATIONS.iter().position(|sql| sql.contains("'memory.interval_minutes','exec.shell'")).unwrap();
+        for sql in &super::MIGRATIONS[..index] { c.execute_batch(sql).unwrap(); }
+        for key in crate::settings::FIXED {
+            c.execute("INSERT INTO settings VALUES ('server','-',?1,'1',3,'old')", [key]).unwrap();
+        }
+        c.execute_batch("INSERT INTO settings VALUES ('server','-','storage.trash_retention_days','30',3,'old'), ('server','-','tools.full_access','false',3,'old')").unwrap();
+        c.execute_batch(super::MIGRATIONS[index]).unwrap();
+        for key in crate::settings::FIXED {
+            let definition = crate::settings::def(key).unwrap();
+            let item = crate::settings::resolve_key(&c, &definition, None, None).unwrap();
+            assert_eq!(item["effective"], definition.default, "{key}");
+            assert_eq!(item["layers"]["server"]["revision"], 4, "{key}");
+        }
+        for (key, value) in [("storage.trash_retention_days", serde_json::json!(30)), ("tools.full_access", serde_json::json!(false))] {
+            assert_eq!(crate::settings::effective(&c, key, None, None).unwrap(), value);
+        }
     }
 
     #[test]

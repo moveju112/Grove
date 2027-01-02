@@ -18,13 +18,13 @@ const isAccount = (value: unknown): value is string => typeof value === "string"
 const CLAIM_KEY = "grove.attention.claims";
 const CLAIM_TTL = 10 * 60_000;
 
-// 종류마다 기기 알림을 켜는 설정과, 보고 있는 화면에 띄우는 상단 배너(종류·표시 시간 설정).
+// 종류마다 기기 알림을 켜는 설정과, 보고 있는 화면에 띄우는 상단 배너의 종류.
 const DEVICE_PREF = {
     done: "notifyDone", failed: "notifyDone", approval: "notifyApproval", question: "notifyApproval", server: "notifyServer",
 } as const satisfies Record<AttentionKind, keyof Prefs>;
-const TOP_NOTICE: Partial<Record<AttentionKind, { kind: SessionNotice["kind"]; seconds: "noticeQuestionSeconds" | "noticeDoneSeconds" }>> = {
-    question: { kind: "question", seconds: "noticeQuestionSeconds" },
-    done: { kind: "done", seconds: "noticeDoneSeconds" },
+const TOP_NOTICE: Partial<Record<AttentionKind, SessionNotice["kind"]>> = {
+    question: "question",
+    done: "done",
 };
 
 /// 켜 둔 종류의 기기 알림만 돌려준다.
@@ -117,10 +117,10 @@ export function notificationPermission(): NotificationPermission | "unsupported"
     return typeof Notification === "undefined" ? "unsupported" : Notification.permission;
 }
 
-export async function showAttention(a: Attention, sound: Prefs["notifySound"], vibrate = false): Promise<boolean> {
+export async function showAttention(a: Attention, sound: Prefs["notifySound"]): Promise<boolean> {
     if (sound !== "off") { try { playAttentionSound(sound); } catch { /* OS/browser may block audio until interaction. */ } }
     if (notificationPermission() !== "granted") {
-        if (vibrate) navigator.vibrate?.([180, 80, 180]);
+        navigator.vibrate?.([180, 80, 180]);
         return false;
     }
     try {
@@ -130,13 +130,13 @@ export async function showAttention(a: Attention, sound: Prefs["notifySound"], v
             const options: NotificationOptions & { vibrate: number[] } = {
                 body: a.body, tag: `${server}:${a.tag}`,
                 data: a.account ? { account: a.account, server } : { projectId: a.projectId, sessionId: a.sessionId, server },
-                vibrate: vibrate ? [180, 80, 180] : [],
+                vibrate: [180, 80, 180],
             };
             await registration.showNotification(a.title, options);
             return true;
         }
         const n = new Notification(a.title, { body: a.body, tag: a.tag });
-        if (vibrate) navigator.vibrate?.([180, 80, 180]);
+        navigator.vibrate?.([180, 80, 180]);
         n.onclick = () => {
             window.focus();
             if (a.account) window.dispatchEvent(new CustomEvent(OPEN_AUTH_EVENT, { detail: { protocol: a.account } }));
@@ -228,12 +228,12 @@ export function notifyAttention(e: EventRecord) {
     if (watching()) {
         // 보고 있는 화면에서는 기기 알림 대신 상단 배너로 질문·답변 완료를 알린다. 그 대화를 열어 두었으면 생략한다.
         const top = TOP_NOTICE[a.kind];
-        if (top && prefs[top.seconds] && a.projectId && a.sessionId && !sessionShown(a.sessionId) && claimAttention(a.tag, Date.now()))
-            showSessionNotice({ id: a.tag, kind: top.kind, projectId: a.projectId, sessionId: a.sessionId, text: a.body });
+        if (top && prefs.noticeSeconds && a.projectId && a.sessionId && !sessionShown(a.sessionId) && claimAttention(a.tag, Date.now()))
+            showSessionNotice({ id: a.tag, kind: top, projectId: a.projectId, sessionId: a.sessionId, text: a.body });
         return;
     }
     if (!prefs[DEVICE_PREF[a.kind]] || !claimAttention(a.tag, Date.now())) return;
-    void showAttention(a, prefs.notifySound, prefs.notifyVibrate);
+    void showAttention(a, prefs.notifySound);
 }
 
 export function onOpenSession(open: (projectId: string, sessionId: string) => void): () => void {

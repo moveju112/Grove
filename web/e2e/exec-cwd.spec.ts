@@ -27,8 +27,8 @@ type Task = { id: string; cwd: string; status: string; stdout_tail: string };
 test("기본 작업 위치 설정은 없고 cwd를 생략한 모델 셸은 실행 root, 명시한 cwd는 그 위치에서 실행한다", async ({ page }) => {
     const { root, session } = await setup(page);
     await openProjectSettings(page);
-    await page.getByLabel("설정 검색", { exact: true }).fill("명령 실행");
-    await expect(page.getByTestId("exec-settings").getByTestId("setting-exec.shell")).toBeVisible();
+    await page.getByTestId("settings-menu").getByRole("button", { name: "원본 설정", exact: true }).click();
+    await expect(page.getByTestId("source-settings")).toBeVisible();
     await expect(page.getByTestId("settings").getByTestId("setting-exec.default_cwd")).toHaveCount(0);
     const profile = await ensureProfile();
     for (const background of [false, true]) {

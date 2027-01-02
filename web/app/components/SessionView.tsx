@@ -74,7 +74,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange, 
         return () => document.removeEventListener("visibilitychange", changed);
     }, []);
     const serverBlocked = useServerBlockReason();
-    const prefs = usePrefs("progressVisibility", "timeStyle", "clock", "fontSize", "theme");
+    const prefs = usePrefs("progressVisibility", "fontSize", "theme");
     const session = useQuery<Session>(`session:${sessionId}`, () => readConversation.session(sessionId));
     useEffect(() => {
         if (session.data) onTitleChange(session.data.title);
@@ -615,7 +615,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange, 
                 >
                     <FileLinkContext.Provider value={project.data ? { projectId, rootPath: project.data.root_path } : null}>
                     <VirtualMessages key={`${tabId}:${latest.data?.timeline_revision ?? 0}`} messages={[...foldRows(shownRows), ...sendingRows]}
-                        targetSeq={groupedSeq(focusSeq ?? position?.anchorSeq ?? null)} presentationKey={JSON.stringify([prefs.progressVisibility, prefs.timeStyle, prefs.clock, prefs.fontSize, prefs.theme])}
+                        targetSeq={groupedSeq(focusSeq ?? position?.anchorSeq ?? null)} presentationKey={JSON.stringify([prefs.progressVisibility, prefs.fontSize, prefs.theme])}
                         onTargetReached={(seq) => {
                             if (focusSeq == null) return;
                             setHighlight(seq);
@@ -635,7 +635,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange, 
                             if (sending) return <Stack gap={0} key={m.id} data-seq={m.seq}>
                                 <OutgoingMessage message={sending} />
                                 <Stack direction="horizontal" align="center" gap={1} xstyle={chatLayout.actions}>
-                                    <When at={m.created_at} absolute part="minute" titlePart="datetime" />
+                                    <When at={m.created_at} part="minute" titlePart="datetime" />
                                     {!!sending.text && <CopyButton text={sending.text} />}
                                 </Stack>
                             </Stack>;
@@ -662,7 +662,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange, 
                                 : <MessageView m={m} />}
                             {m.role === "user" && (
                                 <Stack direction="horizontal" align="center" gap={1} xstyle={chatLayout.actions}>
-                                <When at={m.created_at} absolute part="minute" titlePart="datetime" />
+                                <When at={m.created_at} part="minute" titlePart="datetime" />
                                 {!!(m.content as { text?: string }).text && <CopyButton text={(m.content as { text: string }).text} />}
                                 {!main && !peek && <ActionMenu label="메시지 작업">
                                 <ServerActionButton
@@ -867,7 +867,7 @@ function TurnEndLine({ m, turn: recent, latest }: { m: Message; turn?: Turn; lat
                 </GroveText>
                 <GroveText as="div" display="block" type="supporting" color="secondary" xstyle={chatLayout.endText}>
                     <GroveText type="inherit" color={tone}>{END_LABEL[r.status] ?? r.status}</GroveText>
-                    {e.message && ` · ${e.message}`} · <When at={m.created_at} absolute part="time" titlePart="datetime" />
+                    {e.message && ` · ${e.message}`} · <When at={m.created_at} part="time" titlePart="datetime" />
                 </GroveText>
                 <TurnEndRecord status={r.status} error={e} evidence={evidence && "corrupt" in evidence ? evidence : null} />
                 <Stack gap={0} aria-hidden="true" xstyle={chatLayout.endRule} />
@@ -920,7 +920,7 @@ function AssistantTurn({ row, showProgress, showCliActivity, progressOpen, progr
             {onFork && <ServerActionButton variant="secondary" appearance="icon" data-testid="msg-fork" disabled={forkBusy}
                 aria-label="여기에서 채팅 분기" title="여기에서 채팅 분기" onClick={onFork}><Icon name="fork" size={16} /></ServerActionButton>}
             <GroveText type="supporting" color="secondary" data-testid="msg-who">
-                {meta.model && `${meta.model} · `}{!!content.pending_work && "중간 응답 · "}<When at={latest.created_at} absolute part="minute" titlePart="datetime" />
+                {meta.model && `${meta.model} · `}{!!content.pending_work && "중간 응답 · "}<When at={latest.created_at} part="minute" titlePart="datetime" />
             </GroveText>
         </Stack>}
         {attachments.length > 0 && <AttachmentList attachments={attachments} gallery />}
@@ -1134,7 +1134,7 @@ function BudgetNote({ sessionId, active }: { sessionId: string; active?: Turn })
         const left = Math.max(0, Math.round((base + fixed.max_minutes * 60_000 - now) / 1000));
         return (
             <ChatColumn><GroveText as="p" display="block" type="supporting" color="secondary" role="status" data-testid="budget-live">
-                예산(접수 시 고정): 시간 {fixed.max_minutes}분 · <When at={active.created_at} absolute part="time" /> 시작 기준 · 남은 {Math.floor(left / 60)}분 {left % 60}초 · 넘으면 남은 작업을 멈춥니다
+                예산(접수 시 고정): 시간 {fixed.max_minutes}분 · <When at={active.created_at} part="time" /> 시작 기준 · 남은 {Math.floor(left / 60)}분 {left % 60}초 · 넘으면 남은 작업을 멈춥니다
             </GroveText></ChatColumn>
         );
     }

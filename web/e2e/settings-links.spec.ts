@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { apiCall, ensureProjects, expectChoice, login, openSessionMenu, settingsGroupHeader } from "./helpers";
 
-const advancedKey = "context.input_reserve_tokens";
+const advancedKey = "context.auto_compact_percent";
+const handoffKey = "agents.profile.handoff-summarizer";
 const effectivePath = "/api/v1/settings/effective";
 
 // 실제 서버 응답까지 받은 뒤 브라우저에 전달하는 순간만 제어한다.
@@ -127,7 +128,7 @@ test("effective 응답을 보류해도 실제 고급 행이 렌더된 뒤 이동
     }
 });
 
-for (const key of [advancedKey, "runs.budget.max_minutes"]) {
+for (const key of [advancedKey, "context.auto_clear_minutes"]) {
     test(`같은 항목 ${key}도 대화별 설정 창의 대상과 초안을 섞지 않고 작업 탭을 유지한다`, async ({ page }) => {
         const { a, b } = await ensureProjects();
         const leftTitle = `링크 왼쪽 ${Date.now()}`;
@@ -174,14 +175,13 @@ for (const key of [advancedKey, "runs.budget.max_minutes"]) {
             const rightRow = settings.getByTestId(`setting-${key}`);
             await expect(rightRow).toBeInViewport();
             await expect(rightRow.locator("input").filter({ visible: true })).not.toHaveValue(draft);
-            // context 여유분은 프로젝트까지, 시간 예산은 대화 범위까지 지원한다.
-            const sessionScope = key === "runs.budget.max_minutes";
+            // 자동 압축 기준은 프로젝트까지, idle 요약은 대화 범위까지 지원한다.
+            const sessionScope = key === "context.auto_clear_minutes";
             await expect(settingsGroupHeader(rightRow)).toContainText(sessionScope ? `대화 “${rightTitle}”` : `프로젝트 “${b.name}”`);
             await expectChoice(rightRow.getByRole("combobox"), sessionScope ? "session" : "project");
             await expect(settings.getByTestId("settings-origin")).toContainText(rightTitle);
-            if (sessionScope) {
-                await expect(settings.getByRole("button", { name: "실행·한도", exact: true })).toHaveAttribute("aria-current", "page");
-            } else {
+            await expect(settings.getByRole("button", { name: "대화·컨텍스트", exact: true })).toHaveAttribute("aria-current", "page");
+            if (!sessionScope) {
                 await expect(settingsGroupHeader(settings.getByTestId("setting-output.style"))).toContainText(`대화 “${rightTitle}”`);
             }
             // 직접 링크로 연 창에서도 링크 아이콘 없이 대상과 초안을 유지한다.
@@ -200,30 +200,25 @@ for (const key of [advancedKey, "runs.budget.max_minutes"]) {
     });
 }
 
-test("실행 설정의 지연된 행도 전용 영역 안에서 직접 링크로 드러난다", async ({ page }) => {
+test("전용 영역의 지연된 행도 직접 링크로 드러나고 재조회는 스크롤을 빼앗지 않는다", async ({ page }) => {
     const gate = await holdEffective(page);
     try {
-        const settings = await openSettings(page, "exec.shell");
+        const settings = await openSettings(page, handoffKey);
         await gate.seen;
         await expect(settings.getByText("링크한 설정을 불러오는 중…")).toBeVisible();
-        const row = settings.getByTestId("exec-settings").getByTestId("setting-exec.shell");
+        const row = settings.getByTestId("workflow-handoff-summarizer").getByTestId(`setting-${handoffKey}`);
         await expect(row).toHaveCount(0);
         await gate.deliver();
-        // 명령 실행이 원본 설정보다 앞에 있어, 원본 조회와 무관하게 이동할 수 있다.
-        await expect.poll(() => settings.getByRole("region").evaluateAll((regions) =>
-            regions.map((region) => region.getAttribute("aria-label")).filter((label) => label === "명령 실행" || label === "원본 Claude/Codex 설정")
-        )).toEqual(["명령 실행", "원본 Claude/Codex 설정"]);
-        await expect(settings.getByTestId("setting-basic-definitions")).toHaveCount(0);
         await expect(row).toBeInViewport();
         await expect(settings.getByText("링크한 설정을 불러오는 중…")).toHaveCount(0);
         const current = await apiCall<{ items: { key: string; layers: Record<string, { revision: number }> }[] }>("GET", "/settings/effective");
-        const item = current.items.find((entry) => entry.key === "exec.shell")!;
+        const item = current.items.find((entry) => entry.key === handoffKey)!;
         await scrollTop(page);
         const refreshed = page.waitForResponse((response) => new URL(response.url()).pathname === effectivePath);
-        // 기본 셸을 그대로 저장해 격리 서버의 실행 방식은 바꾸지 않고 재조회만 유도한다.
-        await apiCall("PUT", "/settings/server/-/exec.shell", { expected_revision: item.layers.server!.revision, value: "default" });
+        // 비어 있는 값을 그대로 저장해 모델 선택은 바꾸지 않고 재조회만 유도한다.
+        await apiCall("PUT", `/settings/server/-/${handoffKey}`, { expected_revision: item.layers.server!.revision, value: null });
         await refreshed;
-        await expect(settingsGroupHeader(row)).toContainText("서버 전체");
+        await expect(row).toHaveAttribute("data-settings-target", "서버 전체");
         await expect.poll(() => page.getByTestId("settings-scroll").evaluate((element) => element.scrollTop)).toBe(0);
     } finally {
         gate.release();

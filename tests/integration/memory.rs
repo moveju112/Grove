@@ -149,6 +149,7 @@ async fn recall_memory_respects_unrelated_session_and_rewind_boundaries() {
     let (s,_main,aux,_profile,model,pid,sid)=setup().await;
     setting(&s,&pid,"memory.enabled",json!(true)).await;
     setting(&s,&pid,"memory.profile",json!(model)).await;
+    setting(&s,&pid,"sessions.allow_unrelated",json!(false)).await;
     aux.push(fixture::text(&format!("BoundaryFixture 기억 {}", "가".repeat(2000))));
     let app=&s.server.as_ref().unwrap().app;
     grove::memory::tick(app).await.unwrap();

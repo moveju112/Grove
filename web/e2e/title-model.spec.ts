@@ -125,7 +125,7 @@ test("비활성 역할은 모델 저장에 실패하면 켜지지 않고, 재확
         await selectChoice(choice, profile);
         await expect(row).toContainText("저장 결과를 확인하지 못했어요");
         expect((await apiCall<{ enabled: boolean }>("GET", "/definitions/agent/worker")).enabled).toBe(false);
-        await page.getByLabel("설정 검색").fill("요청당 시간 예산");
+        await page.getByLabel("설정 검색").fill("파일 휴지통 보존");
         await expect(row).toHaveCount(0);
         await page.getByLabel("설정 검색").fill("Worker 모델");
         await expectChoice(choice, profile);

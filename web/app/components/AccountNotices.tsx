@@ -27,7 +27,7 @@ export function AccountNotices({ onLogin }: { onLogin: (protocol: string) => voi
     const supported = useCapability("agent_auth_alerts_v1");
     const alerts = useQuery(supported === false ? null : "agent-auth-alerts",
         () => api.getContract("AgentAuthAlerts", "/agent-auth/alerts", { requires: ["agent_auth_alerts_v1"] }));
-    const { noticeErrorSeconds: seconds } = usePrefs("noticeErrorSeconds");
+    const { noticeSeconds: seconds } = usePrefs("noticeSeconds");
     const [, rerender] = useState(0);
     // 그 계정의 로그인 칸이 보이는 동안에는 칸을 덮지 않게 숨긴다.
     useSyncExternalStore(subscribeAccountPanels, accountPanelsVersion, accountPanelsVersion);

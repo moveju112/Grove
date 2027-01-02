@@ -159,15 +159,15 @@ export function Workspace() {
     const narrow = useNarrow();
     const { usageOpen, usageVisited, openUsage, closeUsage, leaveUsage } = useUsageNavigation();
     const serverBlocked = useServerBlockReason();
-    const { keyboardShortcuts, navigationLayout, notifyPush, notifyVibrate, showSidebarUsage } = usePrefs("keyboardShortcuts", "navigationLayout", "notifyPush", "notifyVibrate", "showSidebarUsage");
+    const { keyboardShortcuts, navigationLayout, notifyPush } = usePrefs("keyboardShortcuts", "navigationLayout", "notifyPush");
     // 세로 모드는 탐색을 하단 패널로 옮긴다. 좁은 화면은 설정과 관계없이 서랍을 쓴다.
     const portrait = !narrow && navigationLayout === "portrait";
     const [headerTools, setHeaderTools] = useState<HTMLElement | null>(null);
-    const pushStatus = usePushSync(notifyPush, notifyVibrate, !!serverBlocked);
+    const pushStatus = usePushSync(notifyPush, !!serverBlocked);
     const [settingsTarget, setSettingsTarget] = useState<OpenTarget | null>(null);
     const status = useLive((live) => live.status);
     // 첫 연결의 전체 재동기화가 끝난 뒤 선조회해야 서랍을 열 때 다시 읽지 않는다.
-    useMobileUsagePrefetch(narrow && showSidebarUsage && !serverBlocked && status === "live");
+    useMobileUsagePrefetch(narrow && !serverBlocked && status === "live");
     const retryAt = useLive((live) => live.retryAt);
     const [wideSidebar, setWideSidebar] = useState(true);
     const sidebarToggle = useRef<HTMLButtonElement | null>(null);
@@ -743,7 +743,7 @@ export function Workspace() {
                 onEditProject={(project, field, trigger) => { projectMenuTrigger.current = trigger; setEditingProject({ project, field }); }}
                 onProjectHistory={(project, trigger) => { projectMenuTrigger.current = trigger; setHistoryProject(project); }}
                 recent={<RecentRail warmProject={warmProject} hides={recentHides} open={openRecent} />}
-                usage={showSidebarUsage ? <RailUsage expanded={usageOpen} onOpen={showUsage} fallback={usageControl} /> : usageControl}
+                usage={<RailUsage expanded={usageOpen} onOpen={showUsage} fallback={usageControl} />}
                 controls={<>{!header && connection}{settingsControl}<HostSwitcher compact /></>} />}
             {!portrait && <MobileDrawer enabled={narrow} side="left" open={mobile.panel === "left"} drag={mobile.drag}
                 label="탐색 메뉴" title={navigationBrand}
@@ -767,9 +767,9 @@ export function Workspace() {
                     </StackItem>
                     <Stack gap={0} paddingInline={2} xstyle={workspaceStyles.recentDock} data-ui="recent-dock">
                         <RecentPanel warmProject={warmProject} hides={recentHides} open={openRecent} splitGroups={splitGroups} shown={sidebar} />
-                        {showSidebarUsage && <PaneVisibility value={sidebar}>
+                        <PaneVisibility value={sidebar}>
                             <SidebarUsage onOpen={showUsage} onAuthenticate={authenticateUsage} />
-                        </PaneVisibility>}
+                        </PaneVisibility>
                     </Stack>
                     </Stack>
                 </LayoutPanel>
@@ -881,7 +881,7 @@ export function Workspace() {
             </MobileDrawer>
             {portrait && <NavigationDock open={wideSidebar} projects={projectPanel} controls={wideSidebar && dockControls}
                 recent={<RecentPanel presentation="dock" warmProject={warmProject} hides={recentHides} open={openRecent} splitGroups={splitGroups} shown={wideSidebar} />}
-                showUsage={showSidebarUsage} onOpenUsage={showUsage} onAuthenticate={authenticateUsage} />}
+                onOpenUsage={showUsage} onAuthenticate={authenticateUsage} />}
         </Stack>
     );
 }

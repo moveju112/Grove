@@ -7,21 +7,19 @@ import type { Turn } from "../../api/generated";
 import { usePaneVisible } from "../../state/paneVisibility";
 import { useLive, useQuery } from "../../state/store";
 import { elapsedMs, formatDuration, startTimingTimer, type TimingSample } from "./model";
-import { useTimingEnabled } from "./preference";
 import { Icon } from "../icons";
 
 type Props = { sessionId: string; turn: Turn; showStatus?: boolean; compact?: boolean };
 type Sample = TimingSample & { id: string; status: string; updated_at: string };
 const ACTIVE = ["queued", "running", "awaiting_approval"];
 
-// 끄거나 pane이 숨겨지면 조회 구독과 계산 timer 자체를 해제한다.
+// pane이 숨겨지면 조회 구독과 계산 timer 자체를 해제한다.
 export function TurnTiming(props: Props) {
-    const enabled = useTimingEnabled();
     const visible = usePaneVisible();
-    return enabled && visible ? <EnabledTurnTiming key={props.turn.id} {...props} /> : null;
+    return visible ? <VisibleTurnTiming key={props.turn.id} {...props} /> : null;
 }
 
-function EnabledTurnTiming({ sessionId, turn, showStatus = true, compact = false }: Props) {
+function VisibleTurnTiming({ sessionId, turn, showStatus = true, compact = false }: Props) {
     const connected = useLive((live) => live.status === "live");
     const q = useQuery<Sample>(`turns:${sessionId}:timing:${turn.id}`, async () => {
         const detail = await api.get<Omit<Sample, "receivedAt">>(`/turns/${turn.id}`);

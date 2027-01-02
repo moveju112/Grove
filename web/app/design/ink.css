@@ -140,10 +140,10 @@ html:root {
     /* 이름은 왼쪽, 고른 값은 오른쪽. 제목과 같은 이름은 보조 기술용으로만 남기고 옆의 도움말은 보인다. */
     & [data-ui="settings-group"][data-single] .ui-field { display: flex; flex-direction: row-reverse; align-items: center; gap: 0; width: auto; }
     & [data-ui="settings-group"][data-single] .ui-field-label { font-size: 0; }
-    & :is(#setting-recent, #setting-time, #setting-leaves, #setting-top-notice, #setting-notify) .ui-field:has(.ui-selector) {
+    & :is(#setting-recent, #setting-leaves, #setting-notify) .ui-field:has(.ui-selector) {
         display: flex; flex-direction: row; align-items: center; justify-content: space-between; column-gap: 12px; min-height: 40px;
     }
-    & :is(#setting-recent, #setting-time, #setting-leaves, #setting-top-notice, #setting-notify) .ui-field:has(.ui-selector) > * { flex: 0 0 auto; max-width: 65%; width: auto; }
+    & :is(#setting-recent, #setting-leaves, #setting-notify) .ui-field:has(.ui-selector) > * { flex: 0 0 auto; max-width: 65%; width: auto; }
     & #setting-recent fieldset { margin: 0; padding: 0; border: 0; }
     & #setting-recent legend { font-size: 12px; color: var(--muted); }
     & #setting-leaves { padding-inline: 0; }

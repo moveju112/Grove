@@ -6,7 +6,7 @@ import { Grid } from "../ui/Grid";
 import { Switch } from "../ui/Switch";
 import { Heading as GroveHeading, Text as GroveText } from "../ui/Text";
 import { Button as GroveButton } from "../design/Button";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { BooleanSelect } from "./BooleanSelect";
 import { Icon } from "./icons";
 import { HelpTip, SentenceText } from "./HelpTip";
@@ -21,6 +21,7 @@ import { SettingsGroup } from "./SettingsGroup";
 import { TextInput } from "../design/Fields";
 import { Select } from "../design/Select";
 import { workflowStyles } from "./settings/workflow.stylex";
+import { DelegationSetting } from "./settings/DelegationSetting";
 import { providerIcon } from "./usage/ProviderMark";
 import { VoiceSetup } from "./voice/VoiceSetup";
 
@@ -45,9 +46,7 @@ type Item = SettingItem;
 
 const ENUM_LABEL: Record<string, Record<string, string>> = {
     "output.style": { default: "디폴트", detailed: "디테일", simple: "심플", minimal: "미니멀", "extreme-minimal": "익스트림 미니멀" },
-    "exec.shell": { default: "기본 셸" },
     "tools.mode": { ask: "ask · 승인 요청", bypass: "bypass · 승인 생략" },
-    "agents.orchestration": { solo: "Solo · 기본 역할만", delegated: "켜짐 · 에이전트 위임" },
 };
 const PROFILE_KEYS = new Set(["model.default_profile", "context.summary_profile", "session.title_profile", "memory.profile"]);
 export const ROLE_DISABLED = "__role_disabled__";
@@ -166,8 +165,8 @@ export function useModelProfiles(enabled = true) {
     return useQuery<ModelProfile[]>(enabled ? "profiles" : null, () => api.get("/model-profiles"));
 }
 
-export function ScopedSettings({ defs, target, linkedKey, onLinkReady, grouped = false }: {
-    defs: SettingDef[]; target: SettingsTarget;
+export function ScopedSettings({ defs, registry = defs, target, linkedKey, onLinkReady, grouped = false }: {
+    defs: SettingDef[]; registry?: SettingDef[]; target: SettingsTarget;
     linkedKey?: string; onLinkReady?: SettingLinkReady; grouped?: boolean;
 }) {
     const eff = useEffectiveSettings(target);
@@ -190,7 +189,14 @@ export function ScopedSettings({ defs, target, linkedKey, onLinkReady, grouped =
     }
     const renderRow = (d: SettingDef) => {
         const it = eff.data?.items.find((i) => i.key === d.key);
-        return it ? <Row key={`${d.key}:${target.sessionId ?? target.projectId ?? "-"}`} d={d} it={it} t={target} reload={eff.reload} /> : null;
+        if (!it) return null;
+        const key = `${d.key}:${target.sessionId ?? target.projectId ?? "-"}`;
+        const delegation = d.key === "agents.orchestration" ? registry.find((item) => item.key === "agents.delegation") : undefined;
+        const delegationItem = delegation && eff.data?.items.find((item) => item.key === delegation.key);
+        return delegation && delegationItem
+            ? <ScopedRow key={key} d={d} t={target}>{(scope) => <DelegationSetting key={scope.scope} {...scope} t={target} reload={eff.reload}
+                orchestration={{ d, it }} delegation={{ d: delegation, it: delegationItem }} />}</ScopedRow>
+            : <ScopedRow key={key} d={d} t={target}>{(scope) => <SettingValue key={scope.scope} {...scope} d={d} it={it} t={target} reload={eff.reload} />}</ScopedRow>;
     };
     return (
         <Grid gap={grouped ? 4 : 0} ref={root}>
@@ -209,10 +215,11 @@ export function scopeTarget(scope: string, t: SettingsTarget): [string, string] 
     return ["-", "서버 전체"];
 }
 
-function Row({ d, it, t, reload }: { d: SettingDef; it: Item; t: SettingsTarget; reload: () => void }) {
+type ScopeChoice = { scope: string; scopes: string[]; setScope: (scope: string) => void };
+function ScopedRow({ d, t, children }: { d: SettingDef; t: SettingsTarget; children: (scope: ScopeChoice) => ReactNode }) {
     const scopes = d.scopes.filter((s) => s === "server" || (s === "project" && t.projectId) || (s === "session" && t.sessionId));
     const [scope, setScope] = useState<string>(initialScope(d, t));
-    return <SettingValue key={scope} d={d} it={it} t={t} reload={reload} scope={scope} scopes={scopes} setScope={setScope} />;
+    return children({ scope, scopes, setScope });
 }
 
 export function useSettingAutosave({ d, it, t, reload, scope, onSaved }: {
