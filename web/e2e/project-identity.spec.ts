@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { apiCall, ensureProjects, expectChoice, login, selectChoice } from "./helpers";
+import { apiCall, ensureProjects, expectChoice, expectSelectedProject, login, selectChoice } from "./helpers";
 
 // PROJECT-002: 프로젝트 아이콘·이름 변경과 기기별 정렬(이름순·최근 활동순).
 test("프로젝트 아이콘을 표시하고 최근 활동순 정렬이 새로고침 뒤에도 유지된다", async ({ page }) => {
@@ -9,7 +9,7 @@ test("프로젝트 아이콘을 표시하고 최근 활동순 정렬이 새로�
     await login(page);
     const side = page.getByTestId("sidebar").getByTestId("projects");
     await side.getByRole("button", { name: new RegExp(a.name) }).first().click();
-    await expect(page.getByTestId("navigation-context")).toContainText(a.name);
+    await expectSelectedProject(page, a.name);
     await expect(side.getByTestId("project-row").filter({ hasText: a.name })).toContainText("🌿");
 
     // 최근 활동순: 방금 대화가 생긴 프로젝트가 맨 위

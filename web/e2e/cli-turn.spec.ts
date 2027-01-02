@@ -19,7 +19,7 @@ test("CLI 활동 목록 없이 Codex 질문에 답하고 파일을 복구한 뒤
     const session = await apiCall<{ id: string }>("POST", `/projects/${project.id}/sessions`, { title });
     const sessionApi = `/sessions/${session.id}`;
     await apiCall("POST", "/recent/touch", { kind: "session", project_id: project.id, resource_id: session.id });
-    await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", progressVisibility: "collapse" })));
+    await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ progressVisibility: "collapse" })));
     await login(page);
     await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(title) }).click();
     const view = sessionView(page, session.id);

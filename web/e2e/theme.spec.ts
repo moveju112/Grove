@@ -46,7 +46,7 @@ const contrast = (a: string, b: string) => {
 };
 
 async function setTheme(page: Page, theme: string) {
-    await page.evaluate((t) => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme: t })), theme);
+    await page.evaluate((t) => localStorage.setItem("grove.device.prefs", JSON.stringify({ theme: t })), theme);
     await page.reload();
     await page.locator("html[data-hydrated=true]").waitFor({ state: "attached" });
 }
@@ -55,13 +55,13 @@ test("테마별 대비가 AA 이상이고 system은 OS를, 고정 테마는 OS�
     await page.emulateMedia({ colorScheme: "light" });
     await page.goto("/");
     const cases = [
-        { theme: "light", os: "dark", background: "#f7f7f8", scheme: "light" },
-        { theme: "dark", os: "light", background: "#14161b", scheme: "dark" },
+        { theme: "light", os: "dark", background: "#ebebe8", scheme: "light" },
+        { theme: "dark", os: "light", background: "#101010", scheme: "dark" },
         { theme: "soft", os: "dark", background: "#e9ebee", scheme: "light" },
         { theme: "light-gray", os: "dark", background: "#d4d4d4", scheme: "light", panel: "#e0e0e0", text: "#3b3b3b", code: "#dbdbdb" },
         { theme: "charcoal", os: "light", background: "#242830", scheme: "dark", panel: "#2d323b", text: "#e1e5eb", code: "#242932" },
-        { theme: "system", os: "light", background: "#f7f7f8", scheme: "light dark" },
-        { theme: "system", os: "dark", background: "#14161b", scheme: "light dark" },
+        { theme: "system", os: "light", background: "#ebebe8", scheme: "light dark" },
+        { theme: "system", os: "dark", background: "#101010", scheme: "light dark" },
     ] as const;
     for (const { theme, os, background, scheme, ...palette } of cases) {
         await page.emulateMedia({ colorScheme: os });
@@ -96,8 +96,8 @@ test("테마별 대비가 AA 이상이고 system은 OS를, 고정 테마는 OS�
     await page.emulateMedia({ colorScheme: "light" });
     await setTheme(page, "system");
     await page.emulateMedia({ colorScheme: "dark" });
-    await expect.poll(async () => (await colors(page)).bg).toBe("#14161b");
-    await expect.poll(async () => (await colors(page)).meta).toBe("#14161b");
+    await expect.poll(async () => (await colors(page)).bg).toBe("#101010");
+    await expect.poll(async () => (await colors(page)).meta).toBe("#101010");
     await page.evaluate(() => localStorage.removeItem("grove.device.prefs"));
 });
 

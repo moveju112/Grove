@@ -17,9 +17,6 @@ export default defineConfig({
         channel: "chrome",
         headless: true,
         trace: "off",
-        // 회귀 시험의 배치·색 기준은 `현재` 디자인이다. 기본값인 `먹`은 ink-design*.spec.ts가 검사한다.
-        storageState: { cookies: [], origins: [{ origin: "http://127.0.0.1:17741",
-            localStorage: [{ name: "grove.device.prefs", value: JSON.stringify({ design: process.env.GROVE_E2E_DESIGN ?? "current" }) }] }] },
     },
     projects: [
         { name: "desktop", use: { viewport: { width: 1400, height: 900 } }, testIgnore: /mobile\.spec\.ts/ },

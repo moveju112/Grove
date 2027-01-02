@@ -36,7 +36,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <head>
                 <meta charSet="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-                <meta name="theme-color" content="#f7f7f8" />
+                <meta name="theme-color" content="#ebebe8" />
                 <link rel="preload" href="/fonts/PretendardVariable.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
                 <link rel="manifest" href={deployment.manifest} />
                 <link rel="icon" href={deployment.icon} type="image/svg+xml" />

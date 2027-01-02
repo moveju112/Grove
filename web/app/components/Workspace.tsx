@@ -154,10 +154,9 @@ export function Workspace() {
     const narrow = useNarrow();
     const { usageOpen, usageVisited, openUsage, closeUsage, leaveUsage } = useUsageNavigation();
     const serverBlocked = useServerBlockReason();
-    const { design, keyboardShortcuts, navigationLayout, notifyPush, notifyVibrate, showSidebarUsage } = usePrefs("design", "keyboardShortcuts", "navigationLayout", "notifyPush", "notifyVibrate", "showSidebarUsage");
+    const { keyboardShortcuts, navigationLayout, notifyPush, notifyVibrate, showSidebarUsage } = usePrefs("keyboardShortcuts", "navigationLayout", "notifyPush", "notifyVibrate", "showSidebarUsage");
     // 세로 모드는 탐색을 하단 패널로 옮긴다. 좁은 화면은 설정과 관계없이 서랍을 쓴다.
     const portrait = !narrow && navigationLayout === "portrait";
-    const ink = design === "ink";
     const [headerTools, setHeaderTools] = useState<HTMLElement | null>(null);
     const pushStatus = usePushSync(notifyPush, notifyVibrate, !!serverBlocked);
     const [settingsTarget, setSettingsTarget] = useState<OpenTarget | null>(null);
@@ -459,20 +458,15 @@ export function Workspace() {
         open(projectTarget(p));
     };
 
-    // 전역 +는 펼친 탐색 패널에만 둔다. 모바일에서도 대화 생성과 섞지 않는다.
+    // 프로젝트·폴더 추가는 프로젝트 목록 제목 옆에만 둔다. 대화 생성과 섞지 않는다.
     const create = () => (
         <CreationEntry foldersSupported={folders.supported !== false}
             onTrigger={(button) => { creationTrigger.current = button; }}
             onAddProject={() => setAdding("project")} onAddFolder={() => setAdding("folder")} />
     );
-    const brand = (
-        <Stack as="span" direction="horizontal" align="center" gap={1}>
-            <GroveText type="inherit" color="brand" aria-hidden="true"><Icon name="sprout" size={20} /></GroveText>
-            {!narrow && !portrait && wideSidebar && <GroveText weight="semibold">Grove</GroveText>}
-        </Stack>
-    );
-    const inkBrand = <Stack as="span" direction="horizontal" align="center" gap={2} data-ui="brand">
-        <GroveText type="inherit" color="brand" aria-hidden="true"><Icon name="sprout" size={20} /></GroveText>
+    const brand = <GroveText type="inherit" color="brand" aria-hidden="true"><Icon name="sprout" size={20} /></GroveText>;
+    const navigationBrand = <Stack as="span" direction="horizontal" align="center" gap={2} data-ui="brand">
+        {brand}
         <GroveText type="inherit" color="inherit">Grove</GroveText>
     </Stack>;
     const sidebarName = portrait ? "하단 패널" : "사이드바";
@@ -559,9 +553,6 @@ export function Workspace() {
     });
     const selectedProject = projects.data?.find((p) => p.id === selectedProjectId);
     const mobileTabs = narrow && layout ? L.allTabs(layout).filter((tab) => tab.project_id === selectedProjectId) : [];
-    // 좁은 화면의 상단 바에서는 대화 탭만 바로 닫는다. 빈 새 대화 화면은 조작 예산을 지키고, 터미널은 종료를 겸하므로 서랍에서 닫는다.
-    const mobileSession = narrow && layout ? L.mobileView(layout).tab : undefined;
-    const mobileSessionId = mobileSession?.kind === "session" ? mobileSession.id : undefined;
     const renderMobileTab = (tab: L.Tab) => <Stack direction="horizontal" align="center" gap={0} key={tab.id} data-testid="mobile-open-tab"
         onContextMenu={(event) => openContextMenu(event, `${L.tabTitle(tab)} 탭 메뉴`, [
             { label: "탭 닫기", isDisabled: closingTabs.has(tab.id), onClick: () => closeTab(key, tab.id) },
@@ -674,7 +665,7 @@ export function Workspace() {
                         data-folder-drop={dropFolderId === null || undefined} xstyle={[workspaceStyles.projectListHeading, portrait && dockStyles.projectTitle, dropFolderId === null && workspaceStyles.folderDrop]}>
                         <Heading level={2} type="navigation" color={portrait ? undefined : "secondary"} xstyle={portrait && dockStyles.title}>{showUnfiledDrop ? "폴더 밖으로 이동" : "프로젝트"}</Heading>
                     </StackItem>
-                    {(!narrow || ink) && create()}
+                    {create()}
                     <ActionMenu label="프로젝트 목록 옵션">
                         <Stack gap={1}>
                     <Select
@@ -712,8 +703,8 @@ export function Workspace() {
             isDismissable dismissLabel="탭 닫기 오류 알림 닫기" onDismiss={() => recentHides.dismiss(op)}
             endContent={op.uncertain && <ServerActionButton variant="secondary" onClick={() => recentHides.retry(op)}>같은 요청 결과 확인</ServerActionButton>} />);
     const connection = <ConnStatus status={status} retryAt={retryAt} onRetry={() => stream.current?.retryNow()} />;
-    // 먹의 넓은 화면은 상단 바를 없애 본문에 높이를 준다. 하단 패널과 프로젝트 분할은 상단 바의 조작·현재 위치가 필요하다.
-    const header = !ink || narrow || portrait || geometry.panes.length > 1;
+    // 넓은 화면은 상단 바를 없애 본문에 높이를 준다. 하단 패널과 프로젝트 분할은 상단 바의 조작·현재 위치가 필요하다.
+    const header = narrow || portrait || geometry.panes.length > 1;
     const drawer = narrow ? mobile.panel : null;
     const noticeHost = closeNotices.length && !drawer ? document.getElementById("app-notices") : null;
     // 서랍을 연 동안에는 가려지므로 닫은 뒤 띄운다.
@@ -730,28 +721,28 @@ export function Workspace() {
                 usage={showSidebarUsage ? <RailUsage expanded={usageOpen} onOpen={showUsage} fallback={usageControl} /> : usageControl}
                 controls={<>{!header && connection}{settingsControl}<HostSwitcher compact /></>} />}
             {!portrait && <MobileDrawer enabled={narrow} side="left" open={mobile.panel === "left"} drag={mobile.drag}
-                label="탐색 메뉴" title={ink ? inkBrand : undefined}
-                headerActions={<>{!ink && create()}{usageControl}{settingsControl}</>} onClose={() => mobile.setPanel(null)}>
+                label="탐색 메뉴" title={navigationBrand}
+                headerActions={<>{usageControl}{settingsControl}</>} onClose={() => mobile.setPanel(null)}>
                 <LayoutPanel width={narrow ? "100%" : undefined} resizable={narrow ? undefined : navigation}
                     hasDivider={!narrow} padding={0} isScrollable={false}
                     role="complementary" label="탐색" data-testid="sidebar" xstyle={workspaceStyles.navigation}>
-                    <Stack gap={0} height="100%" data-ui={ink ? "ink-navigation" : undefined}>
+                    <Stack gap={0} height="100%" data-ui="navigation">
                     {drawer === "left" && closeNotices}
                     {!narrow && <Stack direction="horizontal" align="center" justify="between" gap={0} minHeight={40} paddingInline={4}>
-                        {ink ? inkBrand : brand}{wideSidebar && <Stack direction="horizontal" align="center" gap={0}>
-                            {ink && !header && connection}{usageControl}{settingsControl}{sidebarControl}
+                        {navigationBrand}{wideSidebar && <Stack direction="horizontal" align="center" gap={0}>
+                            {!header && connection}{usageControl}{settingsControl}{sidebarControl}
                         </Stack>}
                     </Stack>}
                     <Stack gap={0} paddingInline={2}><HostSwitcher /></Stack>
-                    {ink && <Stack paddingInline={3} paddingBlock={2}>
+                    <Stack paddingInline={3} paddingBlock={2}>
                         <Button type="button" data-ui="new-chat" disabled={!selectedProject?.available} onClick={startConversation}>
                             <Icon name="plus" />새 대화
                         </Button>
-                    </Stack>}
+                    </Stack>
                     <StackItem size="fill" xstyle={workspaceStyles.projects}>
                     {projectPanel}
                     </StackItem>
-                    <Stack gap={0} paddingInline={2} xstyle={workspaceStyles.recentDock} data-ui={ink ? "recent-dock" : undefined}>
+                    <Stack gap={0} paddingInline={2} xstyle={workspaceStyles.recentDock} data-ui="recent-dock">
                         <RecentPanel warmProject={warmProject} hides={recentHides} open={openRecent} splitGroups={splitGroups} shown={sidebar} />
                         {showSidebarUsage && <PaneVisibility value={sidebar}>
                             <SidebarUsage onOpen={showUsage} onAuthenticate={authenticateUsage} />
@@ -765,18 +756,16 @@ export function Workspace() {
             {header && <LayoutHeader height={40} padding={0} hasDivider role="banner" data-ui="workspace-header">
             <Stack direction="horizontal" align="center" height="100%" gap={narrow ? 1 : 2} paddingInline={narrow ? 2 : 4}>
                 {narrow && sidebarControl}
-                {(narrow ? !ink : portrait || !wideSidebar) && brand}
+                {!narrow && (portrait || !wideSidebar) && brand}
                 {/* 현재 위치는 별도 줄 대신 상단 바 안에 둔다. */}
                 <NavigationContext layout={layout} projects={projects.data ?? NO_PROJECTS}
                     splitProject={geometry.panes.length > 1 ? selectedProject : undefined}
                     open={open} onBrowseProjects={() => setSidebar(true)} sidebarOpen={sidebar} narrow={narrow} />
                 {portrait && !wideSidebar && <Stack direction="horizontal" align="center" gap={0} role="group" aria-label="빠른 탐색" data-testid="dock-controls"><HostSwitcher compact />{dockControls}</Stack>}
                 {connection}
-                {ink && narrow && <Stack as="div" ref={setHeaderTools} direction="horizontal" gap={0} data-testid="header-tools" />}
+                {narrow && <Stack as="div" ref={setHeaderTools} direction="horizontal" gap={0} data-testid="header-tools" />}
                 {narrow && <Button variant="secondary" appearance="icon" aria-label="새 대화" title="새 대화"
                     disabled={!selectedProject || !selectedProject.available} onClick={startConversation}><Icon name="plus" /></Button>}
-                {mobileSessionId && !ink && <Button variant="secondary" appearance="icon" aria-label="현재 탭 닫기" title={SESSION_CLOSE_HINT}
-                    onClick={() => closeTab(key, mobileSessionId)}><Icon name="close" /></Button>}
                 {narrow && <Button variant="secondary" appearance="icon" aria-label="열린 세션" title="열린 세션"
                     aria-expanded={mobile.panel === "right"} onClick={() => mobile.setPanel("right")}>
                     <Icon name="panel" />
@@ -812,7 +801,7 @@ export function Workspace() {
                 </Suspense>
             </CreationDialog>}
             <StackItem size="fill" data-ui="workspace-body">
-                <PaneToolsTarget.Provider value={ink && narrow ? headerTools ?? false : null}>
+                <PaneToolsTarget.Provider value={narrow ? headerTools ?? false : null}>
                 <Stack as="main" ref={projectContainer} direction="horizontal" gap={0} height="100%" xstyle={splitStyles.projectRoot}>
                     {Object.entries(savedLayouts).map(([id, saved]) => {
                         const rect = placements.get(id);

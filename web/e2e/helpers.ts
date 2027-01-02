@@ -46,14 +46,11 @@ export async function openAddProject(page: Page) {
 
 export async function startProjectConversation(view: Locator) {
     if (view.page().viewportSize()!.width > 760) {
-        const back = view.page().getByTestId("navigation-context").getByRole("button", { name: /프로젝트 화면으로$/ });
-        if (await back.isVisible()) await back.click();
+        const input = view.getByLabel("메시지 입력", { exact: true });
+        const back = projectScreenButton(view.page());
+        await expect(input.or(back).first()).toBeVisible();
+        if (!await input.isVisible()) await back.click();
         await view.getByLabel("메시지 입력", { exact: true }).click();
-    }
-    else if (await view.page().locator("html").getAttribute("data-design") === "ink") {
-        // 먹의 모바일은 만들기를 탐색 서랍에 둔다.
-        await view.page().getByRole("button", { name: "사이드바", exact: true }).click();
-        await view.page().getByRole("complementary", { name: "탐색" }).getByRole("button", { name: "새 대화", exact: true }).click();
     }
     else await view.page().getByRole("banner").getByRole("button", { name: "새 대화", exact: true }).click();
     await expect(view.getByLabel("메시지 입력", { exact: true })).toBeFocused();
@@ -137,11 +134,11 @@ export function toolTrigger(scope: Locator | Page) {
     return paneTrigger(bench);
 }
 
-/// 먹의 모바일은 같은 버튼을 상단 바에 둔다.
+/// 모바일은 같은 버튼을 상단 바에 둔다.
 function paneTrigger(bench: Locator) {
     const named = { name: "도구 패널", exact: true } as const;
     return bench.locator("xpath=ancestor::*[@data-testid='pane'][1]").getByRole("button", named)
-        .or(bench.page().locator('html[data-design="ink"]').getByRole("banner").getByRole("button", named));
+        .or(bench.page().getByRole("banner").getByRole("button", named));
 }
 
 async function focusToolPane(bench: Locator) {
@@ -196,11 +193,26 @@ export async function openContext(view: Locator) {
     return panel;
 }
 
+/// 프로젝트 화면(새 대화)으로 가는 조작. 상단 바가 있으면 현재 위치에서, 없는 넓은 화면은 탭 줄의 새 대화 탭에서 연다.
+export function projectScreenButton(page: Page) {
+    return page.getByTestId("navigation-context").getByRole("button", { name: /프로젝트 화면으로$/ })
+        .or(page.locator('[data-testid="workspace"]:not(:has([role="banner"])) [data-testid="pane"][data-focused="true"]')
+            .getByRole("button", { name: "새 대화 탭", exact: true }))
+        .filter({ visible: true }).first();
+}
+
+/// 지금 고른 프로젝트. 넓은 화면은 사이드바의 행, 좁은 화면은 상단 바로 확인한다.
+export async function expectSelectedProject(page: Page, name: string) {
+    const narrow = page.viewportSize()!.width <= 760;
+    await expect(narrow ? page.getByTestId("navigation-context")
+        : page.getByTestId("sidebar").getByTestId("project-row").locator('[aria-current="page"]')).toContainText(name);
+}
+
 /// 사이드바에서 고른 프로젝트가 복원된 대화 탭을 보이면 현재 위치의 프로젝트 화면으로 돌아간다.
 /// 시험 서버는 spec 사이에 프로젝트별 공유 탭을 남기므로 프로젝트 화면이 바로 열린다고 가정하지 않는다.
 export async function showProjectView(page: Page) {
     const view = page.getByTestId("project-view").filter({ visible: true }).first();
-    const back = page.getByTestId("navigation-context").getByRole("button", { name: /프로젝트 화면으로$/ }).filter({ visible: true }).first();
+    const back = projectScreenButton(page);
     await expect(view.or(back).first()).toBeVisible();
     if (!await view.isVisible()) await back.click();
     await expect(view).toBeVisible();
@@ -221,7 +233,7 @@ export async function openProjectTerminal(page: Page, projectName: string, termi
     const sidebar = page.getByRole("button", { name: "사이드바", exact: true });
     if (await sidebar.getAttribute("aria-expanded") !== "true") await sidebar.click();
     await page.getByTestId("project-row").getByRole("button", { name: projectName, exact: true }).click();
-    const projectScreen = page.getByTestId("navigation-context").getByRole("button", { name: /프로젝트 화면으로$/ });
+    const projectScreen = projectScreenButton(page);
     if (await projectScreen.isVisible()) await projectScreen.click();
     const project = page.getByTestId("project-view").filter({ visible: true }).first();
     const list = project.getByTestId("terminal-list");
@@ -233,7 +245,7 @@ export async function openProjectTerminal(page: Page, projectName: string, termi
 export async function openProjectSettings(page: Page) {
     const pane = page.locator('[data-testid="pane"][data-focused="true"]').filter({ visible: true });
     const view = pane.getByTestId("project-view").filter({ visible: true });
-    const back = page.getByTestId("navigation-context").getByRole("button", { name: /프로젝트 화면으로$/ }).filter({ visible: true });
+    const back = projectScreenButton(page);
     await expect(view.or(back).first()).toBeVisible();
     if (!await view.isVisible()) await back.click();
     await expect(view).toBeVisible();

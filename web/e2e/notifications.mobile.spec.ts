@@ -74,7 +74,7 @@ test("푸시 기본 사용은 권한을 자동 요청하지 않고 알림 허용
 test("알림 시험은 소리·직접 진동·시스템 기본 알림을 분리하고 결과를 각각 남긴다", async ({ page, context, baseURL }, info) => {
     await context.grantPermissions(["notifications"], { origin: baseURL! });
     await page.addInitScript(() => {
-        localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", notifyPush: false }));
+        localStorage.setItem("grove.device.prefs", JSON.stringify({ notifyPush: false }));
         const calls: (number | number[])[] = [];
         Object.defineProperty(navigator, "vibrate", { configurable: true, value: (pattern: number | number[]) => {
             calls.push(pattern);
@@ -131,7 +131,7 @@ test("알림 시험은 소리·직접 진동·시스템 기본 알림을 분리�
 
 test("지원하지 않는 진동과 브라우저 알림 거절은 해당 시험에 실패 원인을 표시한다", async ({ page, context, baseURL }) => {
     await context.grantPermissions(["notifications"], { origin: baseURL! });
-    await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", notifyPush: false })));
+    await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ notifyPush: false })));
     await login(page);
     await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
     await openSettings(page, "local");
@@ -151,7 +151,7 @@ test("지원하지 않는 진동과 브라우저 알림 거절은 해당 시험�
 
 test("읽은 대화의 완료 알림은 읽음 이벤트와 앱 재시작 때 알림창에서 닫힌다", async ({ page, context, baseURL }) => {
     await context.grantPermissions(["notifications"], { origin: baseURL! });
-    await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", notifyPush: false })));
+    await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ notifyPush: false })));
     const { token } = await login(page);
     await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
     const { a } = await ensureProjects();

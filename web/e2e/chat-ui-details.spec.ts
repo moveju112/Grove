@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { Message } from "../app/api/generated";
 import { frames } from "./fixture";
-import { apiCall, ensureProfile, ensureProjects, login, openTool, script, sessionView, state } from "./helpers";
+import { apiCall, ensureProfile, ensureProjects, login, openTool, script, sessionView, state, toolTrigger } from "./helpers";
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
@@ -22,7 +22,7 @@ async function conversation(page: Page) {
 
 for (const theme of ["light", "dark"] as const) {
     test(`${theme}: 명령 목록을 검색해도 입력창은 움직이지 않고 키보드 선택을 따라간다`, async ({ page }, info) => {
-        await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme })), theme);
+        await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ theme })), theme);
         const { view } = await conversation(page);
         const composer = view.getByTestId("composer");
         const input = view.getByLabel("메시지 입력", { exact: true });
@@ -221,7 +221,7 @@ test("모바일 도구의 탭·닫기는 화면 안에 있고 패널을 닫아�
     await expect(draft).toHaveValue("패널 초안 보존");
     await close.click();
     await expect(tools).toBeHidden();
-    await expect(view.getByRole("button", { name: "도구 패널", exact: true })).toBeFocused();
+    await expect(toolTrigger(view)).toBeFocused();
     await openTool(view, "Goal");
     await expect(draft).toHaveValue("패널 초안 보존");
     await page.setViewportSize({ width: 1280, height: 844 });

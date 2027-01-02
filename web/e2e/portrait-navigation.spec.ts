@@ -18,7 +18,7 @@ async function setLayout(page: Page, value: "landscape" | "portrait") {
 }
 
 async function usePortrait(page: Page, prefs: Record<string, unknown> = {}) {
-    await page.addInitScript((prefs) => localStorage.setItem("grove.device.prefs", JSON.stringify(prefs)), { design: "current", navigationLayout: "portrait", ...prefs });
+    await page.addInitScript((prefs) => localStorage.setItem("grove.device.prefs", JSON.stringify(prefs)), { navigationLayout: "portrait", ...prefs });
 }
 
 async function expectDockAtBottom(page: Page) {
@@ -87,9 +87,9 @@ for (const theme of ["light", "dark"] as const) {
                 if (open) await expectDockAtBottom(page);
                 else {
                     await expect(dock(page)).toBeHidden();
-                    // 접으면 본문이 화면 끝까지 쓰고 같은 조작이 상단 바에 한 번만 남는다.
+                    // 접으면 본문 카드가 바깥 여백 10px만 남기고 화면 끝까지 쓰고 같은 조작이 상단 바에 한 번만 남는다.
                     for (const name of ["사용량", "설정", "하단 패널"]) await expect(page.getByRole("button", { name, exact: true })).toHaveCount(1);
-                    await expect.poll(() => page.locator("main").evaluate((node) => Math.round(node.getBoundingClientRect().bottom))).toBe(1500);
+                    await expect.poll(() => page.locator("main").evaluate((node) => Math.round(node.getBoundingClientRect().bottom))).toBe(1490);
                     await page.keyboard.press("Tab");
                     expect(await panel!.evaluate((node) => node.contains(document.activeElement))).toBe(false);
                     await page.screenshot({ path: info.outputPath(`portrait-closed-${theme}-${reducedMotion}.png`) });

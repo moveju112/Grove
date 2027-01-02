@@ -166,8 +166,8 @@ for (const width of [390, 1280]) for (const theme of ["light", "dark"] as const)
             const usagePanel = await openUsage(page);
             const claude = usagePanel.getByRole("button", { name: "Claude 인증 설정 열기", exact: true });
             await expect(claude).toBeVisible();
-            const button = (await claude.boundingBox())!;
-            expect(button.height).toBeGreaterThanOrEqual(32);
+            // 창이 열리는 동안 한도를 다시 그릴 수 있어 자리가 잡힐 때까지 잰다.
+            await expect.poll(async () => (await claude.boundingBox())?.height).toBeGreaterThanOrEqual(32);
             await claude.click();
             const dialog = page.getByRole("dialog", { name: "Claude Code 로그인", exact: true });
             await expect(dialog).toBeVisible();
@@ -274,9 +274,11 @@ for (const [width, theme] of [[390, "dark"], [1280, "light"]] as const) test(`${
     const fableBar = quotas.getByRole("progressbar", { name: "Claude Fable 주간 사용", exact: true });
     const weekBar = quotas.getByRole("progressbar", { name: "Claude 주간 사용", exact: true });
     await expect(fableBar).toBeVisible();
-    const [fableBox, weekBox] = await Promise.all([fableBar.boundingBox(), weekBar.boundingBox()]);
-    expect([fableBox!.height, weekBox!.height]).toEqual([4, 6]);
-    expect([fableBox!.x, fableBox!.width]).toEqual([weekBox!.x, weekBox!.width]);
+    await expect(async () => {
+        const [fableBox, weekBox] = await Promise.all([fableBar.boundingBox(), weekBar.boundingBox()]);
+        expect([fableBox?.height, weekBox?.height]).toEqual([4, 6]);
+        expect([fableBox!.x, fableBox!.width]).toEqual([weekBox!.x, weekBox!.width]);
+    }).toPass({ timeout: 5_000 });
     const fontSize = (text: string) => quotas.getByText(text, { exact: true }).first().evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
     expect(await fontSize("Fable 주간")).toBeLessThan(await fontSize("주간"));
     await quotas.screenshot({ path: info.outputPath("usage-model.png") });

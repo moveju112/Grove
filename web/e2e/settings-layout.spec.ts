@@ -17,7 +17,7 @@ for (const width of [320, 390, 1280]) {
                 await expect(areas).toBeInViewport({ ratio: 1 });
                 for (const tab of [local, daemon]) {
                     const box = (await tab.boundingBox())!;
-                    expect(box.height).toBeGreaterThanOrEqual(48);
+                    expect(box.height).toBeGreaterThanOrEqual(40);
                     expect(box.width).toBeGreaterThanOrEqual(((await areas.boundingBox())!.width - 16) / 2);
                 }
                 const contrast = await local.evaluate((node) => {
@@ -69,19 +69,16 @@ for (const width of [320, 390, 1280]) {
                     expect((await button.boundingBox())!.height).toBeLessThanOrEqual(40);
                     const cards = await settings.locator('[data-ui="settings-group"]').evaluateAll((nodes) => nodes
                         .filter((node) => node.getBoundingClientRect().height > 0)
-                        .map((node) => {
-                            const style = getComputedStyle(node);
-                            return {
-                                title: node.querySelector("h2")?.textContent,
-                                edges: [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth].map(parseFloat),
-                                radius: parseFloat(style.borderTopLeftRadius),
-                            };
-                        }));
+                        .map((node, index, all) => ({
+                            title: node.querySelector("h2")?.textContent,
+                            last: index === all.length - 1,
+                            line: parseFloat(getComputedStyle(node).borderBottomWidth),
+                        })));
                     expect(cards.length).toBeGreaterThan(0);
-                    for (const card of cards) {
-                        expect(card.edges.every((edge) => edge >= 1), `${card.title}: 설정 영역은 네 면이 구분돼야 한다`).toBe(true);
-                        expect(card.radius).toBeGreaterThanOrEqual(8);
-                    }
+                    for (const card of cards.filter(({ last }) => !last))
+                        expect(card.line, `${card.title}: 설정 영역은 다음 영역과 선으로 나뉘어야 한다`).toBeGreaterThanOrEqual(1);
+                    expect(await settings.getByTestId("settings-body").evaluate((node) => parseFloat(getComputedStyle(node).borderTopLeftRadius)),
+                        "설정 영역은 둥근 카드 하나에 담겨야 한다").toBeGreaterThanOrEqual(8);
                     const layout = await settings.evaluate((el) => {
                         const edge = el.getBoundingClientRect().right;
                         return {

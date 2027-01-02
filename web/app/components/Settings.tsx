@@ -10,7 +10,7 @@ import { HelpTip } from "./HelpTip";
 import { ApiError, PROTOCOL, api, logout } from "../api/client";
 import { ServerActionButton } from "./pwa/ServerActionButton";
 import type { Definition, DefinitionDetail, ModelProfile, SecretInfo } from "../api/generated";
-import { activityDisplayOptions, designOptions, isActivityAnimated, vineSizeOptions, vineStyleOptions, NOTICE_SECONDS, type NoticeSeconds, type Prefs, loadPrefs, navigationLayoutOptions, progressVisibilityOptions, savePrefs, themeOptions, topNoticeKinds, usePrefs, VINE_GROUPS } from "../state/device";
+import { activityDisplayOptions, isActivityAnimated, vineSizeOptions, vineStyleOptions, NOTICE_SECONDS, type NoticeSeconds, type Prefs, loadPrefs, navigationLayoutOptions, progressVisibilityOptions, savePrefs, themeOptions, topNoticeKinds, usePrefs, VINE_GROUPS } from "../state/device";
 import { PushNotifications, PushStatusContext } from "./PushNotifications";
 import { AppNotificationPermission } from "./AppNotificationPermission";
 import { NotificationTests } from "./NotificationTests";
@@ -50,7 +50,7 @@ import { settingsStyles } from "../design/settings.stylex";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
-import { TextInput, TextArea, DraftInput } from "../design/Fields";
+import { TextInput, TextArea } from "../design/Fields";
 import { Slider } from "@astryxdesign/core/Slider";
 import { Select } from "../design/Select";
 import { BooleanSelect } from "./BooleanSelect";
@@ -93,7 +93,6 @@ export const ITEMS: Item[] = [
     { id: "source-settings", menu: "execution", label: "원본 Claude/Codex 설정", keywords: "원본 출처 읽기 전용 claude codex source settings 스킬 skill hook", scope: "전역·프로젝트" },
     { id: "exec-settings", menu: "execution", label: "명령 실행", keywords: "exec shell bash sh 셸 대화", scope: "전역·프로젝트" },
     { id: "theme", menu: "display", label: "테마", keywords: `dark light 다크 라이트 색 ${themeOptions.map(({ label }) => label).join(" ")}`, scope: "이 기기" },
-    { id: "design", menu: "display", label: "디자인", keywords: `design skin look 모양 스킨 화면 ${designOptions.map(({ label }) => label).join(" ")}`, scope: "이 기기" },
     { id: "navigation-layout", menu: "display", label: "화면 배치", keywords: "layout landscape portrait monitor 가로 세로 모드 모니터 사이드바 하단 패널 탐색", scope: "이 기기" },
     { id: "font", menu: "display", label: "글자 크기", keywords: "font size 글꼴", scope: "이 기기" },
     { id: "enter", menu: "display", label: "Enter로 보내기", keywords: "enter send 입력 단축키", scope: "이 기기" },
@@ -272,26 +271,17 @@ function useSave() {
 }
 
 function FontSize({ value }: { value: number }) {
-    const [draft, setDraft] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
-    const commit = (raw: string) => {
-        const next = Number(raw);
-        if (!/^\d+$/.test(raw) || !Number.isInteger(next) || next < 12 || next > 20) {
-            setError("글자 크기는 12~20px의 정수로 입력하세요.");
-            return;
-        }
+    const commit = (next: number) => {
         try {
             const latest = loadPrefs();
             if (latest.fontSize !== next) savePrefs({ ...latest, fontSize: next });
-            setDraft(null); setError(null);
-        } catch { setError("글자 크기를 저장하지 못했어요. 입력은 보존했어요."); }
+            setError(null);
+        } catch { setError("글자 크기를 저장하지 못했어요."); }
     };
     return <Stack gap={2}>
         <Slider label="글자 크기" isLabelHidden min={12} max={20} value={value}
-            onChange={(value: number) => { setDraft(String(value)); commit(String(value)); }}
-            formatValue={(value) => `${value}px`} valueDisplay="text" />
-        <DraftInput type="number" label="글자 크기 입력(px)" min={12} max={20} step={1} value={draft ?? String(value)}
-            onChange={(value) => { setDraft(value); setError(null); }} onBlur={() => { if (draft !== null) commit(draft); }} />
+            onChange={commit} formatValue={(value) => `${value}px`} valueDisplay="text" />
         {error && <Text as="p" display="block" type="supporting" color="error" role="alert">{error}</Text>}
     </Stack>;
 }
@@ -310,13 +300,6 @@ function DisplayPrefs({ show }: {
                     <Select label="테마" hideLabel value={p.theme}
                         onChange={(value) => set({ ...p, theme: value as Prefs["theme"] })}
                         options={[...themeOptions]} />
-                </Section>
-            )}
-            {show("design") && (
-                <Section item="design">
-                    <Select label="디자인" hideLabel value={p.design}
-                        onChange={(value) => set({ ...p, design: value as Prefs["design"] })}
-                        options={[...designOptions]} />
                 </Section>
             )}
             {show("navigation-layout") && (

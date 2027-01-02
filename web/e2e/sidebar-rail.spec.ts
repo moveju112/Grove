@@ -52,7 +52,7 @@ async function mockNavigation(page: Page, items = recent, report: () => AccountU
 /** 화면 숨김을 흉내 낼 수 있게 visibilityState를 시험이 정한다. */
 async function controlVisibility(page: Page, prefs: Record<string, unknown> = {}) {
     await page.addInitScript((prefs) => {
-        localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", ...prefs }));
+        localStorage.setItem("grove.device.prefs", JSON.stringify({ ...prefs }));
         const state = window as unknown as { __railHidden: boolean };
         state.__railHidden = false;
         Object.defineProperty(document, "visibilityState", { get: () => state.__railHidden ? "hidden" : "visible" });
@@ -284,7 +284,7 @@ test("최근 대화가 없으면 고리와 구분선을 두지 않고, 여섯 �
     expect((await Promise.all([0, 1, 2, 3, 4, 5].map((index) => ringOf(page, index)))).map((ring) => ring?.spinning)).toEqual([true, undefined, true, true, true, true]);
 
     // 창이 낮아지면 프로젝트 목록만 스크롤하고 고리·사용량·설정은 화면 안에 남는다.
-    await page.setViewportSize({ width: 1000, height: 460 });
+    await page.setViewportSize({ width: 1000, height: 500 });
     const projects = rail(page).getByRole("group", { name: "프로젝트", exact: true });
     await expect.poll(() => projects.evaluate((node) => node.scrollHeight > node.clientHeight && getComputedStyle(node).overflowY === "auto")).toBe(true);
     for (const control of [donuts.last(), rail(page).getByRole("button", { name: "사용량", exact: true }), rail(page).getByRole("button", { name: "설정", exact: true })])

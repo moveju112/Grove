@@ -13,7 +13,7 @@ for (const mode of ["desktop", "mobile-light", "mobile-dark"] as const) {
                 const count = source === "native" || source === "animated" ? 2 : 3;
                 const theme = mode === "mobile-dark" ? "dark" : "light";
                 await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
-                await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme })), theme);
+                await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ theme })), theme);
                 const root = mkdtempSync(join(state().projA, "generated-images-"));
                 const project = await apiCall<{ id: string }>("POST", "/projects", { root_path: root });
                 const profile = await apiCall<{ id: string }>("POST", "/agent-backends/codex_cli/connect");

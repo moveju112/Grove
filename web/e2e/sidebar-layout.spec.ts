@@ -35,7 +35,6 @@ for (const width of [390, 1280]) {
                 const add = navigation.getByRole("button", { name: "프로젝트·폴더 추가", exact: true });
                 await expect(add).toHaveCount(1);
                 if (width < 760) {
-                    await expect(side.getByRole("button", { name: "프로젝트·폴더 추가", exact: true })).toHaveCount(0);
                     await expect(side.getByRole("button", { name: "설정", exact: true })).toHaveCount(0);
                     await expect(side.getByRole("button", { name: "사용량", exact: true })).toHaveCount(0);
                     const usage = navigation.getByTestId("mobile-drawer-header").getByRole("button", { name: "사용량", exact: true });
@@ -45,7 +44,6 @@ for (const width of [390, 1280]) {
                     const settings = side.getByRole("button", { name: "설정", exact: true });
                     const usage = side.getByRole("button", { name: "사용량", exact: true });
                     const options = side.getByRole("button", { name: "프로젝트 목록 옵션", exact: true });
-                    await expect(page.getByRole("banner").getByRole("button", { name: "설정", exact: true })).toHaveCount(0);
                     await expect(usage).toHaveText("");
                     const [plus, more, meter, gear, collapse] = await Promise.all(
                         [add, options, usage, settings, toggle].map((button) => button.boundingBox()),

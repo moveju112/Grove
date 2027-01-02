@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { frames } from "./fixture";
-import { apiCall, apiText, composerCommand, composerOption, ensureProfile, ensureProjects, login, openDetails, requireToolApproval, script, selectChoice, sessionView, state } from "./helpers";
+import { apiCall, apiText, composerCommand, composerOption, ensureProfile, ensureProjects, login, openDetails, projectScreenButton, requireToolApproval, script, selectChoice, sessionView, state } from "./helpers";
 
 type CloseMode = "tab" | "context" | "browser";
 type Turn = { id: string; status: string; error?: { code: string } };
@@ -122,7 +122,7 @@ for (const mode of ["tab", "context", "browser"] as const) {
                 const terminal = await apiCall<{ id: string }>("POST", `/projects/${project.id}/terminals`, { name: terminalName });
                 terminalId = terminal.id;
                 await c.page.getByTestId("project-row").getByRole("button", { name: project.name, exact: true }).click();
-                await c.page.getByTestId("navigation-context").getByRole("button", { name: /프로젝트 화면으로$/ }).click();
+                await projectScreenButton(c.page).click();
                 const terminals = c.page.getByTestId("terminal-list");
                 await openDetails(terminals, "터미널");
                 await terminals.getByRole("button", { name: terminalName, exact: true }).click();

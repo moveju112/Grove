@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { dirname, basename, join } from "node:path";
-import { apiCall, composerOption, ensureProjects, login, openAddProject, startProjectConversation, state } from "./helpers";
+import { apiCall, composerOption, ensureProjects, expectSelectedProject, login, openAddProject, startProjectConversation, state } from "./helpers";
 
 // PROJECT-001: 폴더를 생성하지 않고 기존 폴더만 등록한다.
 test("프로젝트 추가에서 폴더를 둘러보고 없는 경로는 거부한 뒤 기존 폴더를 등록한다", async ({ page }) => {
@@ -27,7 +27,7 @@ test("프로젝트 추가에서 폴더를 둘러보고 없는 경로는 거부�
     await dialog.getByRole("button", { name: "이 폴더를 프로젝트로 추가", exact: true }).click();
     await expect(dialog).toHaveCount(0);
     const view = page.getByTestId("project-view").filter({ visible: true });
-    await expect(page.getByTestId("navigation-context").locator('[aria-current="page"]')).toHaveText(name);
+    await expectSelectedProject(page, name);
     await expect(page.getByTestId("sidebar").getByTestId("projects").getByRole("button", { name, exact: true })).toBeVisible();
     await startProjectConversation(view);
     await composerOption(view, "보내기 방식", "save");
@@ -53,7 +53,7 @@ for (const theme of ["light", "dark"] as const) {
             }
             await page.setViewportSize(viewport);
             await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
-            await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme })), theme);
+            await page.addInitScript((theme) => localStorage.setItem("grove.device.prefs", JSON.stringify({ theme })), theme);
             await login(page);
             const dialog = await openAddProject(page);
             await dialog.getByLabel("폴더 경로").fill(root);

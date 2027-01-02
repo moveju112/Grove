@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import type { Layout } from "../app/state/layout";
-import { apiCall, ensureProfile, ensureProjects, login, openSettings, openTool, sessionView, setWorkspaceTabs } from "./helpers";
+import { apiCall, ensureProfile, ensureProjects, expectSelectedProject, login, openSettings, openTool, sessionView, setWorkspaceTabs } from "./helpers";
 
 for (const theme of ["light", "dark"] as const) {
     test(`${theme}: 탭과 프로젝트 제목은 단정하게 유지하고 설정은 작업을 유지하는 별도 창에서 연다`, async ({ page }, info) => {
@@ -30,14 +30,13 @@ for (const theme of ["light", "dark"] as const) {
         await setWorkspaceTabs(a.id, layout);
         await page.addInitScript(({ device, theme }) => {
             localStorage.setItem("grove.device.id", device);
-            localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme }));
+            localStorage.setItem("grove.device.prefs", JSON.stringify({ theme }));
         }, { device, theme });
         await page.setViewportSize({ width: 1180, height: 800 });
         await login(page);
-        const nav = page.getByRole("navigation", { name: "현재 위치", exact: true });
-        await expect(nav).toHaveAttribute("data-project-id", a.id);
-        await expect(nav.getByRole("button")).toHaveText(a.name);
-        await expect(nav).not.toContainText("127.0.0.1");
+        // 넓은 화면은 상단 바 없이 사이드바의 선택한 행으로 현재 프로젝트를 알린다.
+        await expect(page.getByRole("banner")).toHaveCount(0);
+        await expectSelectedProject(page, a.name);
         const tabs = page.getByRole("tablist", { name: "열린 대화와 화면" });
         // 복원한 배치에서 화면에 보이지 않는 빈 새 대화는 닫히고 대화 두 개만 남는다.
         await expect(tabs.getByRole("tab")).toHaveCount(2);
@@ -77,7 +76,7 @@ for (const theme of ["light", "dark"] as const) {
         await page.setViewportSize({ width: 390, height: 844 });
         await expect(tabs).toBeHidden();
         await expect(split).toBeHidden();
-        await expect(nav.getByRole("button")).toHaveText(a.name);
+        await expect(page.getByRole("navigation", { name: "현재 위치", exact: true }).getByRole("button")).toHaveText(a.name);
         const narrowInput = sessionView(page, session.id).getByLabel("메시지 입력").filter({ visible: true });
         await narrowInput.fill("모바일에서도 보존되는 초안");
         await openSettings(page, "local");

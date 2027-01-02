@@ -5,10 +5,11 @@ import { apiCall, freshProject, login, openTool, setWorkspaceTabs, state } from 
 import type { ServerUpdateStatus } from "../app/api/updateSettings";
 
 for (const width of [390, 1280]) {
-    test(`상단은 호스트·상태 문구 없이 상태 점만 표시한다 (${width}px)`, async ({ page }) => {
+    test(`머리줄은 호스트·상태 문구 없이 상태 점만 표시한다 (${width}px)`, async ({ page }) => {
         await page.setViewportSize({ width, height: 844 });
         await login(page);
-        const header = page.getByRole("banner");
+        // 넓은 화면은 상단 바가 없어 사이드바 머리줄에 둔다.
+        const header = width === 390 ? page.getByRole("banner") : page.getByTestId("sidebar");
         const status = header.getByTestId("conn");
         await expect(status).toHaveText("연결됨");
         await expect(status.getByRole("img", { name: "연결됨", exact: true })).toBeVisible();
@@ -57,6 +58,8 @@ test("마우스를 움직이지 않았는데 도구 패널이 닫히며 드러�
     const session = await apiCall<{ id: string }>("POST", `/projects/${project.id}/sessions`, { title: "초록점 가림" });
     await setWorkspaceTabs(project.id, { schema: 1, focused_leaf: "main", root: { type: "leaf", id: "main", active_tab: "session",
         tabs: [{ id: "session", kind: "session", project_id: project.id, resource_id: session.id, title: "초록점 가림" }] } });
+    // 도구 패널과 초록점이 겹치는 배치는 상단 바가 있는 세로 모드다.
+    await page.addInitScript(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ navigationLayout: "portrait" })));
     await login(page);
     const pane = page.getByTestId("pane").filter({ visible: true });
     await openTool(pane, "파일");

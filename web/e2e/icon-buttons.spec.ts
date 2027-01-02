@@ -31,12 +31,12 @@ for (const width of [390, 1280]) {
             test.use({ viewport: { width, height: 844 }, isMobile: width === 390, hasTouch: width === 390 });
             test("헤더·탐색·입력창의 버튼 아이콘이 잘리지 않는다", async ({ page }, info) => {
                 await page.addInitScript((theme) => {
-                    localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme }));
+                    localStorage.setItem("grove.device.prefs", JSON.stringify({ theme }));
                 }, theme);
                 const { a } = await ensureProjects();
                 await ensureProfile();
                 await login(page);
-                await expectIconsUnclipped(page.getByRole("banner"));
+                if (width === 390) await expectIconsUnclipped(page.getByRole("banner"));
                 if (width === 390) await page.getByRole("button", { name: "사이드바", exact: true }).click();
                 const sidebar = page.getByTestId("sidebar");
                 await expectIconsUnclipped(sidebar);

@@ -102,7 +102,7 @@ for (const theme of ["light", "dark"] as const) {
     test(`${theme}: 모델 설정은 상세·도움말로 정리하고 고정 검색창 위로 본문이 비치지 않는다`, async ({ page }, info) => {
         await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
         await page.addInitScript((theme) => {
-            localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme }));
+            localStorage.setItem("grove.device.prefs", JSON.stringify({ theme }));
         }, theme);
         const profiles: { id: string; name: string }[] = [];
         try {

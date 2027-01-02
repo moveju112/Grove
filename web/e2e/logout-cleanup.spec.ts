@@ -16,7 +16,7 @@ async function typeDraft(page: Page, title: string, text: string) {
 
 test("로그아웃하면 기기 내 대화 사본·배치를 지우고 기기 설정은 남긴다", async ({ page }) => {
     await typeDraft(page, `정리 대화 ${Date.now()}`, "민감한 초안 내용");
-    await page.evaluate(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ design: "current", theme: "soft" })));
+    await page.evaluate(() => localStorage.setItem("grove.device.prefs", JSON.stringify({ theme: "soft" })));
     expect((await keys(page)).some((k) => k.startsWith("grove.layout."))).toBe(true);
     await page.getByTestId("sidebar").getByRole("button", { name: "설정", exact: true }).click();
     await page.getByLabel("설정 검색").fill("로그아웃");
