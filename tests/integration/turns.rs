@@ -1352,9 +1352,15 @@ async fn ended_turn_can_be_retried_once_or_acknowledged() {
     assert_eq!(v1["turn"]["definition"]["effort"], "medium", "원래 강도 유지");
     // EFF-002: 요청값과 provider에 보내는 적용값을 함께 고정한다
     assert_eq!(v1["turn"]["definition"]["effort_applied"], json!({ "requested": "medium", "field": "reasoning_effort", "value": "medium" }));
-    assert_eq!(v1["message"]["content"]["text"], "다시 해 볼 요청");
-    assert_eq!(v1["message"]["content"]["source"]["kind"], "retry");
+    // 모델이 답하던 요청은 원래 글을 다시 보내지 않고 이어서 진행한다. 지시는 모델에만 간다.
+    assert_eq!(v1["message"]["content"]["text"], "");
+    assert_eq!(v1["message"]["content"]["source"]["kind"], "continue");
     s.wait_status(nt, "completed").await;
+    let sent = f.requests().last().unwrap()["messages"].to_string();
+    assert_eq!(sent.matches("다시 해 볼 요청").count(), 1, "{sent}");
+    assert!(sent.contains("이어서 진행해줘"), "{sent}");
+    let (_, found) = s.get(&format!("/api/v1/sessions/{sid}/find")).await;
+    assert_eq!(found["total"], 1, "내부 지시는 내가 보낸 메시지로 찾지 않는다: {found}");
     let (_, old) = s.get(&format!("/api/v1/turns/{tid}")).await;
     assert!(old["acknowledged_at"].is_string(), "다시 실행하면 원래 요청은 확인됨");
     let (_, turns) = s.get(&format!("/api/v1/sessions/{sid}/turns")).await;
@@ -1366,6 +1372,18 @@ async fn ended_turn_can_be_retried_once_or_acknowledged() {
     let (st, v) = s.post(&format!("/api/v1/turns/{nt}/retry"), json!({})).await;
     assert_eq!(st, StatusCode::CONFLICT);
     assert_eq!(v["error"]["code"], "not_retryable");
+
+    // 응답을 시작하지 못한 요청은 이어 갈 작업이 없으므로 원래 글로 다시 실행한다.
+    f.push(Step::Error(400, "실패 fixture".into()));
+    let v = start_turn(&s, &sid, &prof, "시작 못 한 요청", false).await;
+    let ft = v["turn"]["id"].as_str().unwrap();
+    s.wait_status(ft, "failed").await;
+    f.push(fixture::text("답"));
+    let (st, v) = s.post(&format!("/api/v1/turns/{ft}/retry"), json!({})).await;
+    assert_eq!(st, StatusCode::ACCEPTED, "{v}");
+    assert_eq!(v["message"]["content"]["text"], "시작 못 한 요청");
+    assert_eq!(v["message"]["content"]["source"]["kind"], "retry");
+    s.wait_status(v["turn"]["id"].as_str().unwrap(), "completed").await;
 
     // 포기(확인): 실패한 요청의 배너만 닫는다
     f.push(Step::Error(400, "실패 fixture".into()));

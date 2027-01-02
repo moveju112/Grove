@@ -121,7 +121,7 @@ for (const width of [390, 1280]) {
             // 취소 기록·파일 변경 경고는 대화 읽기 폭 안의 한 줄 구분선으로 함께 보인다.
             const interrupted = view.getByTestId("msg-turn-ended").last();
             await expect(interrupted).toContainText("요청 취소");
-            await expect(interrupted).toContainText("파일이 변경됐을 수 있으니 다시 실행하기 전에 diff를 확인하세요.");
+            await expect(interrupted).toContainText("파일이 변경됐을 수 있으니 계속하기 전에 diff를 확인하세요.");
             const line = (await interrupted.boundingBox())!;
             const composer = (await view.getByTestId("composer").boundingBox())!;
             expect(line.x).toBeGreaterThanOrEqual(composer.x - 1);

@@ -24,7 +24,7 @@ import { QuoteSelection } from "./QuoteSelection";
 import { queueText } from "../state/queue";
 import { ApiError, api, isLoggedIn, isTransportError } from "../api/client";
 import { readConversation } from "../state/workspaceStartup";
-import { CONVERSATION_PAGE_SIZE, conversationPagePath, keepOlderPages, mergeMessages, readMessageRange, singleFlight, takeOlderPages } from "../state/conversationPages";
+import { CONVERSATION_PAGE_SIZE, continuesTurn, conversationPagePath, isContinueRequest, keepOlderPages, mergeMessages, readMessageRange, singleFlight, takeOlderPages } from "../state/conversationPages";
 import type { Definition, Followup as FollowupInfo, Message, MessagePage, Project, RecentItem, Session, ToolCallRow, Turn } from "../api/generated";
 import { patchData, useLive, useQuery } from "../state/store";
 import { acceptSent, acceptedInFollowups, acceptedInMessages, useOutgoing, type Outgoing } from "../state/outgoing";
@@ -628,7 +628,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                     value={project.data ? (path, line) => open({ kind: "file", project_id: projectId, resource_id: path, filePath: path, fileLine: line, title: line ? `${path}:${line}` : path }, "right") : null}
                 >
                     <FileLinkContext.Provider value={project.data ? { projectId, rootPath: project.data.root_path } : null}>
-                    <VirtualMessages key={`${tabId}:${latest.data?.timeline_revision ?? 0}`} messages={[...foldRows(transcript.rows).filter((m) =>
+                    <VirtualMessages key={`${tabId}:${latest.data?.timeline_revision ?? 0}`} messages={[...foldRows(transcript.rows).filter((m) => !isContinueRequest(m) &&
                         !(failedTurn && m.turn_id === failedTurn.id && m.role === "note" && (m.content as { type?: string }).type === "turn_ended")), ...sendingRows]}
                         targetSeq={groupedSeq(focusSeq ?? position?.anchorSeq ?? null)} presentationKey={JSON.stringify([prefs.progressVisibility, prefs.timeStyle, prefs.clock, prefs.fontSize, prefs.theme])}
                         onTargetReached={(seq) => {
@@ -763,7 +763,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
                             <TurnEndRecord status={failedTurn.status} error={(failedTurn.error ?? {}) as EndErrorData} compact />
                             <ServerActionButton type="button" variant="primary" density="compact" disabled={retryDisabled} xstyle={chatLayout.turnErrorRetry}
                                 onClick={() => void retry(failedTurn.id, options)}>
-                                <Icon name="restore" size={14} />다시 실행
+                                <Icon name="restore" size={14} />{continuesTurn(failedTurn, messages) ? "이어서 진행" : "다시 실행"}
                             </ServerActionButton>
                         </Stack>
                     </Stack>
@@ -812,7 +812,7 @@ export function SessionView({ tabId, sessionId, projectId, open, onTitleChange }
 
 function TurnEvidenceWarning() {
     return <GroveText type="supporting" color="warning">
-        파일이 변경됐을 수 있으니 다시 실행하기 전에 diff를 확인하세요.
+        파일이 변경됐을 수 있으니 계속하기 전에 diff를 확인하세요.
     </GroveText>;
 }
 
