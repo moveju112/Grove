@@ -171,7 +171,8 @@ export function HeaderUpdates({ connected, online }: { connected: boolean; onlin
                 aria-label="업데이트 확인" aria-haspopup="dialog" aria-expanded={card.isOpen} aria-controls={card.isOpen ? card.id : undefined}
                 onClick={(event) => {
                     // 터치 열기·닫기는 HoverCard가 담당한다.
-                    if (event.detail === 0 || (event.nativeEvent as PointerEvent).pointerType === "mouse") card.show();
+                    if (event.detail === 0) card.show();
+                    else if ((event.nativeEvent as PointerEvent).pointerType === "mouse") card.pin();
                 }}>
                 <StatusDot variant="success" label="연결됨" />
                 <VisuallyHidden>연결됨</VisuallyHidden>

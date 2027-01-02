@@ -53,6 +53,13 @@ test("탭이 넘쳐도 양쪽 영역의 본문 높이가 어긋나지 않고 아
     await left.getByTestId("tab-title").last().click();
     await expect.poll(() => list.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
     expect(await contentTop()).toEqual(before);
+    // 탭 아래에 스크롤바를 두지 않고 세로 휠로 넘친 탭을 옮겨 본다.
+    await expect(list).toHaveCSS("scrollbar-width", "none");
+    await list.hover();
+    await page.mouse.wheel(0, -4000);
+    await expect.poll(() => list.evaluate((el) => el.scrollLeft)).toBe(0);
+    await page.mouse.wheel(0, 200);
+    await expect.poll(() => list.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
     await page.screenshot({ path: info.outputPath("pane-tab-overflow.png"), animations: "disabled" });
 
     const expand = left.getByRole("button", { name: "영역 전체 보기", exact: true });

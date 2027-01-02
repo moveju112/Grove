@@ -63,15 +63,15 @@ export const splitStyles = stylex.create({
     tabs: {
         flexShrink: 0, minWidth: 0, backgroundColor: "var(--bg)", borderBottomWidth: 1, borderBottomStyle: "solid", borderBottomColor: "var(--line)",
         // 폭이 좁을 때도 탭과 조작 버튼을 모두 탭 줄 안에서 스크롤해 접근한다.
-        overflowX: { default: "visible", [compactTabs]: "scroll" },
+        overflowX: { default: "visible", [compactTabs]: "auto" },
         overflowY: { default: "visible", [compactTabs]: "hidden" },
-        scrollbarWidth: "thin",
+        scrollbarWidth: "none",
     },
-    // 클래식 가로 스크롤바 자리를 미리 확보해 탭이 넘쳐도 본문 시작선이 움직이지 않게 한다.
+    // 스크롤바는 두지 않는다. 자리를 늘 차지하는 Windows에서도 탭 아래에 막대가 없고, 탭이 넘쳐도 본문 시작선이 움직이지 않는다.
     tabList: {
         flexGrow: 0, flexShrink: { default: 1, [compactTabs]: 0 }, flexBasis: "auto", minWidth: 0, minHeight: TAB_ROW_HEIGHT,
-        overflowX: { default: "scroll", [compactTabs]: "visible" },
-        overflowY: { default: "hidden", [compactTabs]: "visible" }, scrollbarWidth: "thin",
+        overflowX: { default: "auto", [compactTabs]: "visible" },
+        overflowY: { default: "hidden", [compactTabs]: "visible" }, scrollbarWidth: "none",
     },
     emptyList: { maxWidth: 324 },
     emptyHeader: { paddingBlockEnd: "var(--spacing-2)", borderBottomWidth: 1, borderBottomStyle: "solid", borderBottomColor: "var(--line)" },

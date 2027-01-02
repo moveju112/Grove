@@ -222,7 +222,7 @@ function PaneView(p: ViewProps & { leaf: L.Leaf }) {
             const tab = list.querySelector('[aria-selected="true"]');
             if (!tab) return;
             // scrollIntoView는 상위 작업 공간까지 스크롤할 수 있으므로 탭 줄만 움직인다.
-            const scroller = getComputedStyle(row).overflowX === "scroll" ? row : list;
+            const scroller = getComputedStyle(row).overflowX === "auto" ? row : list;
             const { left } = scroller.getBoundingClientRect();
             const { left: start, right: end } = tab.getBoundingClientRect();
             const delta = start < left ? start - left : Math.min(start - left, end - left - scroller.clientWidth);
@@ -304,6 +304,12 @@ function PaneView(p: ViewProps & { leaf: L.Leaf }) {
             {zone && <Stack xstyle={splitStyles.drop} data-testid="drop-zone" data-zone={zone} aria-hidden="true" />}
             {/* 모바일의 열린 탭은 오른쪽 서랍에서 전환한다. */}
             <Stack ref={tabRow} direction="horizontal" align="start" gap={0} xstyle={splitStyles.tabs} hidden={p.narrow}
+                // 스크롤바가 없으므로 세로 휠로도 넘친 탭을 옮겨 본다.
+                onWheel={(e) => {
+                    if (e.deltaX || e.shiftKey || e.ctrlKey) return;
+                    const list = tabList.current, scroller = !list || getComputedStyle(e.currentTarget).overflowX === "auto" ? e.currentTarget : list;
+                    scroller.scrollLeft += e.deltaMode ? e.deltaY * 16 : e.deltaY;
+                }}
                 // 탭 줄은 pane의 위쪽 가장자리여도 분할하지 않고 탭을 합친다.
                 onDragOver={(e) => {
                     if (!accepts(e)) return;
