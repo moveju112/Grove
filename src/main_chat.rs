@@ -76,6 +76,10 @@ pub struct MainChat {
     pub session_id: String,
     /// 기다리거나 실행 중인 일. 끝난 일은 메인 대화의 `main_answer` 기록으로 남는다.
     pub jobs: Vec<MainJob>,
+    /// 처음 쓰는 사람에게 안내를 띄울 때만 true. 한 번이라도 말했거나 안내를 닫았으면 생략한다.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub guide: Option<bool>,
 }
 
 const COLS: &str = "j.id, j.project_id, COALESCE((SELECT name FROM projects WHERE id=j.project_id),''), j.session_id, \
@@ -136,8 +140,10 @@ pub async fn show(State(app): State<App>, _p: Principal) -> ApiResult<Json<MainC
             let mut st = tx.prepare(&format!("SELECT {COLS} FROM main_jobs j WHERE j.status IN ('queued','running') AND j.merged_into IS NULL ORDER BY j.rowid"))?;
             st.query_map([], from_row)?.collect::<Result<Vec<_>, _>>()?
         };
+        let guide: bool = tx.query_row(
+            "SELECT last_message_seq=0 AND NOT EXISTS(SELECT 1 FROM main_guide) FROM sessions WHERE id=?1", [&session_id], |r| r.get(0))?;
         tx.commit()?;
-        Ok(MainChat { project_id: PROJECT.into(), session_id, jobs })
+        Ok(MainChat { project_id: PROJECT.into(), session_id, jobs, guide: guide.then_some(true) })
     }).await?))
 }
 
@@ -490,7 +496,8 @@ fn turn_model(c: &Connection, filter: &str, value: &str) -> ApiResult<Option<Mod
     ).optional()?)
 }
 
-/// 쓰던 대화의 모델, 그 프로젝트에서 마지막에 쓴 모델, 프로젝트 기본 모델, 메인에서 고른 모델 순서로 정한다.
+/// 쓰던 대화의 모델, 그 프로젝트에서 마지막에 쓴 모델, 프로젝트 기본 모델 순서로 정한다.
+/// 모두 없으면 메인이 쓰는 연결의 기본 모델로 일한다. 맡길 곳만 정하려고 고른 가벼운 모델을 실제 일에 넘기지 않는다.
 fn pick_model(c: &Connection, job: &MainJob, fallback: ModelSelection) -> ApiResult<ModelSelection> {
     let chosen = match &job.session_id { Some(id) => turn_model(c, "t.session_id=?1", id)?, None => None };
     let chosen = match chosen { Some(v) => Some(v), None => turn_model(c, "s.project_id=?1", &job.project_id)? };
@@ -498,7 +505,7 @@ fn pick_model(c: &Connection, job: &MainJob, fallback: ModelSelection) -> ApiRes
     let configured = configured.as_str().filter(|s| !s.is_empty()).map(|id| ModelSelection::from_profile(id.into()));
     Ok(chosen.into_iter().chain(configured)
         .find(|selection| crate::models::get_enabled_profile(c, &selection.profile_id).is_ok())
-        .unwrap_or(fallback))
+        .unwrap_or_else(|| ModelSelection::from_profile(fallback.profile_id)))
 }
 
 /// 오래 쉰 긴 대화에서 새 대화로 넘길 요지. 모델을 부르지 않고 마지막 요청과 답변만 옮긴다.
@@ -732,6 +739,13 @@ pub async fn seen(State(app): State<App>, _p: Principal, Json(b): Json<Seen>) ->
         Ok(!read.is_empty())
     }).await?;
     if changed { app.notify_events().await; }
+    Ok(axum::http::StatusCode::NO_CONTENT)
+}
+
+/// 첫 사용 안내를 닫는다. 다른 기기에서도 다시 저절로 뜨지 않는다.
+pub async fn close_guide(State(app): State<App>, _p: Principal) -> ApiResult<axum::http::StatusCode> {
+    let now = app.now();
+    app.db.call(move |c| Ok(c.execute("INSERT OR IGNORE INTO main_guide (id,closed_at) VALUES (1,?1)", [&now])?)).await?;
     Ok(axum::http::StatusCode::NO_CONTENT)
 }
 

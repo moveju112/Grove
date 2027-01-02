@@ -387,6 +387,8 @@ async function clearLeftovers() {
     }
     const profiles = await local<{ id: string; name: string }[]>("GET", "/model-profiles");
     for (const profile of profiles) if (profile.name !== "fixture") await local("DELETE", `/model-profiles/${profile.id}`);
+    // Canopy를 처음 열 때 뜨는 안내가 다른 시험의 화면을 가리지 않게 닫아 둔다.
+    await local("POST", "/main/guide/close");
 }
 
 async function apiCallAt<T>(base: string, token: string, method: string, path: string, body?: unknown): Promise<T> {

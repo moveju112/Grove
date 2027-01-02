@@ -169,7 +169,11 @@ export type MainChat = { project_id: string, session_id: string,
 /**
  * 기다리거나 실행 중인 일. 끝난 일은 메인 대화의 `main_answer` 기록으로 남는다.
  */
-jobs: Array<MainJob>, };
+jobs: Array<MainJob>,
+/**
+ * 처음 쓰는 사람에게 안내를 띄울 때만 true. 한 번이라도 말했거나 안내를 닫았으면 생략한다.
+ */
+guide?: boolean, };
 
 export type RecentItem = { id: string, kind: string, project_id: string, project_name: string, project_icon?: string, icon_color?: number, icon_photo_sha256?: string, resource_id: string, title: string, last_access_at: string, pinned: boolean, hidden: boolean, view_state: unknown, revision: number,
 /**

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AvailableModel, ModelProfile } from "../api/generated";
-import { canopyDefault, catalogModel, latestModels, modelEfforts, prefetchProfiles, readRecentProfiles, rememberRecentProfile, RECENT_PROFILES_KEY, sortModels, stepEffort, effortChoices, effortStops, effortLabel } from "./model-catalog";
+import { canopyDefault, canopyProfile, catalogModel, latestModels, modelEfforts, prefetchProfiles, readRecentProfiles, rememberRecentProfile, RECENT_PROFILES_KEY, sortModels, stepEffort, effortChoices, effortStops, effortLabel } from "./model-catalog";
 
 const model = (id: string, name = id): AvailableModel => ({ id, name });
 
@@ -14,6 +14,19 @@ describe("Canopy 기본 모델", () => {
         expect(canopyDefault([{ ...model("sonnet", "Sonnet 5.6"), reasoning_efforts: ["high"] }], claude)?.effort).toBe("auto");
         expect(canopyDefault([model("claude-opus-5-6")], claude)).toBeNull();
         expect(canopyDefault(undefined, claude)).toBeNull();
+    });
+    it("Claude Code가 없으면 Codex의 가벼운 모델을, 없으면 Codex 기본 모델을 LOW로 고른다", () => {
+        const codex = { id: "x", protocol: "codex_cli", model: "default", enabled: true, capabilities: { effort: true } } as unknown as ModelProfile;
+        const levels = { reasoning_efforts: ["low", "medium", "high"] };
+        const sol = { ...model("gpt-6-sol", "GPT-6-Sol"), ...levels, is_default: true };
+        const luna = [{ ...model("gpt-5.6-luna", "GPT-5.6-Luna"), ...levels }, { ...model("gpt-6-luna", "GPT-6-Luna"), ...levels }];
+        expect(canopyDefault([sol, ...luna], codex)).toEqual({ profileId: "x", model: "gpt-6-luna", effort: "low", serviceTier: null });
+        expect(canopyDefault([sol], codex)).toMatchObject({ model: "gpt-6-sol", effort: "low" });
+        const on = { ...claude, enabled: true }, off = { ...claude, enabled: false };
+        expect(canopyProfile([codex, on])).toBe(on);
+        expect(canopyProfile([off, codex])).toBe(codex);
+        expect(canopyProfile([off])).toBeUndefined();
+        expect(canopyProfile(undefined)).toBeUndefined();
     });
 });
 

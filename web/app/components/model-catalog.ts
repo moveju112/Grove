@@ -35,9 +35,18 @@ export function stepEffort(current: string | null | undefined, efforts: readonly
     return choices[Math.min(choices.length - 1, Math.max(0, from + direction))]!;
 }
 
-/// Canopy는 맡길 곳만 정하므로 처음에는 가벼운 Sonnet을 낮은 추론으로 쓴다.
+/// Canopy의 추천 모델을 고를 연결. Claude Code가 없으면 Codex를 쓴다.
+export function canopyProfile(profiles: readonly ModelProfile[] | undefined) {
+    return ["claude_code", "codex_cli", "codex_oauth"].map((protocol) => profiles?.find((profile) => profile.enabled && profile.protocol === protocol)).find(Boolean);
+}
+
+/// Canopy는 맡길 곳만 정하므로 그 연결의 가벼운 모델(Claude는 Sonnet, Codex는 Luna·mini)을 낮은 추론으로 추천한다.
+/// Codex에 가벼운 모델이 없으면 기본 모델의 추론만 낮춘다.
 export function canopyDefault(models: readonly AvailableModel[] | undefined, profile: ModelProfile | undefined) {
-    const model = latestModels(sortModels(models ?? [])).find((item) => /sonnet/i.test(`${item.id} ${item.name}`));
+    const codex = profile?.protocol.startsWith("codex") ?? false;
+    const light = codex ? /luna|mini/i : /sonnet/i;
+    const model = latestModels(sortModels(models ?? [])).find((item) => light.test(`${item.id} ${item.name}`))
+        ?? (codex ? catalogModel(models, profile) : undefined);
     if (!profile || !model) return null;
     const low = profile.capabilities?.effort !== false && modelEfforts(profile, model).includes("low");
     return { profileId: profile.id, model: model.id, effort: low ? "low" : "auto", serviceTier: null };
