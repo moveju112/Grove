@@ -917,17 +917,17 @@ function ConnStatus({ status, retryAt, onRetry }: { status: string; retryAt?: nu
                   : !online
                     ? "오프라인 · 네트워크 없음"
                     : `서버 연결 끊김 · ${left}초 후 재시도`;
+    const tone = status === "offline" || status === "auth_expired" ? "error" : "warning";
+    const dot = <StatusDot variant={tone} label={label} />;
     return (
         <>
         <HeaderUpdates connected={status === "live"} online={online} />
-        {status !== "live" && <HintText color={status === "offline" || status === "auth_expired" ? "error" : "warning"} hint={`서버 연결 상태: ${label}`} data-testid="conn" role="status">
-            <StatusDot variant={status === "offline" || status === "auth_expired" ? "error" : "warning"} label={label} />
+        {/* 정상일 때의 버튼과 같은 크기를 차지해 상태가 바뀌어도 점의 자리가 그대로다. */}
+        {status !== "live" && <HintText color={tone} hint={`서버 연결 상태: ${label}${status === "offline" ? " · 누르면 바로 재연결" : ""}`} data-testid="conn" role="status" xstyle={workspaceStyles.connection}>
+            {status === "offline"
+                ? <Button type="button" appearance="icon" density="compact" width={28} aria-label="지금 재연결" onClick={onRetry}>{dot}</Button>
+                : dot}
             <VisuallyHidden>{label}</VisuallyHidden>
-            {status === "offline" && (
-                <Button variant="secondary" density="compact" onClick={onRetry}>
-                    지금 재연결
-                </Button>
-            )}
         </HintText>}
         </>
     );
