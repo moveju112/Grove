@@ -1,5 +1,7 @@
 import { pushServerId } from "./webPush";
-import type { EventRecord, Turn } from "../api/generated";
+import type { EventRecord, MainChat, MainJob, Turn } from "../api/generated";
+import { querySnapshot } from "./store";
+import { MAIN_PROJECT } from "./mainChat";
 import { playAttentionSound } from "./attentionSounds";
 import { loadPrefs, type Prefs } from "./device";
 import { dismissDoneNotice, dismissSessionNotice, showSessionNotice, type SessionNotice } from "./sessionNotices";
@@ -31,8 +33,27 @@ export function attentionFor(e: EventRecord, p: Prefs): Attention | null {
     return a && p[DEVICE_PREF[a.kind]] ? a : null;
 }
 
+// 메인에서 맡긴 일의 턴. 새로 시작한 일은 목록을 다시 읽기 전에 끝날 수 있어 이벤트에서도 기억한다.
+const mainTurns = new Map<string, string>();
+
+function rememberMainTurn(e: EventRecord) {
+    const turn = (e.payload as Partial<MainJob> | null)?.turn_id;
+    if (!turn || !e.session_id || mainTurns.has(turn)) return;
+    mainTurns.set(turn, e.session_id);
+    if (mainTurns.size > 200) mainTurns.delete(mainTurns.keys().next().value!);
+}
+
+/// 메인에서 맡긴 일의 알림은 답변과 질문을 볼 수 있는 메인 대화를 연다.
+function attentionTarget(e: EventRecord) {
+    const payload = e.payload as { id?: string; turn_id?: string | null } | null;
+    const turn = e.kind === "turn.updated" ? payload?.id : payload?.turn_id;
+    const main = querySnapshot<MainChat>("main").data;
+    const session = turn && (mainTurns.get(turn) ?? (main?.jobs.some((job) => job.turn_id === turn) ? main.session_id : undefined));
+    return session ? { projectId: MAIN_PROJECT, sessionId: session } : { projectId: e.project_id, sessionId: e.session_id };
+}
+
 function describeAttention(e: EventRecord): Attention | null {
-    const base = { projectId: e.project_id, sessionId: e.session_id };
+    const base = attentionTarget(e);
     if (e.kind === "turn.updated") {
         const t = e.payload as Partial<Turn>;
         if (!t?.id) return null;
@@ -189,6 +210,10 @@ export function notifyAttention(e: EventRecord) {
         }
         return;
     }
+    if (e.kind === "main_job.changed") return rememberMainTurn(e);
+    // 메인이 일을 맡기기만 한 답은 완료로 알리지 않는다. 맡긴 일이 끝나면 그 답변을 알린다.
+    const handed = e.kind === "message.created" ? e.payload as { turn_id?: string | null; content?: { main_jobs?: unknown[] } } : null;
+    if (handed?.turn_id && handed.content?.main_jobs?.length) claimAttention(`turn:${handed.turn_id}`, Date.now());
     const call = e.kind === "tool_call.updated" ? questionCall(e) : null;
     if (call && call.status !== "awaiting_input") {
         dismissSessionNotice(`question:${call.id}`);

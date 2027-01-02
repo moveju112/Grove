@@ -70,6 +70,9 @@ pub(crate) async fn start_with_diagnostics(cfg: Config, clock: SharedClock) -> R
         .await
         .map_err(|e| StartupError::api(&cfg, e))?;
 
+    // 시작하기 전에 서버가 내려간 맡긴 일은 실행된 적이 없으므로 차례대로 시작한다.
+    crate::main_chat::kick(&app).await;
+
     let mut background = vec![];
     #[cfg(unix)]
     let mut management = None;

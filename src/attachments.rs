@@ -353,6 +353,14 @@ fn store_blob(data: &FsPath, hash: &str, bytes: &[u8]) -> ApiResult<()> {
     Ok(())
 }
 
+/// 메인 대화에 올린 첨부를 일을 맡은 프로젝트의 첨부로 등록한다. 원문은 내용 주소로 공유하므로 다시 쓰지 않는다.
+pub(crate) fn copy_to_project(c: &Connection, now: &str, id: &str, owner: &str, project: &str) -> ApiResult<String> {
+    let v = authorized(c, id, owner)?;
+    let copy = insert_attachment(c, now, project, owner, v["name"].as_str().unwrap_or("file"), v["mime"].as_str().unwrap_or(""),
+        v["size"].as_u64().unwrap_or(0) as usize, v["sha256"].as_str().unwrap_or(""), Some(v["image"].clone()).filter(|i| !i.is_null()))?;
+    Ok(copy["id"].as_str().unwrap_or("").to_owned())
+}
+
 fn insert_attachment(c: &Connection, now: &str, project: &str, owner: &str, name: &str,
     mime: &str, size: usize, sha: &str, image: Option<Value>) -> ApiResult<Value> {
     c.execute("UPDATE attachments SET stored=1 WHERE sha256=?1 AND size=?2 AND stored=0", params![sha, size as i64])?;

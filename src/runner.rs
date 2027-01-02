@@ -257,6 +257,8 @@ fn finish_turn(c: &Connection, now: &str, id: &str, from: &[&str], to: &str, err
         crate::agents::on_turn_finished(c, now, id, to)?;
         // 예약 실행 턴이면 실행 로그를 닫고 알림을 남긴다(같은 transaction).
         crate::schedules::on_turn_finished(c, now, id, to)?;
+        // 메인 대화가 맡긴 턴이면 답변을 메인에 남긴다(같은 transaction).
+        crate::main_chat::on_turn_finished(c, now, id, to)?;
     }
     Ok(n > 0)
 }
@@ -631,6 +633,7 @@ struct StepInput {
     profile: crate::provider::Profile,
     request: ModelRequest,
     service_tier: Option<String>,
+    main_chat: bool,
     /// 사용자가 정한 시간 예산의 끝(없으면 제한 없음)
     deadline: Option<time::OffsetDateTime>,
 }
@@ -649,6 +652,26 @@ fn load_step(c: &Connection, turn_id: &str, epoch: &str, data: &std::path::Path)
     let profile_id = t.profile_id.clone().ok_or_else(|| ApiError::invalid("모델 프로필이 없습니다"))?;
     let (mp, rp) = crate::model_fallback::runtime(c, &def, &profile_id)?;
     let cli_backend = crate::provider::cli::is_cli(&rp.protocol);
+    if crate::main_chat::is_main(&s.project_id) {
+        let input = crate::main_chat::input(c, &s.id, &crate::util::fmt_time(time::OffsetDateTime::now_utc()))?;
+        let mut messages = input.messages;
+        crate::attachments::hydrate(c, data, &s.project_id, &mut messages)?;
+        let (max_tokens, temperature) = mp.generation_options();
+        let service_tier = def["service_tier"].as_str().map(str::to_owned);
+        let cli = cli_backend.then(|| crate::provider::cli::CliContext {
+            cwd: root.clone(), usage_data_dir: Some(data.to_owned()), service_tier: service_tier.clone(), plain: true, ..Default::default()
+        });
+        return Ok(Some(StepInput {
+            session_id: s.id, input_seq: s.last_message_seq, profile_id, profile: rp, step: t.step,
+            // 입력에 상한이 있으므로 자동 압축과 세션 재개를 쓰지 않는다.
+            first_step: false, interrupted_resume: false, idle: false, deadline: None, main_chat: true,
+            request: ModelRequest {
+                system: input.system, messages, tools: vec![], max_tokens, temperature,
+                effort: def["effort"].as_str().map(str::to_string), cli, service_tier: None,
+            },
+            service_tier,
+        }));
+    }
     if rp.protocol == provider::codex_oauth::PROTOCOL && def["native_command"].is_string() {
         return Err(ApiError::unsupported("Codex API 연결로 바뀌어 CLI 스킬을 실행할 수 없습니다"));
     }
@@ -737,6 +760,7 @@ fn load_step(c: &Connection, turn_id: &str, epoch: &str, data: &std::path::Path)
             compact_at: (!managed_cli && crate::context::early_compact(c, &s.project_id, &s.id)?)
                 .then_some(crate::context::EARLY_COMPACT_TOKENS),
             managed: managed_cli,
+            plain: false,
         })
     } else { None };
     let mut messages = if cli_backend {
@@ -773,6 +797,7 @@ fn load_step(c: &Connection, turn_id: &str, epoch: &str, data: &std::path::Path)
     }
     Ok(Some(StepInput {
         deadline,
+        main_chat: false,
         session_id: t.session_id.clone(),
         input_seq: s.last_message_seq,
         profile_id: profile_id.clone(),
@@ -820,6 +845,7 @@ async fn drive(app: App, turn_id: String) {
     // 끝났으면 대기 메시지(queue·interrupt)를 시작한다. 승인 대기로 멈춘 경우는 아무것도 하지 않는다.
     crate::followups::after_turn(&app, &turn_id).await;
     kick_queued(&app).await;
+    crate::main_chat::kick(&app).await;
     // 턴과 독립: 제목 생성 실패가 턴 결과에 영향을 주지 않는다.
     crate::titles::after_turn(&app, &turn_id).await;
 }
@@ -959,7 +985,7 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
                 return session_for_partial;
             }
         };
-        let native_execution = input.request.cli.as_ref().is_some_and(|context| !context.managed);
+        let native_execution = input.request.cli.as_ref().is_some_and(crate::provider::cli::CliContext::native);
         let initial_evidence = native_execution.then(|| encode_evidence(&provider::ModelOutput::default(), input.step, true));
         let (tid_timing, epoch_timing, native_receipt) = (turn_id.to_string(), app.epoch.clone(), initial_evidence.clone());
         let started = app.db.call(move |c| {
@@ -1025,6 +1051,7 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
         let mut part_times = Vec::new();
         let mut tool_starts = ToolStarts::default();
         let clock = &app.clock;
+        let main_chat = input.main_chat;
         let activity_root = input.request.cli.as_ref().map(|cli| cli.cwd.clone());
         // 응답을 확정하지 못하고 끝나도 CLI가 이 턴에 응답을 시작한 세션은 이어 쓸 수 있다.
         // init만 온 상태는 CLI가 입력을 기록했다는 근거가 아니므로 세지 않는다.
@@ -1049,6 +1076,11 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
                         "profile_id": input.profile_id, "context_usage": o.context_usage,
                         "reasoning_chars": o.reasoning.chars().count(), "reasoning": reasoning_stored(&o.reasoning),
                         "tool_calls": o.tool_calls.iter().map(|c| c.name.clone()).collect::<Vec<_>>() });
+            if main_chat {
+                // 맡기기 블록은 접수되기 전에도 글로 보이지 않게 한다.
+                snapshot["text"] = json!(crate::main_chat::visible(&o.text));
+                snapshot["response_parts"] = json!([snapshot["text"]]);
+            }
             add_cli_activity(&mut snapshot, &o.activity, activity_root.as_deref());
             add_cli_work(&mut snapshot, &o.cli_work);
             snapshot["live_progress"] = json!(live_progress(
@@ -1276,6 +1308,11 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
                 }
                 let mut text = out.text;
                 let mut parts = out.response_parts;
+                let mut main_jobs = vec![];
+                if crate::main_chat::is_main(&s.project_id) {
+                    (text, main_jobs) = crate::main_chat::accept(&tx, &now, &t, &text)?;
+                    parts.clear();
+                }
                 // 합치기가 뒤따라 중간 응답이 된 답변의 결과 목록도 첨부한다. 원문 블록을 남기면 파일이 전달되지 않는다.
                 let listed = out.tool_calls.is_empty() && crate::attachments::lists_media(&text, &parts);
                 // 마지막 답변의 목록은 첨부 순서의 정본이라 CLI가 보고한 이미지를 따로 붙이지 않는다.
@@ -1324,6 +1361,7 @@ async fn drive_loop(app: &App, turn_id: &str, mut cancel_rx: watch::Receiver<boo
                     "reasoning": reasoning_stored(&out.reasoning),
                 });
                 if !parts.is_empty() { content["response_parts"] = json!(parts); }
+                if !main_jobs.is_empty() { content["main_jobs"] = json!(main_jobs); }
                 if !part_times.is_empty() { content["response_part_times"] = json!(part_times); }
                 if !out.response_steers.is_empty() { content["response_steers"] = json!(out.response_steers); }
                 if let Some(context) = &out.context_usage { content["context_usage"] = json!(context); }
@@ -2038,7 +2076,8 @@ pub(crate) fn enqueue_with_attachments(
     // 접수 한도(FAIR-003): 넘치면 아무것도 기록하지 않고 거부한다(재시도 가능).
     crate::fair::admit(tx, owner)?;
     let message_source = source.filter(|s| s["kind"] != "followup");
-    if message_source.is_none()
+    let from_main = source.is_some_and(|s| s["kind"] == "main");
+    if (message_source.is_none() || from_main)
         && let Some(minutes) = crate::context::idle_elapsed(tx, now, session_id, &profile)?
     {
         // 이력은 접수 시 건드리지 않는다. 첫 모델 호출 전의 요약이 적용될 때만 모델 입력이 바뀐다.
@@ -2057,7 +2096,8 @@ pub(crate) fn enqueue_with_attachments(
     }
     // 이어서 진행 요청은 첨부 없이도 모델에만 보내는 지시가 따로 있다.
     let continues = source.is_some_and(|s| s["kind"] == "continue");
-    let attachments = attachments.filter(|a| continues || !a.items.is_empty());
+    // 메인에서 이어받은 일도 이전 대화 요지를 모델 입력에만 싣는다.
+    let attachments = attachments.filter(|a| continues || from_main || !a.items.is_empty());
     if let Some(a) = attachments.filter(|a| !a.items.is_empty()) { content["attachments"] = json!(a.items); }
     let msg = crate::sessions::append_message(tx, now, session_id, "user", &content, Some(&tid), attachments.map(|a| &a.model_input))?;
     if let Some(a) = attachments { crate::attachments::bind(tx, now, &msg.id, a)?; }
@@ -2393,6 +2433,7 @@ async fn cancel_turn_only(app: &App, id: &str) -> ApiResult<Turn> {
             app.notify_events().await;
             // 실행 루프가 없는 상태에서 끝났으므로 여기서 다음 항목(interrupt)을 시작한다.
             crate::followups::after_turn(&app, &id).await;
+            crate::main_chat::kick(&app).await;
         }
         "running" => {
             if !app.cancels.cancel(&id) {

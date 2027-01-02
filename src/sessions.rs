@@ -142,6 +142,7 @@ pub fn get(conn: &Connection, id: &str) -> ApiResult<Session> {
 /// 실행 중·승인 대기·미검토 결과 불명이 있으면 보관을 막는다.
 /// 백그라운드 작업·자식 에이전트도 같다: 보관 전에 사용자가 명시적으로 취소해야 한다(EXEC-010).
 pub fn ensure_archivable(c: &Connection, cur: &Session) -> ApiResult<()> {
+    crate::main_chat::refuse(&cur.project_id)?;
     let running_tasks = crate::tasks::running_in_session(c, &cur.id)?;
     let running_agents = crate::agents::running_for_parent(c, &cur.id)?;
     let active_tool_calls:i64=c.query_row(
@@ -329,6 +330,7 @@ pub async fn create(
     let wt = body.worktree_id;
     let h = idem::body_hash("session.create", &json!({ "project": project_id, "title": title, "worktree": wt }));
     idem::run(&app, &p, &headers, &h, move |tx, now| {
+        crate::main_chat::refuse(&project_id)?;
         projects::active_root(tx, &project_id)?;
         if let Some(w) = &wt {
             crate::worktrees::ensure_usable(tx, &project_id, w)?;
@@ -814,7 +816,7 @@ pub async fn show(State(app): State<App>, _p: Principal, Path(id): Path<String>)
                     json_extract(t.definition_snapshot,'$.effort'), json_extract(t.definition_snapshot,'$.service_tier')
              FROM turns t JOIN messages m ON m.id=t.request_message_id
              WHERE t.session_id=?1 AND m.rewound_at IS NULL AND t.profile_id IS NOT NULL
-               AND COALESCE(json_extract(m.content,'$.source.kind'),'') IN ('','retry','continue','followup')
+               AND COALESCE(json_extract(m.content,'$.source.kind'),'') IN ('','retry','continue','followup','main')
              ORDER BY t.created_at DESC, t.rowid DESC LIMIT 1",
             [&id], |r| Ok(SessionTurnModel { turn_id: r.get(0)?, profile_id: r.get(1)?, model: r.get(2)?, effort: r.get(3)?, service_tier: r.get(4)? }),
         ).optional()?;
@@ -1149,6 +1151,7 @@ pub async fn fork(
     );
     idem::run(&app, &p, &headers, &h, move |tx, now| {
         let parent = get_active(tx, &id)?;
+        crate::main_chat::refuse(&parent.project_id)?;
         if body.from_seq < 0 || body.from_seq > parent.last_message_seq {
             return Err(ApiError::invalid("분기 지점이 범위를 벗어났습니다"));
         }

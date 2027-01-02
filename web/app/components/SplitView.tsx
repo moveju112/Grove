@@ -1,3 +1,4 @@
+import { MAIN_PROJECT } from "../state/mainChat";
 import { Stack, StackItem } from "../ui/Stack";
 import { SPLIT_DIVIDER_SIZE, splitStyles } from "./split-layout.stylex";
 import { Divider } from "../ui/Divider";
@@ -346,7 +347,7 @@ function PaneView(p: ViewProps & { leaf: L.Leaf }) {
                     </Stack>
                 ); })}
                 </Stack>
-                {projectId && <GroveButton variant="secondary" appearance="icon" density="compact" xstyle={splitStyles.newConversation}
+                {projectId && projectId !== MAIN_PROJECT && <GroveButton variant="secondary" appearance="icon" density="compact" xstyle={splitStyles.newConversation}
                     aria-label="새 대화 탭" title="새 대화 · 끌어서 영역 가장자리에 놓으면 분할" disabled={L.allTabs(p.layout).length >= L.MAX_TABS}
                     onClick={newConversation} draggable
                     onDragStart={(e) => {

@@ -68,6 +68,19 @@ describe("보고 있는 화면의 상단 알림", () => {
     };
     const done = event("turn.updated", { id: "t", status: "completed", completion_preview: "최종 답변" });
     const question = { id: "c", turn_id: "t", name: "ask_user", status: "awaiting_input", target: { question: "어느 쪽으로 갈까요?" } };
+    it("메인에서 맡긴 일은 메인으로 열고, 맡기기만 한 메인 답은 알리지 않는다", () => {
+        watch();
+        notifyAttention({ ...event("main_job.changed", { id: "j", turn_id: "job-turn", session_id: "work", status: "running" }), project_id: "main", session_id: "main-chat" });
+        notifyAttention(event("message.created", { id: "m", turn_id: "main-turn", content: { main_jobs: [{}] } }));
+        notifyAttention(event("turn.updated", { id: "main-turn", status: "completed" }));
+        expect(showSessionNotice).not.toHaveBeenCalled();
+        notifyAttention(event("turn.updated", { id: "job-turn", status: "completed", completion_preview: "고쳤어" }));
+        expect(showSessionNotice).toHaveBeenCalledWith({ id: "turn:job-turn", kind: "done", projectId: "main", sessionId: "main-chat", text: "고쳤어" });
+        vi.clearAllMocks();
+        watch({}, ["main-chat"]);
+        notifyAttention(event("tool_call.updated", { ...question, turn_id: "job-turn" }));
+        expect(showSessionNotice).not.toHaveBeenCalled();
+    });
 
     it("다른 대화의 답변 완료와 질문을 한 번씩 띄우고 기기 알림 설정과는 따로 판단한다", () => {
         watch({ notifyDone: false, notifyApproval: false });

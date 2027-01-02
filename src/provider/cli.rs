@@ -62,9 +62,16 @@ pub struct CliContext {
     pub(crate) compact_at: Option<u64>,
     /// 예약과 그 후속 턴의 도구는 runner가 사용량과 승인 정책을 확인한 뒤 실행한다.
     pub(crate) managed: bool,
+    /// 메인 대화처럼 도구·프로젝트 문맥 없이 답만 받는 호출. CLI 기본 지시도 보내지 않아 입력이 작다.
+    pub(crate) plain: bool,
 }
 
 impl CliContext {
+    /// CLI가 자기 도구와 세션으로 프로젝트에서 직접 실행하는 호출인지.
+    pub(crate) fn native(&self) -> bool {
+        !self.managed && !self.plain
+    }
+
     fn waiting_for_grove_tool(&self)->bool {
         use std::sync::atomic::Ordering;
         self.continuations.as_ref().is_some_and(|c|c.waiting.load(Ordering::Acquire)>0)
@@ -206,7 +213,8 @@ fn args_with_bridge(profile: &Profile, req: &ModelRequest, new_session: &str, st
             a.extend([s("--mcp-config"),json!({"mcpServers":servers}).to_string(),s("--allowedTools"),allowed.join(",")]);
         }
         if !req.system.trim().is_empty() {
-            a.extend([s("--append-system-prompt"), req.system.clone()]);
+            let flag = if req.cli.as_ref().is_some_and(|c| c.plain) { "--system-prompt" } else { "--append-system-prompt" };
+            a.extend([s(flag), req.system.clone()]);
         }
         match (&resume, persist) {
             (Some(id), _) => a.extend([s("--resume"), id.clone()]),
@@ -248,7 +256,7 @@ fn args_with_bridge(profile: &Profile, req: &ModelRequest, new_session: &str, st
 }
 
 fn interactive(req: &ModelRequest) -> bool {
-    req.cli.as_ref().is_some_and(|context| !context.managed)
+    req.cli.as_ref().is_some_and(CliContext::native)
 }
 
 fn managed_schema(req: &ModelRequest) -> Value {

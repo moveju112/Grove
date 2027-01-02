@@ -10,6 +10,7 @@ import { useQuery } from "../../state/store";
 import { rememberedProjectName } from "../../state/workspaceStartup";
 import type { Opener } from "../Workspace";
 import { Icon } from "../icons";
+import { MAIN_PROJECT, MAIN_TITLE } from "../../state/mainChat";
 import { navigationContext, projectTarget, resourceLabel } from "./context";
 import { navigationStyles } from "./navigation.stylex";
 
@@ -38,6 +39,12 @@ export function NavigationContext({ layout, projects, splitProject, open, onBrow
     const tab = context.tab;
     const projectCurrent = tab?.kind === "project";
     const sessionCurrent = tab?.kind === "session";
+    // 메인 대화는 한 프로젝트에 속하지 않으므로 프로젝트 화면으로 가는 링크 대신 맡는 범위를 보인다.
+    if (context.projectId === MAIN_PROJECT) return <Stack as="nav" direction={narrow ? "vertical" : "horizontal"} align={narrow ? undefined : "center"} justify={narrow ? "center" : undefined}
+        gap={narrow ? 0 : 2} xstyle={navigationStyles.root} aria-label="현재 위치" data-testid="navigation-context" data-project-id={context.projectId} data-session-id={context.sessionId}>
+        <GroveText type="inherit" color="inherit" maxLines={1} aria-current="page" data-ui="location-title">{MAIN_TITLE}</GroveText>
+        <GroveText type={narrow ? "inherit" : "supporting"} color={narrow ? "inherit" : "secondary"} maxLines={1} data-ui="location-project">모든 프로젝트</GroveText>
+    </Stack>;
     const browseProjects = <GroveButton type="button" appearance="link" onClick={onBrowseProjects}
         aria-label="프로젝트 탐색" aria-expanded={sidebarOpen}>Grove</GroveButton>;
     if (narrow) return <Stack as="nav" gap={0} justify="center" xstyle={navigationStyles.root}

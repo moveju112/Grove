@@ -1,0 +1,101 @@
+import { mkdirSync } from "node:fs";
+import { expect, test } from "@playwright/test";
+import { frames } from "./fixture";
+import { apiCall, ensureProfile, freshProject, login, releaseScript, script, sessionView, state } from "./helpers";
+
+// 메인 대화: 한 번 말하면 여러 프로젝트의 대화가 나눠 일하고, 진행·질문·답변 전체를 메인에서 보고 바로 이어서 말한다.
+const MAIN = "main chat of Grove";
+const SHOTS = process.env.GROVE_SHOTS;
+
+async function requestCount(): Promise<number> {
+    const all = await (await fetch(`http://127.0.0.1:${state().fixturePort}/requests`)).json() as unknown[];
+    return all.filter((r) => JSON.stringify(r).includes(MAIN)).length;
+}
+
+for (const width of [390, 1280]) {
+    test.describe(`${width}px`, () => {
+        test.use({ viewport: { width, height: width < 760 ? 844 : 900 }, isMobile: width < 760, hasTouch: width < 760 });
+        test("나눠 맡긴 일의 진행·질문·답변을 메인에서 보고 바로 이어서 말한다", async ({ page }) => {
+            const shot = async (name: string) => {
+                if (!SHOTS) return;
+                mkdirSync(SHOTS, { recursive: true });
+                await page.screenshot({ path: `${SHOTS}/${width}-${name}.png` });
+            };
+            await page.emulateMedia({ reducedMotion: "reduce" });
+            const profile = await ensureProfile();
+            const pay = await freshProject("결제앱-"), push = await freshProject("알림앱-");
+            const main = await apiCall<{ session_id: string }>("GET", "/main");
+            await login(page);
+            if (width < 760) await page.getByRole("button", { name: "사이드바", exact: true }).click();
+            await page.getByTestId("main-chat-entry").filter({ visible: true }).click();
+            const view = sessionView(page, main.session_id);
+            await expect(view).toBeVisible();
+            await shot("0-처음");
+            await expect(page.getByTestId("navigation-context").filter({ visible: true }).or(page.getByRole("tab", { name: /메인/ })).first()).toContainText("메인");
+
+            const mark = `${width}-${Date.now()}`;
+            const block = JSON.stringify([
+                { project: pay.id.slice(-6), title: "결제 오류 문구 수정", task: `가-${mark}` },
+                { project: push.id.slice(-6), title: "알림 묶어 보내기", task: `나-${mark}` },
+            ]);
+            await script({ marker: MAIN, frames: frames.text(["둘로 나눠서 맡길게.\n", "```grove-jobs\n", block, "\n```"]) });
+            await script({ marker: `가-${mark}`, frames: frames.text(["오류 문구를 고치는 중이야."]).slice(0, 1), hang: true });
+            await script({ marker: `나-${mark}`, frames: frames.tool(`ask-${mark}`, "ask_user", { question: "몇 분 단위로 묶을까요?", options: [{ label: "5분" }, { label: "10분" }], allow_free_text: false }) });
+            await view.getByLabel("메시지 입력").fill("결제 오류 문구 고치고, 알림도 묶어서 보내 줘");
+            await view.getByRole("button", { name: "보내기", exact: true }).click();
+
+            const jobs = view.getByTestId("main-job");
+            await expect(jobs).toHaveCount(2);
+            await expect(view.getByTestId("main-handed").last()).toContainText("결제 오류 문구 수정");
+            await expect(view).not.toContainText("grove-jobs");
+            await expect(jobs.filter({ hasText: "결제 오류 문구 수정" })).toContainText("오류 문구를 고치는 중이야.");
+            const asking = jobs.filter({ hasText: "알림 묶어 보내기" });
+            await expect(asking).toContainText("답변을 기다리는 중");
+            // 보고 있는 메인에 이미 보이므로 같은 일을 상단 배너로 또 알리지 않는다.
+            await expect(page.getByTestId("question-notice")).toHaveCount(0);
+            await shot("1-진행");
+
+            // 질문에는 메인에서 바로 답하고, 그 답으로 메인 모델을 부르지 않는다.
+            const asked = await requestCount();
+            await script({ marker: `나-${mark}`, frames: frames.text(["알림을 10분 단위로 묶었어.\n\n- 같은 사람에게 가는 알림만 묶어\n- 급한 알림은 바로 보내"]) });
+            await asking.getByRole("button", { name: "10분", exact: true }).click();
+            // 터치 화면은 고른 뒤 답하기로 보낸다.
+            if (width < 760) await asking.getByRole("button", { name: "답하기", exact: true }).click();
+            const answers = view.getByTestId("main-answer");
+            const second = answers.filter({ hasText: "알림을 10분 단위로 묶었어." }).last();
+            await expect(second).toContainText("급한 알림은 바로 보내");
+            await releaseScript();
+            await expect(jobs).toHaveCount(0);
+            const first = answers.filter({ hasText: pay.name }).last();
+            await expect(first).toContainText("결제 오류 문구 수정");
+
+            // 답변에 이어서 말하면 그 대화로 바로 간다.
+            await second.getByRole("button", { name: "이어서 말하기", exact: true }).click();
+            await expect(view.getByTestId("reply-target")).toContainText("알림 묶어 보내기");
+            await expect(view.getByLabel("메시지 입력")).toBeFocused();
+            await shot("2-이어서");
+            await script({ marker: `이어-${mark}`, frames: frames.text(["5분으로 바꿨어."]) });
+            await view.getByLabel("메시지 입력").fill(`이어-${mark} 5분으로 바꿔 줘`);
+            await view.getByRole("button", { name: "보내기", exact: true }).click();
+            await expect(answers.filter({ hasText: "5분으로 바꿨어." }).last()).toContainText("알림 묶어 보내기");
+            await expect(view.getByTestId("reply-target")).toHaveCount(0);
+            expect(await requestCount()).toBe(asked);
+            await shot("3-답변");
+
+            await page.reload();
+            await expect(answers.filter({ hasText: "5분으로 바꿨어." }).last()).toBeVisible();
+            // 새로 열어도 답변이 남고, 최근 목록에는 메인이 섞이지 않으며, 메인에서 읽은 답은 일한 대화에서도 읽음이다.
+            const worked = (await apiCall<{ items: { id: string }[] }>("GET", `/projects/${push.id}/sessions`)).items[0]!.id;
+            await expect.poll(async () => (await apiCall<{ unread: boolean }>("GET", `/sessions/${worked}`)).unread).toBe(false);
+            const { items } = await apiCall<{ items: { resource_id: string }[] }>("GET", "/recent?filter=all&limit=200");
+            expect(items.some((item) => item.resource_id === main.session_id)).toBe(false);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+            await answers.filter({ hasText: "5분으로 바꿨어." }).last().getByRole("button", { name: "작업 과정 보기", exact: true }).click();
+            await expect(view).toBeHidden();
+            await expect(page.getByTestId("session-view").filter({ visible: true })).toContainText("5분으로 바꿨어.");
+            await shot("4-작업과정");
+            expect(profile).toBeTruthy();
+        });
+    });
+}

@@ -170,6 +170,29 @@ fn validate_view_state(v: &Value) -> ApiResult<()> {
     Ok(())
 }
 
+/// 다른 화면(메인 대화)에서 이미 읽은 턴까지만 읽음으로 전진시킨다. 뒤에 온 메시지는 안 읽음으로 남는다.
+pub(crate) fn mark_turn_seen(tx: &Connection, now: &str, session: &str, turn: &str) -> ApiResult<()> {
+    let s = crate::sessions::get(tx, session)?;
+    let (last, request): (Option<i64>, Option<i64>) = tx.query_row(
+        "SELECT (SELECT MAX(seq) FROM messages WHERE session_id=?1 AND turn_id=?2), \
+         (SELECT m.seq FROM turns t JOIN messages m ON m.id=t.request_message_id WHERE t.id=?2 AND t.status='completed')",
+        [session, turn], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    // 연 적 없는 대화는 읽은 위치만 기록하고 최근 목록에는 넣지 않는다. 직접 열면 touch가 다시 보이게 한다.
+    tx.execute(
+        "INSERT INTO recent_items (id, kind, project_id, resource_id, title, last_access_at, view_state, hidden) VALUES (?1,'session',?2,?3,?4,?5,'{}',1) \
+         ON CONFLICT(kind, project_id, resource_id) DO NOTHING",
+        params![crate::util::new_id(), s.project_id, session, s.title, now])?;
+    let id: String = tx.query_row("SELECT id FROM recent_items WHERE kind='session' AND project_id=?1 AND resource_id=?2", [&s.project_id, session], |r| r.get(0))?;
+    tx.execute(
+        "UPDATE recent_items SET view_state=json_set(view_state, \
+         '$.last_seen_seq', MAX(COALESCE(json_extract(view_state,'$.last_seen_seq'),0), COALESCE(?2,0), COALESCE(?3,0)), \
+         '$.last_seen_completed_seq', MAX(COALESCE(json_extract(view_state,'$.last_seen_completed_seq'),0), COALESCE(?3,0))), \
+         revision=revision+1 WHERE id=?1", params![id, last, request])?;
+    let item = get_recent(tx, &id)?;
+    events::append(tx, now, "recent.updated", Some(&s.project_id), None, &serde_json::to_value(&item)?)?;
+    Ok(())
+}
+
 /// 대화를 열 때 호출한다. 같은 대화는 항목 하나만 유지하고 접근 시각만 갱신한다(RECENCY-002).
 /// 여러 기기가 같은 대화를 보면 늦게 갱신된 기기의 낮은 `last_seen_seq`가 읽음을 되돌리지 않도록 큰 값을 유지한다(RECENT-006).
 pub async fn touch(State(app): State<App>, p: Principal, headers: HeaderMap, Json(b): Json<Touch>) -> ApiResult<Response> {
