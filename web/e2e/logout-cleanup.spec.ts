@@ -24,7 +24,7 @@ test("로그아웃하면 기기 내 대화 사본·배치를 지우고 기기 �
     await expect(page.getByRole("button", { name: "페어링 링크·QR로 등록", exact: true })).toBeVisible();
     await expect(page.getByTestId("auth-expired")).toHaveCount(0);
     const left = await keys(page);
-    expect(left.filter((k) => k.startsWith("grove.draft.") || k.startsWith("grove.layout.") || k === "grove.composer.options")).toEqual([]);
+    expect(left.filter((k) => k.startsWith("grove.draft.") || k.startsWith("grove.composing.") || k.startsWith("grove.layout.") || k === "grove.composer.options")).toEqual([]);
     expect(left).toContain("grove.device.prefs");
     expect(left).toContain("grove.device.id");
     // 화면에도 이전 대화 내용이 남지 않는다
@@ -32,7 +32,7 @@ test("로그아웃하면 기기 내 대화 사본·배치를 지우고 기기 �
     await page.evaluate(() => localStorage.removeItem("grove.device.prefs"));
 });
 
-test("인증 만료 뒤 다시 로그인해도 미전송 입력은 저장하거나 복원하지 않는다", async ({ page }) => {
+test("인증이 만료돼도 다시 로그인하면 쓰던 글이 남는다", async ({ page }) => {
     const title = `만료 대화 ${Date.now()}`;
     await typeDraft(page, title, "만료돼도 남을 초안");
     await page.route("**/api/v1/auth/refresh", (r) => r.fulfill({ status: 401, body: "" }));
@@ -49,5 +49,5 @@ test("인증 만료 뒤 다시 로그인해도 미전송 입력은 저장하거�
     // 가짜 만료를 걷어 내면 refresh 쿠키로 다시 로그인된다
     await page.reload();
     await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(title) }).first().click();
-    await expect(page.getByTestId("session-view").getByLabel("메시지 입력")).toHaveValue("");
+    await expect(page.getByTestId("session-view").getByLabel("메시지 입력")).toHaveValue("만료돼도 남을 초안");
 });

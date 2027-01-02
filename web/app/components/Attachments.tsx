@@ -26,6 +26,7 @@ export type { Attachment } from "../state/sendRecovery";
 type Pending = DraftFile;
 const MAX_FILE = 32 * 1024 * 1024;
 const MAX_TOTAL = 128 * 1024 * 1024;
+const MAX_FILES = 8;
 const MAX_PARALLEL_UPLOADS = 3;
 const HEIC = "image/heic";
 const IMAGE_MIMES = ["image/png", "image/jpeg", "image/gif", "image/webp", HEIC];
@@ -69,7 +70,7 @@ export function fileBase64(file: File, signal: AbortSignal): Promise<string> {
     });
 }
 
-// 미전송 첨부는 화면 메모리에만 둔다. 올리는 동안에도 더 고르거나 뺄 수 있다.
+// 올린 첨부는 ComposerMemory가 기기에도 남긴다. 올리는 동안에도 더 고르거나 뺄 수 있다.
 export function useAttachments(projectId: string, resourceKey: string, copyId: string, initial?: Attachment[], missing?: MissingUpload[]) {
     const [owner] = useState(authGeneration);
     const entries = (saved: unknown): Pending[] => parseAttachments(saved).filter((a) => a.project_id === projectId).map((a) => ({ key: newKey(), attachment: a }));
@@ -133,9 +134,14 @@ export function useAttachments(projectId: string, resourceKey: string, copyId: s
             });
             return [...next, ...rest];
         };
+        // 넘치게 골라도 앞에서부터 담을 수 있는 만큼은 받는다.
+        const over = apply(current.current).length - MAX_FILES;
+        if (over > 0) added.splice(Math.max(0, added.length - over));
+        if (over > 0) setError(`첨부는 최대 ${MAX_FILES}개라 ${over}개는 넣지 않았어요.`);
+        if (!added.length) return;
         const next = apply(current.current);
-        if (next.length > 8 || files.some((f) => f.size > MAX_FILE) || next.reduce((n, i) => n + (i.attachment?.size ?? i.file?.size ?? i.missing?.size ?? 0), 0) > MAX_TOTAL) {
-            setError("첨부는 최대 8개, 파일당 32MiB, 전체 128MiB까지 선택할 수 있습니다");
+        if (added.some(({ file }) => file.size > MAX_FILE) || next.reduce((n, i) => n + (i.attachment?.size ?? i.file?.size ?? i.missing?.size ?? 0), 0) > MAX_TOTAL) {
+            setError("파일당 32MiB, 전체 128MiB까지 첨부할 수 있어요.");
             return;
         }
         current.current = next;

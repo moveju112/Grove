@@ -24,7 +24,7 @@ test("메시지 ID로 되감으면 화면·서버 기록이 갱신되고 새로�
     await row.getByRole("button", { name: "이 메시지 이전으로 되감기" }).click();
     await expect(view.getByText("뒤의 메시지", { exact: true })).toBeVisible();
     page.once("dialog", async (d) => {
-        expect(d.message()).toContain("파일·Git 변경과 실행 기록은 되돌리지 않습니다");
+        expect(d.message()).toContain("바뀐 파일은 되돌리지 않아요");
         await d.accept();
     });
     await row.getByRole("button", { name: "메시지 작업", exact: true }).click();
@@ -32,6 +32,7 @@ test("메시지 ID로 되감으면 화면·서버 기록이 갱신되고 새로�
     await expect(view.getByTestId("msg-rewind")).toContainText("2개를 제외");
     await expect(view.getByTestId("msg-user")).toHaveCount(1);
     await expect(view.getByText("남길 메시지", { exact: true })).toBeVisible();
+    await expect(view.getByLabel("메시지 입력")).toHaveValue(new RegExp(needle));
     expect((await apiCall<{ total: number }>("GET", `/sessions/search?q=${needle}&body=true`)).total).toBe(0);
     await page.reload();
     await page.getByRole("region", { name: "최근", exact: true }).getByRole("button", { name: new RegExp(title) }).first().click();

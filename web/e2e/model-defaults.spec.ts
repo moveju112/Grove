@@ -313,7 +313,7 @@ test("기본/요약 모델은 이름·전송 대상으로 고르고 revision 충
     } finally { await f.cleanup(); }
 });
 
-test("선택한 프로필이 삭제돼도 다른 공급자로 보내지 않고 선택은 유지하되 미전송 입력은 복원하지 않는다", async ({ page }) => {
+test("선택한 프로필이 삭제돼도 다른 공급자로 보내지 않고 선택과 미전송 입력을 유지한다", async ({ page }) => {
     const f = await fixture();
     try {
         await setting(f.a.id, defaultsKey, "");
@@ -335,10 +335,8 @@ test("선택한 프로필이 삭제돼도 다른 공급자로 보내지 않고 �
         const draftTitle = (await draftTab.innerText()).trim();
         await page.reload();
         await page.getByRole("tab").getByRole("button", { name: draftTitle, exact: true }).click();
-        await startProjectConversation(page.getByTestId("project-view").filter({ visible: true }));
         await expect(page.getByTestId("profile-missing")).toBeVisible();
-        await expect(area).toHaveValue("");
-        await area.fill(`${f.prefix} never send implicitly`);
+        await expect(area).toHaveValue(`${f.prefix} never send implicitly`);
         const mutations: string[] = [];
         page.on("request", (request) => {
             if (request.method() === "POST" && /\/(sessions|turns)$/.test(new URL(request.url()).pathname)) mutations.push(request.url());

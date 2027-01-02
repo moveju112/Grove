@@ -75,7 +75,11 @@ test("다른 앱이 공유한 사진을 보고 있던 대화의 입력창에 첨
     await expect.poll(() => sharedCaches(page)).toEqual([]);
     await page.reload();
     await expect(view.getByRole("textbox", { name: "메시지 입력", exact: true })).toBeVisible();
-    await expect(view.getByTestId("attachment-selection")).toHaveCount(0);
+    await expect(selection.getByRole("button", { name: /첨부 제거/ })).toHaveCount(2);
+    for (let left = 2; left > 0; left--) {
+        await selection.getByRole("button", { name: /첨부 제거/ }).first().click();
+        await expect(selection.getByRole("button", { name: /첨부 제거/ })).toHaveCount(left - 1);
+    }
 
     // 사진 없이 열린 공유는 조용히 넘기지 않고 그 입력창에서 알린다.
     await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
