@@ -138,19 +138,18 @@ for (const width of [390, 1280]) {
                 await expect(head).toBeFocused();
                 await view.getByLabel("메시지 입력").fill("");
                 await page.setViewportSize({ width, height: 900 });
-                // 새 대화는 시작할 프로젝트부터 고른다.
-                await page.locator('[data-ui="new-chat"]').click();
-                await shot("6-새대화");
-                await page.keyboard.press("Escape");
                 await head.click();
                 await peek.getByRole("button", { name: "이 대화로 이동", exact: true }).click();
             }
             await expect(view).toBeHidden();
             await expect(page.getByTestId("session-view").filter({ visible: true })).toContainText("5분으로 바꿨어.");
             await shot("7-대화");
-            if (width >= 760) {
-                await page.getByTestId("main-chat-entry").click();
-                await page.locator('[data-ui="new-chat"]').click();
+            if (width < 760) {
+                // 새 대화는 시작할 프로젝트부터 고른다.
+                await page.getByRole("button", { name: "사이드바", exact: true }).click();
+                await page.getByTestId("main-chat-entry").filter({ visible: true }).click();
+                await page.getByRole("banner").getByRole("button", { name: "새 대화", exact: true }).click();
+                await shot("8-새대화");
                 await page.getByRole("menuitem", { name: pay.name, exact: true }).click();
                 await expect(page.getByTestId("project-view").filter({ visible: true })).toBeVisible();
             }
