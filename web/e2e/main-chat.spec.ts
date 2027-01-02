@@ -31,7 +31,7 @@ for (const width of [390, 1280]) {
             const view = sessionView(page, main.session_id);
             await expect(view).toBeVisible();
             await shot("0-처음");
-            await expect(page.getByTestId("navigation-context").filter({ visible: true }).or(page.getByRole("tab", { name: /메인/ })).first()).toContainText("메인");
+            await expect(page.getByTestId("navigation-context").filter({ visible: true }).or(page.getByRole("tab", { name: /Canopy/ })).or(page.locator('[data-ui="main-title"]')).first()).toContainText("Canopy");
 
             const mark = `${width}-${Date.now()}`;
             const block = JSON.stringify([
@@ -46,11 +46,16 @@ for (const width of [390, 1280]) {
 
             const jobs = view.getByTestId("main-job");
             await expect(jobs).toHaveCount(2);
-            await expect(view.getByTestId("main-handed").last()).toContainText("결제 오류 문구 수정");
+            await expect(view.getByTestId("main-handed").last()).toContainText("둘로 나눠서 맡길게.");
+            await expect(view.getByTestId("main-handed").last()).not.toContainText("결제 오류 문구 수정");
             await expect(view).not.toContainText("grove-jobs");
             await expect(jobs.filter({ hasText: "결제 오류 문구 수정" })).toContainText("오류 문구를 고치는 중이야.");
             const asking = jobs.filter({ hasText: "알림 묶어 보내기" });
-            await expect(asking).toContainText("답변을 기다리는 중");
+            await expect(asking).toContainText("답변 필요");
+            // 답변이 필요한 일은 입력창 바로 위로 모은다.
+            await expect(jobs.last()).toContainText("알림 묶어 보내기");
+            if (width < 760) await expect(page.getByTestId("navigation-context").filter({ visible: true })).toContainText("답변 필요 1 · 진행 중 1");
+            else await expect(page.getByTestId("main-entry-job")).toHaveText([/알림 묶어 보내기.*답변 필요/, /결제 오류 문구 수정.*진행 중/]);
             // 보고 있는 메인에 이미 보이므로 같은 일을 상단 배너로 또 알리지 않는다.
             await expect(page.getByTestId("question-notice")).toHaveCount(0);
             await shot("1-진행");
@@ -91,10 +96,46 @@ for (const width of [390, 1280]) {
             expect(items.some((item) => item.resource_id === main.session_id)).toBe(false);
             expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
-            await answers.filter({ hasText: "5분으로 바꿨어." }).last().getByRole("button", { name: "작업 과정 보기", exact: true }).click();
+            const head = answers.filter({ hasText: "5분으로 바꿨어." }).last().getByTestId("main-origin");
+            await head.click();
+            if (width >= 760) {
+                // 넓은 화면은 Canopy를 둔 채 옆에서 보고, 닫으면 쓰던 글과 초점이 그대로다.
+                const peek = page.getByTestId("main-peek");
+                await expect(peek.getByTestId("session-view")).toContainText("5분으로 바꿨어.");
+                await expect(peek.getByLabel("메시지 입력")).toHaveCount(0);
+                await expect(peek).not.toHaveAttribute("data-covers");
+                await view.getByLabel("메시지 입력").fill("쓰던 글");
+                await shot("4-옆패널");
+                // 나란히 놓기에 좁은 창에서는 대화 자리를 덮는다.
+                await page.setViewportSize({ width: 930, height: 900 });
+                await expect(peek).toHaveAttribute("data-covers");
+                await shot("5-좁은창");
+                await peek.getByRole("button", { name: "작업 과정 닫기", exact: true }).click();
+                await expect(peek).toHaveCount(0);
+                await expect(view.getByLabel("메시지 입력")).toHaveValue("쓰던 글");
+                await head.click();
+                await expect(peek).toBeVisible();
+                await page.keyboard.press("Escape");
+                await expect(peek).toHaveCount(0);
+                await expect(head).toBeFocused();
+                await view.getByLabel("메시지 입력").fill("");
+                await page.setViewportSize({ width, height: 900 });
+                // 새 대화는 시작할 프로젝트부터 고른다.
+                await page.locator('[data-ui="new-chat"]').click();
+                await shot("6-새대화");
+                await page.keyboard.press("Escape");
+                await head.click();
+                await peek.getByRole("button", { name: "이 대화로 이동", exact: true }).click();
+            }
             await expect(view).toBeHidden();
             await expect(page.getByTestId("session-view").filter({ visible: true })).toContainText("5분으로 바꿨어.");
-            await shot("4-작업과정");
+            await shot("7-대화");
+            if (width >= 760) {
+                await page.getByTestId("main-chat-entry").click();
+                await page.locator('[data-ui="new-chat"]').click();
+                await page.getByRole("menuitem", { name: pay.name, exact: true }).click();
+                await expect(page.getByTestId("project-view").filter({ visible: true })).toBeVisible();
+            }
             expect(profile).toBeTruthy();
         });
     });

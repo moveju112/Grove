@@ -72,6 +72,9 @@ type Props = {
     beforeComposer?: (modelOptions: SendOptions | null, disabled: boolean) => ReactNode;
     sendAccessory?: ReactNode;
     statusAccessory?: ReactNode;
+    /** 이 글을 받을 대상. 입력 글 바로 위에 둔다. */
+    targetAccessory?: ReactNode;
+    placeholder?: string;
 };
 
 /// run의 반환 문자열은 상태 줄에 보인다. 실패는 throw.
@@ -80,7 +83,7 @@ export type RunCommand = SlashCommand & { run: (arg: string, o: SendOptions) => 
 export type { FollowKind } from "../state/sendOptions";
 
 /// 작성 중인 입력은 ComposerMemory가 기기에도 남긴다. 이미 보낸 요청의 결과 확인 기록(sendRecovery)과는 따로 둔다.
-export function Composer({ projectId, resourceKey, copyId, disabled: parentDisabled, running, lastModel, onSend, commands, worktreeId, beforeComposer, sendAccessory, statusAccessory }: Props) {
+export function Composer({ projectId, resourceKey, copyId, disabled: parentDisabled, running, lastModel, onSend, commands, worktreeId, beforeComposer, sendAccessory, statusAccessory, targetAccessory, placeholder }: Props) {
     const serverBlocked = useServerBlockReason();
     const disabled = parentDisabled ?? serverBlocked;
     const store = localRecoveryStorage();
@@ -522,6 +525,7 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
         {beforeComposer?.(retryOptions, retryDisabled)}
         <Card width="100%" maxWidth={CHAT_COLUMN_WIDTH} padding={0} elevation="low" xstyle={chatLayout.composer} data-ui="composer" data-testid="composer">
         {statusAccessory}
+        {targetAccessory}
         <Grid ref={content} gap={1} xstyle={composerStyles.content}>
             {pendingInvalid && <Notice tone="yellow" role="alert">
                 전송 사본이 손상되어 원래 요청을 확인할 수 없습니다. 서버 대화·실행 기록을 먼저 확인하세요.
@@ -594,7 +598,7 @@ export function Composer({ projectId, resourceKey, copyId, disabled: parentDisab
                 onCompositionEnd={() => (composing.current = false)}
                 enterKeyHint={enterSends ? "send" : "enter"}
                 // 연결 차단 사유는 상단 연결 토스트가 알린다. 여기에는 이 대화 고유의 사유만 보인다.
-                placeholder={parentDisabled ?? VOICE_PLACEHOLDER[voicePhase] ?? (projectId === MAIN_PROJECT ? "무엇이든 맡겨 보세요" : "메시지를 입력하세요")}
+                placeholder={parentDisabled ?? VOICE_PLACEHOLDER[voicePhase] ?? placeholder ?? (projectId === MAIN_PROJECT ? "무엇이든 맡겨 보세요" : "메시지를 입력하세요")}
                 isDisabled={!!parentDisabled}
             />
             <Grid gap={1} xstyle={[chatLayout.bar, composerStyles.toolbar]} data-testid="composer-bar" data-model-expanded={expandedModel}>

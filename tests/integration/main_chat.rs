@@ -156,6 +156,11 @@ async fn waiting_work_can_be_cancelled_and_restart_keeps_what_never_started() {
     t.reply(&sessions[2], "요청-삼").await;
     let (status, v) = t.s.post(&format!("/api/v1/main/jobs/{}/cancel", second["job"]["id"].as_str().unwrap()), json!({})).await;
     assert_eq!((status, v["status"].as_str()), (StatusCode::OK, Some("cancelled")), "{v}");
+    // 첫 일이 모델을 부르기 전에 재시작하면 중단이 아니라 시작 전 취소를 검사하게 된다.
+    for _ in 0..200 {
+        if t.f.requests().iter().any(|r| r.to_string().contains("요청-일")) { break; }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
     t.s.restart().await;
     let answers = t.answers(3).await;
     let of = |session: &str| answers.iter().find(|n| n["session_id"] == session).unwrap();

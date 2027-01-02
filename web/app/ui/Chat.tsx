@@ -8,7 +8,7 @@ const styles = stylex.create({
     column: { display: "flex", flexDirection: "column", flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 },
     name: {
         fontSize: "var(--text-supporting-size)", fontWeight: "var(--font-weight-semibold)", lineHeight: "var(--text-supporting-leading)",
-        color: "var(--color-text-secondary)", marginBlockEnd: "var(--spacing-1)", display: { default: null, ":empty": "none" },
+        color: "var(--color-text-secondary)", alignSelf: "stretch", marginBlockEnd: "var(--spacing-1)", display: { default: null, ":empty": "none" },
     },
     content: { display: "flex", flexDirection: "column", gap: "var(--spacing-0-5)", minWidth: 0, width: "100%" },
     bubble: {

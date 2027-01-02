@@ -1,40 +1,57 @@
-import { Suspense, useState } from "react";
+import { type ReactNode, Suspense, useState } from "react";
 import { ChatMessage } from "../ui/Chat";
 import { api } from "../api/client";
 import type { MainJob, Project, ToolCallRow } from "../api/generated";
 import { Button } from "../design/Button";
-import { MAIN_PROJECT, MAIN_TITLE, targetLabel, useMainChat, waitingLabel, type MainAnswer, type MainTarget } from "../state/mainChat";
+import { isActivityAnimated, usePrefs } from "../state/device";
+import { MAIN_PROJECT, MAIN_TITLE, targetLabel, useMainChat, useMainJobs, waitingLabel, type MainAnswer, type MainTarget } from "../state/mainChat";
+import { usePageVisible, usePaneVisible } from "../state/paneVisibility";
 import { readConversation } from "../state/workspaceStartup";
 import { useLive, useQuery } from "../state/store";
-import { Spinner } from "../ui/Spinner";
 import { Stack } from "../ui/Stack";
 import { Text } from "../ui/Text";
+import { VisuallyHidden } from "../ui/VisuallyHidden";
 import { ApprovalCard, currentApprovalContract } from "./approvals";
 import { splitResponse, type ResponseContent } from "./AssistantResponse";
 import { AttachmentList } from "./Attachments";
 import { MessageCopyButton } from "./capabilities/MessageCopyButton";
 import { CHAT_COLUMN_WIDTH, chatLayout } from "./chat-layout.stylex";
 import { Icon } from "./icons";
+import { JobIcon } from "./JobIcon";
+import { mainStyles } from "./main-chat.stylex";
+import { useMainPeek } from "./MainPeek";
 import { FileLinkContext, FileRefContext, Markdown } from "./Markdown";
 import { useServerBlockReason } from "./pwa/lifecycle";
 import { ServerActionButton } from "./pwa/ServerActionButton";
 import { QuestionCard } from "./QuestionCard";
 import { When } from "./When";
 import type { Opener } from "./Workspace";
+import { workspaceStyles } from "./workspace.stylex";
 
 const ENDED: Record<string, string> = { failed: "실패", cancelled: "중지함", interrupted: "중단됨" };
 
-/// 어느 프로젝트의 어느 대화가 한 답인지 보이는 머리줄.
-function Origin({ project, title, status, error }: { project: string; title: string; status?: string; error?: boolean }) {
-    return <Stack as="span" direction="horizontal" align="center" gap={1} wrap="wrap" data-testid="main-origin">
-        <Text weight="semibold">{project}</Text>
-        <Text color="secondary">{title}</Text>
-        {status && <Text type="supporting" color={error ? "error" : "secondary"}>· {status}</Text>}
-    </Stack>;
-}
-
 function openTarget(open: Opener, target: MainTarget) {
     open({ kind: "session", project_id: target.project_id, resource_id: target.session_id, title: target.title });
+}
+
+/// 어느 프로젝트의 어느 대화가 하는 일인지 보이는 카드 머리줄. 누르면 작업 과정을 연다.
+function JobHead({ target, sessionId, state, tone, open }: {
+    target: Omit<MainTarget, "session_id">; sessionId: string | null; state: ReactNode; tone?: "running" | "waiting" | "failed"; open: Opener;
+}) {
+    const peek = useMainPeek();
+    const content = <>
+        <JobIcon id={target.project_id} name={target.project_name} size={20} />
+        <Text type="inherit" color="inherit" weight="bold" maxLines={1} xstyle={mainStyles.project}>{target.project_name}</Text>
+        <Text type="inherit" color="secondary" maxLines={1} xstyle={mainStyles.title}>{target.title}</Text>
+        <Text type="inherit" color={tone ? "inherit" : "secondary"} xstyle={[mainStyles.state, tone && mainStyles[tone]]}>{state}</Text>
+    </>;
+    if (!sessionId) return <Stack as="span" direction="horizontal" align="center" gap={2} xstyle={mainStyles.head} data-testid="main-origin">{content}</Stack>;
+    const shown = peek?.shown === sessionId;
+    return <Button type="button" appearance="disclosure" xstyle={mainStyles.head} data-testid="main-origin" title="작업 과정 보기"
+        aria-description="작업 과정 보기" aria-expanded={peek ? shown : undefined}
+        onClick={() => peek ? peek.toggle({ ...target, session_id: sessionId }) : openTarget(open, { ...target, session_id: sessionId })}>
+        {content}<Icon name="chevronRight" size={12} color="secondary" />
+    </Button>;
 }
 
 /// 맡긴 일의 답변 전체. 이어서 말하기는 메인 모델을 거치지 않고 이 대화로 바로 보낸다.
@@ -42,8 +59,11 @@ export function MainAnswerMessage({ answer, at, open, onReply }: { answer: MainA
     const project = useQuery<Project>(`project:${answer.project_id}`, () => api.get(`/projects/${answer.project_id}`));
     const root = project.data?.root_path;
     const target = answer.session_id ? { ...answer, session_id: answer.session_id } : null;
-    return <ChatMessage sender="assistant" data-testid="main-answer" data-job={answer.job_id}
-        name={<Origin project={answer.project_name} title={answer.title} status={ENDED[answer.status]} error={answer.status === "failed"} />}>
+    const shown = useMainPeek()?.shown;
+    const ended = ENDED[answer.status];
+    return <ChatMessage sender="assistant" data-testid="main-answer" data-job={answer.job_id} xstyle={[mainStyles.card, !!shown && shown === answer.session_id && mainStyles.shown]}
+        name={<JobHead target={{ project_id: answer.project_id, project_name: answer.project_name, title: answer.title }} sessionId={answer.session_id} open={open}
+            tone={answer.status === "failed" ? "failed" : undefined} state={<>{ended && `${ended} · `}<When at={at} absolute part="minute" titlePart="datetime" /></>} />}>
         {answer.text && <FileRefContext.Provider value={root ? (path, line) => open({ kind: "file", project_id: answer.project_id, resource_id: path, filePath: path, fileLine: line,
             title: line ? `${path}:${line}` : path }, "right") : null}>
             <FileLinkContext.Provider value={root ? { projectId: answer.project_id, rootPath: root } : null}>
@@ -52,19 +72,20 @@ export function MainAnswerMessage({ answer, at, open, onReply }: { answer: MainA
         </FileRefContext.Provider>}
         {answer.error && answer.status !== "cancelled" && <Text as="p" display="block" color="secondary">{answer.error}</Text>}
         {!!answer.attachments?.length && <AttachmentList attachments={answer.attachments} gallery />}
-        <Stack direction="horizontal" align="center" gap={2} wrap="wrap" paddingBlock={2}>
-            {target && <ServerActionButton variant="secondary" density="compact" onClick={() => onReply(target)}>이어서 말하기</ServerActionButton>}
-            {target && <Button type="button" appearance="choice" density="compact" onClick={() => openTarget(open, target)}>작업 과정 보기</Button>}
+        {(target || answer.text) && <Stack direction="horizontal" align="center" gap={1} xstyle={mainStyles.actions}>
+            {target && <ServerActionButton appearance="choice" xstyle={mainStyles.action} onClick={() => onReply(target)}><Icon name="reply" size={16} />이어서 말하기</ServerActionButton>}
             {answer.text && <MessageCopyButton text={answer.text} />}
-            <Text type="supporting" color="secondary"><When at={at} absolute part="minute" titlePart="datetime" /></Text>
-        </Stack>
+        </Stack>}
     </ChatMessage>;
 }
 
-/// 기다리거나 실행 중인 일. 끝나면 사라지고 같은 자리에 답변이 남는다.
+/// 기다리거나 실행 중인 일. 끝나면 사라지고 답변이 남는다.
 export function MainJobs({ copyId, open, act }: { copyId: string; open: Opener; act: (f: () => Promise<unknown>) => Promise<void> }) {
-    const jobs = useMainChat().data?.jobs ?? [];
-    return <>{jobs.map((job) => <LiveJob key={job.id} job={job} waiting={job.status === "queued" ? waitingLabel(job, jobs) : null}
+    const states = useMainJobs();
+    const jobs = states.map(({ job }) => job);
+    // 답변이 필요한 일을 입력창 가까이에 모은다.
+    const shown = [...states.filter(({ state }) => state !== "asking"), ...states.filter(({ state }) => state === "asking")];
+    return <>{shown.map(({ job }) => <LiveJob key={job.id} job={job} waiting={job.status === "queued" ? waitingLabel(job, jobs) : null}
         copyId={copyId} open={open} act={act} />)}</>;
 }
 
@@ -84,11 +105,21 @@ function LiveJob({ job, waiting, copyId, open, act }: {
     });
     // 진행 중에는 지금 쓰고 있는 글 한 단락만 보인다. 명령과 파일 변경은 작업 과정에서 본다.
     const writing = partial ? splitResponse(partial).answer.trim() || partial.response_parts?.at(-1)?.trim() || "" : "";
-    const status = waiting ?? (approvals.length ? "승인을 기다리는 중" : questions.length ? "답변을 기다리는 중" : "진행 중");
+    const asking = approvals.length > 0 || questions.length > 0;
+    const status = waiting ?? (approvals.length ? "승인 필요" : questions.length ? "답변 필요" : "진행 중");
+    const shown = useMainPeek()?.shown;
+    const moving = [usePaneVisible(), usePageVisible(), isActivityAnimated(usePrefs("activityDisplay").activityDisplay)].every(Boolean);
     return <ChatMessage sender="assistant" data-testid="main-job" data-job={job.id}
-        name={<Stack as="span" direction="horizontal" align="center" gap={2}>
-            {waiting || questions.length || approvals.length ? <Icon name="clock" size={16} /> : <Spinner />}
-            <Origin project={job.project_name} title={job.title} status={status} />
+        xstyle={[mainStyles.card, asking && mainStyles.asking, !!shown && shown === session && mainStyles.shown,
+            !waiting && !asking && workspaceStyles.recentRunning, !waiting && !asking && moving && workspaceStyles.recentRunningMotion]}
+        name={<Stack as="span" direction="horizontal" align="center" gap={1}>
+            <JobHead target={{ project_id: job.project_id, project_name: job.project_name, title: job.title }} sessionId={session} state={status}
+                tone={asking ? "waiting" : waiting ? undefined : "running"} open={open} />
+            <ServerActionButton type="button" appearance="icon" xstyle={mainStyles.stop} aria-label={stopping ? "중지하는 중" : "중지"} title={stopping ? "중지하는 중…" : "중지"} aria-busy={stopping} disabled={stopping} onClick={() => {
+                if (!waiting && !confirm("진행 중인 일을 중지할까요?\n이미 변경된 파일은 되돌리지 않아요.")) return;
+                setStopping(true);
+                void act(() => api.post(`/main/jobs/${job.id}/cancel`)).finally(() => setStopping(false));
+            }}><Icon name="stop" size={12} /></ServerActionButton>
         </Stack>}>
         {writing && <Suspense fallback={null}><Markdown text={writing} /></Suspense>}
         {questions.map((call) => <QuestionCard key={call.id} copyId={copyId} call={call} act={act} onAnswered={calls.reload} />)}
@@ -101,38 +132,59 @@ function LiveJob({ job, waiting, copyId, open, act }: {
                 }}
                 onRefresh={async (row) => { await api.get<ToolCallRow>(`/tool-calls/${row.id}`); calls.reload(); }} />)}
         </Stack>}
-        <Stack direction="horizontal" align="center" gap={2} paddingBlock={2}>
-            {session && <Button type="button" appearance="choice" density="compact"
-                onClick={() => openTarget(open, { ...job, session_id: session })}>작업 과정 보기</Button>}
-            <ServerActionButton appearance="choice" density="compact" disabled={stopping} onClick={() => {
-                if (!waiting && !confirm("진행 중인 일을 중지할까요?\n이미 변경된 파일은 되돌리지 않아요.")) return;
-                setStopping(true);
-                void act(() => api.post(`/main/jobs/${job.id}/cancel`)).finally(() => setStopping(false));
-            }}>{stopping ? "중지하는 중…" : "중지"}</ServerActionButton>
+    </ChatMessage>;
+}
+
+/// Canopy가 일을 맡기며 남긴 한마디. 맡은 곳은 바로 아래 카드가 보이므로 반복하지 않는다.
+export function HandedOver({ children, at }: { children: ReactNode; at: string }) {
+    return <ChatMessage sender="assistant" data-testid="msg-assistant" name={<VisuallyHidden>{MAIN_TITLE} · <When at={at} absolute part="minute" /></VisuallyHidden>}>
+        <Stack direction="horizontal" gap={2} xstyle={mainStyles.handed} data-testid="main-handed">
+            <Stack as="span" gap={0} xstyle={mainStyles.handedIcon}><Icon name="canopy" size={18} /></Stack>
+            <Stack gap={0} xstyle={mainStyles.chat}>{children}</Stack>
         </Stack>
     </ChatMessage>;
 }
 
-/// 입력창 위에 보이는 이어서 말하기 대상. 지우면 다시 메인에 말한다.
+/// 입력창 안에 보이는 이어서 말하기 대상. 지우면 다시 Canopy에 말한다.
 export function ReplyTarget({ target, onClear }: { target: MainTarget; onClear: () => void }) {
-    return <Stack direction="horizontal" align="center" gap={1} width="100%" maxWidth={CHAT_COLUMN_WIDTH} xstyle={chatLayout.centered} data-testid="reply-target">
-        <Icon name="chat" size={14} color="secondary" />
-        <Text type="supporting" maxLines={1}>{targetLabel(target)}</Text>
-        <Button type="button" appearance="icon" density="compact" aria-label="이어서 말하기 취소" title="이어서 말하기 취소" onClick={onClear}><Icon name="close" size={12} /></Button>
+    return <Stack direction="horizontal" align="center" gap={2} xstyle={mainStyles.reply} data-testid="reply-target">
+        <Icon name="reply" size={16} />
+        <JobIcon id={target.project_id} name={target.project_name} size={16} />
+        <Text type="supporting" color="inherit" maxLines={1} xstyle={mainStyles.title}>{targetLabel(target)}</Text>
+        <Button type="button" appearance="icon" aria-label="이어서 말하기 취소" title="이어서 말하기 취소" xstyle={mainStyles.stop} onClick={onClear}><Icon name="close" size={12} /></Button>
     </Stack>;
 }
 
-/// 사이드바의 메인 대화 입구. compact는 접은 사이드바의 아이콘이다.
+const JOB_STATE = { asking: "답변 필요", running: "진행 중", queued: "대기" } as const;
+const ENTRY_ROWS = 4;
+
+/// 사이드바 맨 위의 Canopy 입구. 끝나지 않은 일을 바로 아래에 두고 답변이 필요한 일부터 보인다. compact는 접은 사이드바의 아이콘이다.
 export function MainChatEntry({ open, selected, compact = false }: { open: Opener; selected: boolean; compact?: boolean }) {
     const main = useMainChat().data;
+    const states = useMainJobs();
     if (!main) return null;
-    const working = main.jobs.length;
-    const label = working ? `${MAIN_TITLE} 대화, 진행 중 ${working}개` : `${MAIN_TITLE} 대화`;
-    return <Button type="button" appearance={compact ? "icon" : "navigation"} data-testid="main-chat-entry" aria-label={label} title="모든 프로젝트를 맡는 대화"
-        aria-current={selected ? "page" : undefined}
-        onClick={() => open({ kind: "session", project_id: MAIN_PROJECT, resource_id: main.session_id, title: MAIN_TITLE })}>
-        <Icon name="chat" size={compact ? 18 : 16} />
-        {!compact && <Text type="inherit" color="inherit" maxLines={1}>{MAIN_TITLE}</Text>}
-        {!compact && working > 0 && <Text type="supporting" color="secondary" hasTabularNumbers>{working}</Text>}
+    const label = states.length ? `${MAIN_TITLE}, 진행 중 ${states.length}개` : MAIN_TITLE;
+    const go = () => open({ kind: "session", project_id: MAIN_PROJECT, resource_id: main.session_id, title: MAIN_TITLE });
+    const entry = <Button type="button" appearance={compact ? "icon" : "navigation"} data-testid="main-chat-entry" aria-label={label} title="모든 프로젝트를 맡는 대화"
+        aria-current={selected ? "page" : undefined} xstyle={!compact && mainStyles.entryMain} onClick={go}>
+        <Icon name="canopy" size={18} />
+        {!compact && <Text type="inherit" color="inherit" weight="bold" maxLines={1}>{MAIN_TITLE}</Text>}
     </Button>;
+    if (compact) return entry;
+    const order = { asking: 0, running: 1, queued: 2 };
+    const rows = [...states].sort((a, b) => order[a.state] - order[b.state]);
+    return <Stack gap={0} xstyle={mainStyles.entry}>
+        {entry}
+        {rows.length > 0 && <Stack gap={0} xstyle={mainStyles.entryJobs} role="group" aria-label={`${MAIN_TITLE}에서 맡긴 일`}>
+            {rows.slice(0, ENTRY_ROWS).map(({ job, state }) => <Button key={job.id} type="button" appearance="navigation" xstyle={mainStyles.entryJob} data-testid="main-entry-job"
+                title={`${job.project_name} · ${job.title}`} onClick={go}>
+                <JobIcon id={job.project_id} name={job.project_name} size={12} />
+                <Text type="inherit" color="inherit" maxLines={1} xstyle={mainStyles.title}>{job.title}</Text>
+                <Text type="inherit" color={state === "queued" ? "secondary" : "inherit"} xstyle={[mainStyles.state, state === "asking" && mainStyles.waiting, state === "running" && mainStyles.running]}>{JOB_STATE[state]}</Text>
+            </Button>)}
+            {rows.length > ENTRY_ROWS && <Button type="button" appearance="navigation" xstyle={mainStyles.entryJob} onClick={go}>
+                <Text type="inherit" color="secondary">외 {rows.length - ENTRY_ROWS}개</Text>
+            </Button>}
+        </Stack>}
+    </Stack>;
 }

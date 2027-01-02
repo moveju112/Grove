@@ -1,11 +1,14 @@
 import * as stylex from "@stylexjs/stylex";
 
+// 낮은 창에서는 묶음 사이 여백을 줄여 프로젝트가 적어도 하나는 온전히 보이게 한다.
+const low = "@media (max-height: 520px)";
+
 // 접은 사이드바(48px)의 배치. 위에서부터 접기 버튼·프로젝트·최근 대화 고리·사용량·설정이며, 창이 낮으면 프로젝트 목록만 스크롤한다.
 export const railStyles = stylex.create({
-    frame: { paddingBlockEnd: 8 },
+    frame: { paddingBlockEnd: { default: 8, [low]: 4 } },
     projects: {
-        flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 0, width: "100%",
-        rowGap: 2, paddingBlockStart: 4,
+        flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 32, width: "100%",
+        rowGap: 2, paddingBlockStart: { default: 4, [low]: 0 },
         overflowY: "auto", overflowX: "hidden", overscrollBehaviorY: "contain", scrollbarWidth: "none",
     },
     control: { flexShrink: 0, borderRadius: 8 },
@@ -21,7 +24,7 @@ export const railStyles = stylex.create({
     ringCompleted: { color: "var(--ok)" },
     ringStrong: { strokeWidth: 2 },
     // 대화 고리와 사용량 숫자는 다른 묶음이다.
-    separator: { flexShrink: 0, width: 24, height: 1, marginBlockStart: 8, marginBlockEnd: 6, backgroundColor: "var(--line)" },
+    separator: { flexShrink: 0, width: 24, height: 1, marginBlockStart: { default: 8, [low]: 3 }, marginBlockEnd: { default: 6, [low]: 3 }, backgroundColor: "var(--line)" },
     // 여러 줄 숫자가 들어가므로 높이를 내용에 맡긴다.
     usage: {
         flexShrink: 0, width: 40, minWidth: 40, height: "auto", minHeight: 32,
