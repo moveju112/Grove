@@ -1,8 +1,8 @@
 import { Card } from "@astryxdesign/core/Card";
-import { Stack } from "@astryxdesign/core/Stack";
+import { Stack } from "../../ui/Stack";
 import { Switch } from "@astryxdesign/core/Switch";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
-import { Text } from "@astryxdesign/core/Text";
+import { Text } from "../../ui/Text";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../../api/client";
 import type { Definition } from "../../api/generated";

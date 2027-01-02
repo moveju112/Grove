@@ -1,8 +1,8 @@
 import { CodeBlock } from "../design/CodeBlock";
-import { Code } from "@astryxdesign/core/Code";
+import { Code } from "../ui/Code";
 import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
-import { Stack as GroveStack } from "@astryxdesign/core/Stack";
-import { Text as GroveText } from "@astryxdesign/core/Text";
+import { Stack as GroveStack } from "../ui/Stack";
+import { Text as GroveText } from "../ui/Text";
 import { Button as GroveButton } from "../design/Button";
 import { useRef, useState } from "react";
 import { Panel } from "./ui/Controls";

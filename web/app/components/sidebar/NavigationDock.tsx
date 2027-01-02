@@ -1,5 +1,5 @@
-import { Heading } from "@astryxdesign/core/Heading";
-import { Stack } from "@astryxdesign/core/Stack";
+import { Heading } from "../../ui/Text";
+import { Stack } from "../../ui/Stack";
 import type { ReactNode } from "react";
 import { PaneVisibility } from "../../state/paneVisibility";
 import { workspaceStyles } from "../workspace.stylex";

@@ -1,8 +1,8 @@
 import { useHoverCard } from "@astryxdesign/core/HoverCard";
-import { Stack } from "@astryxdesign/core/Stack";
+import { Stack } from "../../ui/Stack";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
-import { Text } from "@astryxdesign/core/Text";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { Text } from "../../ui/Text";
+import { VisuallyHidden } from "../../ui/VisuallyHidden";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api, newKey } from "../../api/client";
 import type { ServerUpdateStatus, UpdateCheck } from "../../api/updateSettings";

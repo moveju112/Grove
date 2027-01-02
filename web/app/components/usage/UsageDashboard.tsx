@@ -1,8 +1,7 @@
 import { Fragment, useState, type ReactNode } from "react";
 import { Skeleton } from "../../design/Skeleton";
-import { Stack } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
-import { Heading } from "@astryxdesign/core/Heading";
+import { Stack } from "../../ui/Stack";
+import { Heading, Text } from "../../ui/Text";
 import { Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@astryxdesign/core/Table";
 import { Button } from "../../design/Button";
 import { Select } from "../../design/Select";

@@ -1,8 +1,7 @@
 import { useId, useRef, useState, type ReactNode } from "react";
-import { Grid } from "@astryxdesign/core/Grid";
-import { Stack, StackItem } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
-import { Heading } from "@astryxdesign/core/Heading";
+import { Grid } from "../ui/Grid";
+import { Stack, StackItem } from "../ui/Stack";
+import { Heading, Text } from "../ui/Text";
 import { Button } from "../design/Button";
 import { TextInput } from "../design/Fields";
 import { ApiError, api } from "../api/client";

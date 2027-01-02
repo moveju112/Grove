@@ -1,6 +1,6 @@
 import { Card } from "@astryxdesign/core/Card";
-import { Stack } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
+import { Stack } from "../ui/Stack";
+import { Text } from "../ui/Text";
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { api } from "../api/client";
 import type { ToolCallRow } from "../api/generated";

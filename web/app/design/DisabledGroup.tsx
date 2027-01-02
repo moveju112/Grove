@@ -1,4 +1,4 @@
-import { Stack } from "@astryxdesign/core/Stack";
+import { Stack } from "../ui/Stack";
 import type { FieldsetHTMLAttributes } from "react";
 import * as stylex from "@stylexjs/stylex";
 

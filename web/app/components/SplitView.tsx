@@ -1,7 +1,7 @@
-import { Stack, StackItem } from "@astryxdesign/core/Stack";
+import { Stack, StackItem } from "../ui/Stack";
 import { SPLIT_DIVIDER_SIZE, splitStyles } from "./split-layout.stylex";
 import { Divider } from "@astryxdesign/core/Divider";
-import { Text as GroveText } from "@astryxdesign/core/Text";
+import { Text as GroveText } from "../ui/Text";
 import { Button as GroveButton } from "../design/Button";
 import * as stylex from "@stylexjs/stylex";
 import { Suspense, lazy, useCallback, useContext, useEffect, useRef, useState, type ComponentType } from "react";

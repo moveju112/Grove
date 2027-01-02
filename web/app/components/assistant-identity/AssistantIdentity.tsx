@@ -1,6 +1,6 @@
-import { Text as GroveText } from "@astryxdesign/core/Text";
-import { Stack } from "@astryxdesign/core/Stack";
-import { Center } from "@astryxdesign/core/Center";
+import { Text as GroveText } from "../../ui/Text";
+import { Stack } from "../../ui/Stack";
+import { Center } from "../../ui/Center";
 import { Icon } from "../icons";
 import { identityStyles as styles } from "./identity.stylex";
 

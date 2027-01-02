@@ -1,7 +1,7 @@
-import { Stack as GroveStack } from "@astryxdesign/core/Stack";
-import { Text as GroveText } from "@astryxdesign/core/Text";
+import { Stack as GroveStack } from "../ui/Stack";
+import { Heading, Text as GroveText } from "../ui/Text";
 import { Link } from "@astryxdesign/core/Link";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { VisuallyHidden } from "../ui/VisuallyHidden";
 import { Button as GroveButton } from "../design/Button";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -13,7 +13,6 @@ import { TextInput } from "../design/Fields";
 import { useCapability } from "../state/capabilities";
 import { ACCOUNT_NAMES, useAccountPanel, useAccountPanelShown } from "../state/accountPanels";
 import { invalidate } from "../state/store";
-import { Heading } from "@astryxdesign/core/Text";
 import { HelpTip, SentenceText } from "./HelpTip";
 import { CreationDialog } from "./create/CreationDialog";
 import { Icon } from "./icons";

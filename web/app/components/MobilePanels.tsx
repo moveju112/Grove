@@ -1,8 +1,8 @@
-import { Stack, StackItem } from "@astryxdesign/core/Stack";
+import { Stack, StackItem } from "../ui/Stack";
 import { Drawer } from "@astryxdesign/core/Drawer";
 import { Divider } from "@astryxdesign/core/Divider";
 import { mobilePanelStyles } from "./mobile-panels.stylex";
-import { Text as GroveText } from "@astryxdesign/core/Text";
+import { Text as GroveText } from "../ui/Text";
 import { Button as GroveButton } from "../design/Button";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 

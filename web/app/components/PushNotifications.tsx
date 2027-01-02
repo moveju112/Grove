@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { Text } from "@astryxdesign/core/Text";
+import { Text } from "../ui/Text";
 import { authGeneration, isLoggedIn } from "../api/client";
 import { Button } from "../design/Button";
 import { notificationPermission } from "../state/attention";

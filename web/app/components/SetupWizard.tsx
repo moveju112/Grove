@@ -1,9 +1,8 @@
 import { Card } from "@astryxdesign/core/Card";
-import { Center } from "@astryxdesign/core/Center";
-import { Heading } from "@astryxdesign/core/Heading";
+import { Center } from "../ui/Center";
+import { Heading, Text } from "../ui/Text";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
-import { Stack } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
+import { Stack } from "../ui/Stack";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, api, isTransportError, logout, newKey } from "../api/client";
 import type { AgentBackendCatalog, SetupPreferences, SetupStatus } from "../api/generated";

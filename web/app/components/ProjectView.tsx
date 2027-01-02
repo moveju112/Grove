@@ -2,8 +2,7 @@ import { usePendingAction } from "../state/usePendingAction";
 import { StatusBadge } from "../design/StatusBadge";
 import { chatLayout } from "./chat-layout.stylex";
 import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
-import { Text as GroveText } from "@astryxdesign/core/Text";
-import { Heading } from "@astryxdesign/core/Heading";
+import { Heading, Text as GroveText } from "../ui/Text";
 import { Button as GroveButton } from "../design/Button";
 import { useEffect, useState } from "react";
 import { ApiError, api } from "../api/client";
@@ -19,7 +18,7 @@ import type { Opener } from "./Workspace";
 import { ServerActionButton } from "./pwa/ServerActionButton";
 import { requireServerAction } from "./pwa/lifecycle";
 import { onNewConversation } from "../state/newConversation";
-import { Stack } from "@astryxdesign/core/Stack";
+import { Stack } from "../ui/Stack";
 import { Panel, ToolsTrigger, Workbench } from "./ui/Controls";
 
 // 프로젝트를 열면 바로 입력할 수 있다. 실제 대화는 첫 전송 때만 만든다.

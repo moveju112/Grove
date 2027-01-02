@@ -1,9 +1,8 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import * as stylex from "@stylexjs/stylex";
-import { Stack } from "@astryxdesign/core/Stack";
-import { Heading } from "@astryxdesign/core/Heading";
+import { Stack } from "../../ui/Stack";
+import { Heading, Text } from "../../ui/Text";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
-import { Text } from "@astryxdesign/core/Text";
 import { ApiError, api } from "../../api/client";
 import type { FileContent, GitEntry } from "../../api/generated";
 import { useQuery } from "../../state/store";

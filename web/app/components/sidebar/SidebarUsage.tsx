@@ -1,10 +1,10 @@
 import { Skeleton } from "../../design/Skeleton";
-import { Grid } from "@astryxdesign/core/Grid";
+import { Grid } from "../../ui/Grid";
 import { Link } from "@astryxdesign/core/Link";
-import { Stack } from "@astryxdesign/core/Stack";
+import { Stack } from "../../ui/Stack";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
-import { Text as GroveText } from "@astryxdesign/core/Text";
+import { Text as GroveText } from "../../ui/Text";
 import { useEffect, useState, type ReactNode } from "react";
 import { api, isTransportError } from "../../api/client";
 import type { AccountUsageReport } from "../../api/generated";
@@ -20,7 +20,7 @@ import { railStyles } from "./rail.stylex";
 import { dashboardStyles } from "../usage/dashboard.stylex";
 import { providerName } from "../usage/dashboardModel";
 import { ProviderMark } from "../usage/ProviderMark";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { VisuallyHidden } from "../../ui/VisuallyHidden";
 
 const statuses: Record<string, string> = {
     unsupported: "한도 조회 미지원",

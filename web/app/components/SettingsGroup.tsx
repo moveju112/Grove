@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 import { Card } from "@astryxdesign/core/Card";
-import { Stack } from "@astryxdesign/core/Stack";
-import { Heading, Text } from "@astryxdesign/core/Text";
+import { Stack } from "../ui/Stack";
+import { Heading, Text } from "../ui/Text";
 import { settingsStyles } from "../design/settings.stylex";
 
 const SINGLE_VALUE = new Set(["setting-design", "setting-navigation-layout", "setting-terminal-paste", "setting-sidebar-usage", "setting-transcript"]);
@@ -37,7 +37,7 @@ export function SettingsGroup({ title, scope, icon = "settings", id, testId, chi
     const single = compact || SINGLE_VALUE.has(id ?? "");
     return <Card id={id} data-testid={testId} data-ui="settings-group" data-single={single || undefined} role="region" aria-label={title}
         padding={0} xstyle={settingsStyles.group}>
-        <Stack as="header" direction="horizontal" gap={2} padding={3} vAlign="center" xstyle={settingsStyles.heading}>
+        <Stack as="header" direction="horizontal" gap={2} padding={3} align="center" xstyle={settingsStyles.heading}>
             <Icon name={icon} size={16} />
             <Heading level={2} type="panel" xstyle={settingsStyles.title}>{title}</Heading>
             {(notice.dirty || notice.issue) && <Text type="supporting" aria-live="polite" color={notice.issue === "error" ? "error" : "inherit"}

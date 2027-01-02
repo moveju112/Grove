@@ -1,6 +1,5 @@
-import { Heading } from "@astryxdesign/core/Heading";
-import { Stack as GroveStack } from "@astryxdesign/core/Stack";
-import { Text as GroveText } from "@astryxdesign/core/Text";
+import { Heading, Text as GroveText } from "../../ui/Text";
+import { Stack as GroveStack } from "../../ui/Stack";
 import { Button as GroveButton } from "../../design/Button";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ToolCallRow } from "../../api/generated";

@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Dialog, type DialogProps } from "@astryxdesign/core/Dialog";
-import { Stack, StackItem } from "@astryxdesign/core/Stack";
+import { Stack, StackItem } from "../../ui/Stack";
 import { usePaneVisible } from "../../state/paneVisibility";
 
 // native modal도 마지막 Tab에서 브라우저 UI로 초점을 넘길 수 있어 양 끝을 명시적으로 순환한다.

@@ -1,8 +1,8 @@
 import { useState } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { List, ListItem } from "@astryxdesign/core/List";
-import { Stack } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
+import { Stack } from "../ui/Stack";
+import { Text } from "../ui/Text";
 import { api } from "../api/client";
 import type { CliEditPreview, FileChangeRef } from "../api/generated";
 import { Button } from "../design/Button";

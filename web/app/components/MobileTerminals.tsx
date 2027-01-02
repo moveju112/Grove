@@ -1,5 +1,5 @@
-import { Stack } from "@astryxdesign/core/Stack";
-import { Text as GroveText } from "@astryxdesign/core/Text";
+import { Stack } from "../ui/Stack";
+import { Text as GroveText } from "../ui/Text";
 import type { ReactNode } from "react";
 import { api } from "../api/client";
 import { useQuery } from "../state/store";

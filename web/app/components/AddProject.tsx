@@ -1,7 +1,6 @@
 import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
-import { Stack as GroveStack } from "@astryxdesign/core/Stack";
-import { Heading as GroveHeading } from "@astryxdesign/core/Heading";
-import { Text as GroveText } from "@astryxdesign/core/Text";
+import { Stack as GroveStack } from "../ui/Stack";
+import { Heading as GroveHeading, Text as GroveText } from "../ui/Text";
 import { Button as GroveButton } from "../design/Button";
 import { useEffect, useRef, useState } from "react";
 import { DetailDialog } from "./ui/Controls";

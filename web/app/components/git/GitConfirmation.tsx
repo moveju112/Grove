@@ -1,8 +1,7 @@
 import { CodeBlock } from "../../design/CodeBlock";
 import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
-import { Stack as GroveStack } from "@astryxdesign/core/Stack";
-import { Heading as GroveHeading } from "@astryxdesign/core/Heading";
-import { Text as GroveText } from "@astryxdesign/core/Text";
+import { Stack as GroveStack } from "../../ui/Stack";
+import { Heading as GroveHeading, Text as GroveText } from "../../ui/Text";
 import { Button as GroveButton } from "../../design/Button";
 import { CreationDialog } from "../create/CreationDialog";
 import type { GitReview } from "./types";

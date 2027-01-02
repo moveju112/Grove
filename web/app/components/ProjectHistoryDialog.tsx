@@ -1,10 +1,9 @@
 import { Fragment, useId, useRef, useState } from "react";
 import { useCollapsible } from "@astryxdesign/core/Collapsible";
-import { Stack, StackItem } from "@astryxdesign/core/Stack";
+import { Stack, StackItem } from "../ui/Stack";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
-import { Heading } from "@astryxdesign/core/Heading";
+import { Heading, Text as GroveText } from "../ui/Text";
 import { List as GroveList, ListItem as GroveListItem } from "@astryxdesign/core/List";
-import { Text as GroveText } from "@astryxdesign/core/Text";
 import { Button as GroveButton } from "../design/Button";
 import { StatusBadge } from "../design/StatusBadge";
 import { ApiError, api } from "../api/client";

@@ -1,5 +1,5 @@
-import { Stack } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
+import { Stack } from "../ui/Stack";
+import { Text } from "../ui/Text";
 import { List, ListItem } from "@astryxdesign/core/List";
 import type { CliActivity, CliWorkStep, FileChangeRef, LiveProgress } from "../api/generated";
 import { DetailDialog } from "./ui/Controls";

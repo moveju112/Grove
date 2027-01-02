@@ -1,5 +1,5 @@
-import { Stack as GroveStack } from "@astryxdesign/core/Stack";
-import { Text as GroveText } from "@astryxdesign/core/Text";
+import { Stack as GroveStack } from "../../ui/Stack";
+import { Text as GroveText } from "../../ui/Text";
 import { Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@astryxdesign/core/Table";
 import { Button as GroveButton } from "../../design/Button";
 import { useCallback, useEffect, useRef, useState } from "react";

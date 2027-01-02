@@ -1,6 +1,6 @@
-import { Stack as GroveStack } from "@astryxdesign/core/Stack";
+import { Stack as GroveStack } from "../../ui/Stack";
 import { Select } from "../../design/Select";
-import { Text as GroveText } from "@astryxdesign/core/Text";
+import { Text as GroveText } from "../../ui/Text";
 import { Button as GroveButton } from "../../design/Button";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, newKey } from "../../api/client";

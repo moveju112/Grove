@@ -1,8 +1,8 @@
-import { Stack } from "@astryxdesign/core/Stack";
-import { Grid } from "@astryxdesign/core/Grid";
+import { Stack } from "../ui/Stack";
+import { Grid } from "../ui/Grid";
 import { Select } from "../design/Select";
 import { DraftInput } from "../design/Fields";
-import { Text } from "@astryxdesign/core/Text";
+import { Text } from "../ui/Text";
 import type { ModelCapabilities, ModelProfile } from "../api/generated";
 import { useCapability } from "../state/capabilities";
 import { HelpTip, SentenceText } from "./HelpTip";

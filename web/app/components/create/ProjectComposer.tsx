@@ -1,5 +1,5 @@
-import { Grid } from "@astryxdesign/core/Grid";
-import { Stack } from "@astryxdesign/core/Stack";
+import { Grid } from "../../ui/Grid";
+import { Stack } from "../../ui/Stack";
 import { CHAT_COLUMN_WIDTH, chatLayout } from "../chat-layout.stylex";
 import { Select } from "../../design/Select";
 import { useEffect, useRef, useState } from "react";

@@ -1,6 +1,6 @@
-import { Stack } from "@astryxdesign/core/Stack";
+import { Stack } from "../../ui/Stack";
 import { terminalLayout } from "./terminal-layout.stylex";
-import { Text as GroveText } from "@astryxdesign/core/Text";
+import { Text as GroveText } from "../../ui/Text";
 import { Button as GroveButton } from "../../design/Button";
 import { AUXILIARY_KEYS, type Modifiers } from "./input";
 

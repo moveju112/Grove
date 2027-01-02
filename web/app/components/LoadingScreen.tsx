@@ -1,7 +1,7 @@
-import { Stack as GroveStack } from "@astryxdesign/core/Stack";
-import { Text as GroveText } from "@astryxdesign/core/Text";
+import { Stack as GroveStack } from "../ui/Stack";
+import { Text as GroveText } from "../ui/Text";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
-import { Center } from "@astryxdesign/core/Center";
+import { Center } from "../ui/Center";
 import { noticeStyles } from "../design/notices.stylex";
 
 /** 화면 상단에 고정되는 진행 표시줄. 기다리는 동안 기존 화면과 입력은 그대로 둔다. */

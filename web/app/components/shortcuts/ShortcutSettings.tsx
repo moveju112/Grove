@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Stack } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
+import { Stack } from "../../ui/Stack";
+import { Text } from "../../ui/Text";
 import { TextInput } from "../../design/Fields";
 import { Select } from "../../design/Select";
 import {

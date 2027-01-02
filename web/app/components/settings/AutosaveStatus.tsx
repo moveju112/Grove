@@ -1,5 +1,5 @@
-import { Text } from "@astryxdesign/core/Text";
-import { Stack } from "@astryxdesign/core/Stack";
+import { Text } from "../../ui/Text";
+import { Stack } from "../../ui/Stack";
 import { Button } from "../../design/Button";
 import type { SaveSnapshot } from "../../state/autosave";
 import { APPLIES } from "./constants";

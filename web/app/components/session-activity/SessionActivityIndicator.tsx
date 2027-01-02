@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import * as stylex from "@stylexjs/stylex";
-import { Stack } from "@astryxdesign/core/Stack";
+import { Stack } from "../../ui/Stack";
 import type { Turn } from "../../api/generated";
 import { api } from "../../api/client";
 import { usePrefs, type Prefs } from "../../state/device";

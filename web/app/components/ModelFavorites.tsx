@@ -1,6 +1,6 @@
-import { Stack } from "@astryxdesign/core/Stack";
-import { Grid } from "@astryxdesign/core/Grid";
-import { Text } from "@astryxdesign/core/Text";
+import { Stack } from "../ui/Stack";
+import { Grid } from "../ui/Grid";
+import { Text } from "../ui/Text";
 import { useId, useRef } from "react";
 import { api } from "../api/client";
 import type { ModelFavorite, ModelProfile } from "../api/generated";
