@@ -15,6 +15,7 @@ import { Card, type CardVariant } from "@astryxdesign/core/Card";
 import { controlStyles } from "./controls.stylex";
 import { chatLayout } from "../chat-layout.stylex";
 import { mobilePanelStyles } from "../mobile-panels.stylex";
+import { CONTEXT_TRIGGER } from "../../state/contextMenu";
 
 // 제목은 제목으로만 쓰고, 보조 정보는 명시적인 버튼으로 연다.
 export function Panel({ title, children, ...props }: Omit<HTMLAttributes<HTMLElement>, "title"> & { title: ReactNode }) {
@@ -71,7 +72,7 @@ export function ActionMenu({ label, trigger, children, xstyle, ...props }: {
             }}>
             {children}
         </Stack>}>
-        <Button type="button" variant="secondary" appearance={trigger ? "menu" : "icon"} width={trigger ? "auto" : undefined} aria-label={label} title={label}>{trigger ?? "⋯"}</Button>
+        <Button {...CONTEXT_TRIGGER} type="button" variant="secondary" appearance={trigger ? "menu" : "icon"} width={trigger ? "auto" : undefined} aria-label={label} title={label}>{trigger ?? "⋯"}</Button>
     </Popover>
     </Stack>;
 }

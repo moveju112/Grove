@@ -22,6 +22,7 @@ import { isActivityAnimated, usePrefs, type Prefs } from "../state/device";
 import { kbdKeys, macShortcuts, shortcutBinding } from "../state/shortcuts";
 import { shortcutWindow } from "./shortcuts/useWorkspaceShortcuts";
 import { ServerActionButton } from "./pwa/ServerActionButton";
+import { openContextMenu } from "../state/contextMenu";
 
 const TerminalView = lazy(async () => ({ default: (await import("./TerminalView")).TerminalView }));
 const SessionView = lazy(async () => ({ default: (await import("./SessionView")).SessionView }));
@@ -280,6 +281,9 @@ function PaneView(p: ViewProps & { leaf: L.Leaf }) {
                 <Stack ref={tabList} direction="horizontal" align="center" gap={0} xstyle={splitStyles.tabList} role="tablist" aria-label="열린 대화와 화면">
                 {leaf.tabs.map((t, i) => { const status = tabStatus(t); return (
                     <Stack direction="horizontal" align="center" gap={0.5} key={t.id} xstyle={splitStyles.tab} role="tab" aria-selected={t.id === leaf.active_tab}
+                        onContextMenu={(e) => openContextMenu(e, `${L.tabTitle(t)} 탭 메뉴`, [
+                            { label: "탭 닫기", isDisabled: p.closingTabs.has(t.id), onClick: () => p.closeTab(t.id) },
+                        ])}
                         onDragOver={(e) => {
                             if (!accepts(e)) return;
                             e.preventDefault();

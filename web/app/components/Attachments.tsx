@@ -20,6 +20,7 @@ import { useCapability } from "../state/capabilities";
 import { useLive } from "../state/store";
 import { useComposerMemory } from "../state/useComposerMemory";
 import { fileUrl, rememberSentFile, sentFile, type DraftFile } from "../state/outgoing";
+import { CONTEXT_ROW } from "../state/contextMenu";
 
 export type { Attachment } from "../state/sendRecovery";
 type Pending = DraftFile;
@@ -378,7 +379,7 @@ export function ImageAttachment({ name, file, attachment, trailing, projectFile,
 function AttachmentRow({ name, detail, actions }: {
     name: string; detail: string; actions: ReactNode;
 }) {
-    return <GroveStack direction="horizontal" align="center" gap={2} xstyle={attachmentStyles.row}>
+    return <GroveStack {...CONTEXT_ROW} direction="horizontal" align="center" gap={2} xstyle={attachmentStyles.row}>
         <GroveStack xstyle={attachmentStyles.fileIcon}><Icon name="file" size={18} /></GroveStack>
         <GroveStack gap={0} xstyle={attachmentStyles.info}>
             <Tooltip content={name} hasHoverIndication={false}>

@@ -19,6 +19,7 @@ import { LifecycleBanner } from "./components/pwa/LifecycleBanner";
 import { ProtocolBanner, UpdateBanner } from "./components/pwa";
 import { noticeStyles } from "./design/notices.stylex";
 import { LoadingScreen } from "./components/LoadingScreen";
+import { ContextMenuHost } from "./components/ContextMenuHost";
 import { SessionNotices } from "./components/SessionNotices";
 import { useAppViewport } from "./components/useAppViewport";
 import { appStyles } from "./design/app.stylex";
@@ -64,6 +65,7 @@ export default function Root() {
             <LifecycleBanner /><ProtocolBanner /><UpdateBanner /><SessionNotices />
         </Stack>
         <StackItem size="fill"><Outlet /></StackItem>
+        <ContextMenuHost />
     </Stack>;
 }
 

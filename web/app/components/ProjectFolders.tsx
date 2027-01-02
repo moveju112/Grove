@@ -18,6 +18,7 @@ import { ServerActionButton } from "./pwa/ServerActionButton";
 import { requireServerAction } from "./pwa/lifecycle";
 import { dockStyles } from "./sidebar/dock.stylex";
 import { workspaceStyles } from "./workspace.stylex";
+import { CONTEXT_ROW } from "../state/contextMenu";
 
 const requirements = { requires: ["project_folders_v1"] };
 
@@ -85,7 +86,7 @@ function FolderSection({ folder, dropActive, children }: { folder: ProjectFolder
         } finally { removing.current = false; setBusy(false); }
     };
     return <Stack as="section" gap={0} aria-label={`${folder.name} 폴더`} data-testid="project-folder" data-folder-id={folder.id}>
-        <Stack direction="horizontal" align="center" gap={0} minHeight={32} data-project-folder-drop={folder.id}
+        <Stack direction="horizontal" align="center" gap={0} minHeight={32} {...CONTEXT_ROW} data-project-folder-drop={folder.id}
             data-folder-drop={dropActive || undefined} xstyle={dropActive && workspaceStyles.folderDrop}>
             <Button type="button" appearance="navigation" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded((value) => !value)}>
                 <Icon name={expanded ? "chevronDown" : "chevronRight"} size={12} />

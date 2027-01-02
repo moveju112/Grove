@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import type { AccountUsageReport, Project, ProjectFolder, RecentItem } from "../app/api/generated";
 import { audit } from "./a11y-audit";
-import { apiCall, ensureProfile, ensureProjects, login, script, sessionView } from "./helpers";
+import { apiCall, ensureProfile, ensureProjects, hideOtherRecents, login, script, sessionView } from "./helpers";
 import { frames } from "./fixture";
 
 const now = Date.now();
@@ -330,6 +330,7 @@ test("레일에서 프로젝트를 고르고, 다른 화면에서 끝난 대화�
     const title = `레일 완료 ${randomUUID().slice(0, 6)}`;
     const session = await apiCall<{ id: string }>("POST", `/projects/${a.id}/sessions`, { title });
     await apiCall("POST", "/recent/touch", { kind: "session", project_id: a.id, resource_id: session.id });
+    await hideOtherRecents(session.id);
     await login(page);
     await collapse(page);
 

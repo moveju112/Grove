@@ -9,6 +9,14 @@ import { invalidate } from "../state/store";
 import { ServerActionButton } from "./pwa/ServerActionButton";
 import { useCapability } from "../state/capabilities";
 
+/// 확인을 받은 뒤 보관한다. 취소하면 false를 돌려준다.
+export async function archiveProject(project: Project) {
+    if (!confirm(`${project.name}을(를) 보관할까요? 목록에서만 빠지고 폴더·대화는 그대로이며 "보관됨"에서 복원할 수 있습니다.`)) return false;
+    await api.patch(`/projects/${project.id}`, { expected_revision: project.revision, archived: true });
+    invalidate("projects");
+    return true;
+}
+
 export function ProjectMenu({ project, onClose, onHistory, onEdit }: {
     project: Project; onClose: () => void; onHistory: () => void; onEdit: (field: "name" | "icon") => void;
 }) {
@@ -17,13 +25,10 @@ export function ProjectMenu({ project, onClose, onHistory, onEdit }: {
     const [busy, setBusy] = useState(false);
     const warmHistory = () => prefetchHistory(project.id, false);
     const archive = async () => {
-        if (!confirm(`${project.name}을(를) 보관할까요? 목록에서만 빠지고 폴더·대화는 그대로이며 "보관됨"에서 복원할 수 있습니다.`)) return;
         setBusy(true);
         setError(null);
         try {
-            await api.patch(`/projects/${project.id}`, { expected_revision: project.revision, archived: true });
-            invalidate("projects");
-            onClose();
+            if (await archiveProject(project)) onClose();
         } catch (e) {
             setError(e instanceof Error ? e.message : "보관 실패");
         } finally {

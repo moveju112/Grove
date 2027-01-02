@@ -77,6 +77,7 @@ import { PaneVisibility } from "../state/paneVisibility";
 import { HeaderUpdates } from "./update/HeaderUpdates";
 import { HostSwitcher } from "./Hosts";
 import { serverStorage } from "../state/serverStorage";
+import { CONTEXT_ROW, CONTEXT_TRIGGER, openContextMenu } from "../state/contextMenu";
 
 export type OpenTarget = Omit<L.Tab, "id">;
 export type Opener = (t: OpenTarget, how?: "here" | "right" | "down") => void;
@@ -561,7 +562,10 @@ export function Workspace() {
     // 좁은 화면의 상단 바에서는 대화 탭만 바로 닫는다. 빈 새 대화 화면은 조작 예산을 지키고, 터미널은 종료를 겸하므로 서랍에서 닫는다.
     const mobileSession = narrow && layout ? L.mobileView(layout).tab : undefined;
     const mobileSessionId = mobileSession?.kind === "session" ? mobileSession.id : undefined;
-    const renderMobileTab = (tab: L.Tab) => <Stack direction="horizontal" align="center" gap={0} key={tab.id} data-testid="mobile-open-tab">
+    const renderMobileTab = (tab: L.Tab) => <Stack direction="horizontal" align="center" gap={0} key={tab.id} data-testid="mobile-open-tab"
+        onContextMenu={(event) => openContextMenu(event, `${L.tabTitle(tab)} 탭 메뉴`, [
+            { label: "탭 닫기", isDisabled: closingTabs.has(tab.id), onClick: () => closeTab(key, tab.id) },
+        ])}>
         <Button type="button" appearance="navigation" aria-current={layout && L.focusedLeaf(layout).active_tab === tab.id ? "page" : undefined}
             onClick={() => { leaveUsage(); updateAt(key, (current) => L.activate(current, tab.id)); mobile.setPanel(null); }}>
             {L.tabTitle(tab)}
@@ -574,18 +578,10 @@ export function Workspace() {
     const orderKeys = portrait ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
     const renderProject = (p: Project) => (
         <SidebarProject key={p.id} project={p} open={open} narrow={narrow}>
-            <Stack direction="horizontal" align="center" gap={0} minHeight={portrait ? undefined : 32} data-testid="project-row" data-project={p.name} data-project-order-id={p.id}
+            <Stack direction="horizontal" align="center" gap={0} minHeight={portrait ? undefined : 32} {...CONTEXT_ROW} data-testid="project-row" data-project={p.name} data-project-order-id={p.id}
                 data-order-drop={projectDrop?.id === p.id ? projectDrop.after ? "after" : "before" : undefined}
                 data-order-dragging={touchOrder?.id === p.id ? "true" : undefined}
                 xstyle={[portrait ? dockStyles.projectCell : workspaceStyles.projectRow, touchOrderStyles.handle, touchOrder?.id === p.id && touchOrderStyles.lift(touchOrder.dx, touchOrder.dy)]}
-                onContextMenu={(event) => {
-                    if (event.defaultPrevented || !event.currentTarget.contains(event.target as Node)) return;
-                    event.preventDefault();
-                    const trigger = event.currentTarget.querySelector<HTMLButtonElement>("[data-project-menu-trigger]");
-                    if (!trigger) return;
-                    trigger.focus({ preventScroll: true });
-                    if (menuFor !== p.id) trigger.click();
-                }}
                 onDragOver={(event) => {
                     const source = projects.data?.find((item) => item.id === draggingProject);
                     if (!event.dataTransfer.types.includes(DRAG_PROJECT) || !source || source.id === p.id
@@ -638,7 +634,7 @@ export function Workspace() {
                         content={menuFor === p.id ? <ProjectMenu project={p} onClose={() => setMenuFor(null)} onHistory={() => setHistoryProject(p)}
                             onEdit={(field) => setEditingProject({ project: p, field })} /> : null}>
                         <Button type="button" variant="secondary" appearance="icon" width={portrait ? "auto" : 32} xstyle={portrait && dockStyles.projectMenu}
-                            data-project-menu-trigger="" aria-label="프로젝트 메뉴" title={`${p.name} 메뉴`} onClick={(event) => { projectMenuTrigger.current = event.currentTarget; }}>⋯</Button>
+                            {...CONTEXT_TRIGGER} aria-label="프로젝트 메뉴" title={`${p.name} 메뉴`} onClick={(event) => { projectMenuTrigger.current = event.currentTarget; }}>⋯</Button>
                     </Popover>
                 </StackItem>
             </Stack>
@@ -728,6 +724,8 @@ export function Workspace() {
             {!narrow && !portrait && !wideSidebar && <NavigationRail toggle={sidebarControl}
                 projects={shown} folders={folders.data ?? []} selectedProjectId={selectedProjectId} warmProject={warmProject}
                 onOpenProject={(project) => openProjectAt(baseKey, projectTarget(project), "here", true)}
+                onEditProject={(project, field, trigger) => { projectMenuTrigger.current = trigger; setEditingProject({ project, field }); }}
+                onProjectHistory={(project, trigger) => { projectMenuTrigger.current = trigger; setHistoryProject(project); }}
                 recent={<RecentRail warmProject={warmProject} hides={recentHides} open={openRecent} />}
                 usage={showSidebarUsage ? <RailUsage expanded={usageOpen} onOpen={showUsage} fallback={usageControl} /> : usageControl}
                 controls={<>{!header && connection}{settingsControl}<HostSwitcher compact /></>} />}

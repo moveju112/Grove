@@ -17,6 +17,7 @@ import type { Opener } from "../Workspace";
 import { useWorkspaces } from "../../state/workspaces";
 import { workspaceStyles } from "../workspace.stylex";
 import { groupByWorkspace, markSessionRead, useSessionPin, projectStatus, STATUS, type SidebarPage, type SidebarSession } from "./state";
+import { CONTEXT_ROW } from "../../state/contextMenu";
 
 export function StatusIcon({ status }: { status: string }) {
     const value = STATUS[status] ?? STATUS.unknown!;
@@ -53,7 +54,7 @@ export function SessionRow({ item, open, narrow }: { item: SidebarSession; open:
         catch (e) { setError(e instanceof ApiError ? e.message : "변경 결과를 확인하지 못했습니다. 목록을 새로고침해 확인하세요."); }
         finally { setBusy(false); }
     };
-    return <ListItem data-testid="sidebar-session" data-session={s.id} label={<>
+    return <ListItem {...CONTEXT_ROW} data-testid="sidebar-session" data-session={s.id} label={<>
         <GroveButton type="button" appearance="navigation" data-testid="sidebar-session-open" onClick={() => open(target)} title={s.preview ?? s.title}>
             <StackItem as="span" size="fill"><GroveText type="inherit" color="inherit" maxLines={1} hasTruncateTooltip={false} data-testid="sidebar-session-title">{pin.pinned && <GroveText type="inherit" color="inherit" aria-label="고정됨">★ </GroveText>}{s.title}</GroveText></StackItem>
             <StatusIcon status={item.status} />
